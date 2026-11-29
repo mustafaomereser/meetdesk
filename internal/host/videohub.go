@@ -331,7 +331,13 @@ func (h *videoHub) encode(ctx context.Context, grab func() (*capture.Frame, time
 		}
 	}
 	inW, inH := f.W, f.H
-	outW, outH := fitEven(inW, inH, maxVideoWidth)
+	maxW := maxVideoWidth
+	if h.key.game {
+		// Oyun: 720p. Telefonun 1080p60 çözmesi ağır (kare düşer); aynı bit hızında 720p
+		// daha net, kodlama ve aktarım da daha hızlı.
+		maxW = gameVideoWidth
+	}
+	outW, outH := fitEven(inW, inH, maxW)
 	h.rate = min(h.rate, maxRate)
 	rate := h.rate
 
@@ -510,8 +516,10 @@ func (h *videoHub) adaptRate(subs []*hubSub, rate, maxRate int) bool {
 		if since < time.Second {
 			return false
 		}
-		if lower := video.StepRate(rate, -1); lower < rate {
-			h.rate, h.upNeed = lower, min(h.upNeed*2, 9600)
+		if lower := video.StepRate(rate, -1); lower < rate && (!h.key.game || lower >= gameMinRate) {
+			// Yükselmek için gereken "rahat" onay sayısı her düşüşte artar (inip çıkma döngüsü
+			// olmasın), ama oyunda 15 sn'yi geçmez: kısa bir takılmadan sonra kalite geri gelsin.
+			h.rate, h.upNeed = lower, min(h.upNeed*3/2, 900)
 			h.rateChanged(subs)
 			log.Printf("bit hızı düşürüldü: %.1f Mbps", float64(lower)/1e6)
 			return true
@@ -526,6 +534,12 @@ func (h *videoHub) adaptRate(subs []*hubSub, rate, maxRate int) bool {
 	}
 	return false
 }
+
+// Oyun modu: görüntü genişliği ve bit hızı alt sınırı (bunun altı 720p'de bile bulanık).
+const (
+	gameVideoWidth = 1280
+	gameMinRate    = 2_500_000
+)
 
 func (h *videoHub) rateChanged(subs []*hubSub) {
 	h.rateAt = time.Now()

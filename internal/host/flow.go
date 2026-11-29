@@ -21,9 +21,28 @@ type flow struct {
 	floor   time.Duration
 	badRun  int
 	goodRun int
+
+	// strict: oyun modu. Gecikme kuyruğa izin verilmez: tıklamanın sonucu ekranda geç
+	// görünür (input lag). Pencere kuyruksuz en düşük gecikmeye göre dar tutulur, gecikme
+	// biraz artınca bile bit hızı düşer.
+	strict bool
 }
 
 func newFlow(fps int) *flow { return &flow{interval: time.Second / time.Duration(fps)} }
+
+func newGameFlow(fps int) *flow {
+	f := newFlow(fps)
+	f.strict = true
+	return f
+}
+
+// badLimit: art arda bu kadar "gecikme büyüyor" onayı bit hızını düşürür.
+func (f *flow) badLimit() int {
+	if f.strict {
+		return 12
+	}
+	return 30
+}
 
 func (f *flow) onSend() { f.sent = append(f.sent, time.Now()) }
 
@@ -46,11 +65,15 @@ func (f *flow) onAck() {
 	if f.floor == 0 || d < f.floor {
 		f.floor = d
 	}
+	bad, good := 150*time.Millisecond, 50*time.Millisecond
+	if f.strict {
+		bad, good = 30*time.Millisecond, 15*time.Millisecond
+	}
 	switch {
-	case d > f.floor+150*time.Millisecond:
+	case d > f.floor+bad:
 		f.badRun++
 		f.goodRun = 0
-	case d < f.floor+50*time.Millisecond:
+	case d < f.floor+good:
 		f.goodRun++
 		f.badRun = 0
 	default:
@@ -63,6 +86,12 @@ func (f *flow) inflight() int { return len(f.sent) }
 func (f *flow) limit() int {
 	// Alt sınır 4: ffmpeg ilk çıktıdan önce birkaç giriş karesi biriktirir;
 	// daha dar pencere başlangıçta kilitlenmeye yol açar.
+	if f.strict {
+		// Kuyrukla büyüyen "son 5 sn'nin en düşüğü" değil, bu kodlayıcıyla görülen en düşük
+		// gecikme: pencere kendi kuyruğunu büyütmesin.
+		n := int(f.floor/f.interval) + 2
+		return max(4, min(n, 8))
+	}
 	n := int(f.base/f.interval) + 2
 	return max(4, min(n, 12))
 }

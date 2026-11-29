@@ -1244,10 +1244,10 @@ startPadPoll(); // sayfa yenilendiyse kol zaten bağlı olabilir
 // kendi kenarından (c: ortadan). Düzen: üst köşelerde tetik/omuz, solda yön tuşları ve altında
 // sol çubuk, sağda ABXY ve altında sağ çubuk, en alt köşelerde L3/R3, üst ortada Back/kol/Start.
 const PAD_LAYOUT = [
-  { k: 'lt', side: 'l', x: 9, y: 88, s: 12, t: 'LT', trig: 'lt' },
-  { k: 'lb', side: 'l', x: 24, y: 88, s: 12, t: 'LB', bit: XB.lb },
-  { k: 'rb', side: 'r', x: 24, y: 88, s: 12, t: 'RB', bit: XB.rb },
-  { k: 'rt', side: 'r', x: 9, y: 88, s: 12, t: 'RT', trig: 'rt' },
+  { k: 'lt', side: 'l', x: 14, y: 86, s: 12, t: 'LT', trig: 'lt' },
+  { k: 'lb', side: 'l', x: 29, y: 86, s: 12, t: 'LB', bit: XB.lb },
+  { k: 'rb', side: 'r', x: 29, y: 86, s: 12, t: 'RB', bit: XB.rb },
+  { k: 'rt', side: 'r', x: 14, y: 86, s: 12, t: 'RT', trig: 'rt' },
   { k: 'up', side: 'l', x: 20, y: 70, s: 11, t: '▲', bit: XB.up },
   { k: 'down', side: 'l', x: 20, y: 46, s: 11, t: '▼', bit: XB.down },
   { k: 'left', side: 'l', x: 8, y: 58, s: 11, t: '◀', bit: XB.left },

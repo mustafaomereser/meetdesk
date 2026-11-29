@@ -816,6 +816,13 @@ func (s *session) jpegLoop(ctx context.Context) error {
 	}
 }
 
+func (s *session) newVideoFlow(game bool) *flow {
+	if game {
+		return newGameFlow(maxFPS)
+	}
+	return newFlow(maxFPS)
+}
+
 // overshoot: pencere dolduktan sonra izleyiciye yine gönderilebilecek kare sayısı (kodlayıcının
 // boru hattında kalan kareler). Bunun da üstündeyse izleyici gerçekten geride kalmıştır.
 const overshoot = 6
@@ -844,17 +851,20 @@ func (s *session) h264Loop(ctx context.Context) error {
 	s.keyframe.Store(false)
 	clearChan(s.vack)
 
-	fl := newFlow(maxFPS)
+	fl := s.newVideoFlow(game)
 	var pf perf
 	gen, w, h, rate := 0, 0, 0, 0
 	waitKey := true
+	// Oyun modunda 10 sn'de bir akış özeti günlüğe yazılır (takılmanın sebebini görmek için).
+	var dSent, dSkip int
+	dAt := time.Now()
 	tick := time.NewTicker(100 * time.Millisecond)
 	defer tick.Stop()
 
 	publish := func() {
 		sub.full.Store(fl.full())
 		sub.good.Store(int64(fl.goodRun))
-		if fl.badRun >= 30 {
+		if fl.badRun >= fl.badLimit() {
 			sub.bad.Store(true)
 			fl.badRun = 0
 		}
@@ -876,7 +886,7 @@ func (s *session) h264Loop(ctx context.Context) error {
 			if hf.gen != gen {
 				// Yeni kodlayıcı (bit hızı, anahtar kare, çözünürlük): gecikme tabanı yeniden ölçülür.
 				gen, rate = hf.gen, hf.rate
-				fl = newFlow(maxFPS)
+				fl = s.newVideoFlow(game)
 				if hf.w != w || hf.h != h {
 					w, h = hf.w, hf.h
 					s.setMapping(d, w, h)
@@ -899,6 +909,7 @@ func (s *session) h264Loop(ctx context.Context) error {
 				waitKey = true
 				sub.bad.Store(true)
 				hub.requestKey()
+				dSkip++
 				break
 			}
 			msg := make([]byte, 2+len(hf.f.Data))
@@ -912,8 +923,15 @@ func (s *session) h264Loop(ctx context.Context) error {
 			}
 			fl.onSend()
 			pf.frame()
+			dSent++
 		}
 		publish()
+		if game && time.Since(dAt) >= 10*time.Second {
+			el := time.Since(dAt).Seconds()
+			log.Printf("%s: oyun akışı %dx%d, %.0f kare/sn gönderildi, %d atlandı, gecikme %v (en düşük %v), pencere %d, %.1f Mbps",
+				s.name, w, h, float64(dSent)/el, dSkip, fl.rtt.Round(time.Millisecond), fl.base.Round(time.Millisecond), fl.limit(), float64(rate)/1e6)
+			dSent, dSkip, dAt = 0, 0, time.Now()
+		}
 		if restart, err := s.applyRequests(ctx); err != nil {
 			return err
 		} else if restart || s.quality.Load() != q || s.srv.gameMode() != game {

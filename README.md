@@ -112,6 +112,9 @@ Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardak
 - **Oyun sayfası:** Sürücü durumu, o an kol kullanan bağlı kişiler, kısa bir "nasıl oynanır" ve oyun modu anahtarı burada.
 - **Oyun modu anahtarı:**
   - Görüntü oyuna göre ayarlanır: 60 fps, en düşük gecikme, saniyede bir anahtar kare, B-frame yok.
+  - Görüntü 720p'ye küçültülür: telefon 60 fps'i rahat çözer, aynı bit hızında görüntü daha net.
+  - Gecikme öncelikli akış kontrolü: kareler yolda kuyruğa girmez; gecikme en düşük değerin 30 ms üstüne çıkınca bit hızı düşer (tıklamanın sonucu ekranda geç görünmesin). Bit hızı 2,5 Mbps'nin altına inmez.
+  - 10 sn'de bir günlüğe akış özeti yazılır (gönderilen/atlanan kare, gecikme, bit hızı).
   - Bit hızı 10 Mbps'den başlar, üst sınırı 30 Mbps (normalde 20 Mbps). Bağlantı kaldırmazsa kendiliğinden düşer.
   - Geride kalan izleyici için kodlayıcı yeniden başlatılmaz; saniyede bir gelen anahtar kareden devam eder (yeniden başlatma her seferinde kısa bir donma demekti).
 - **Telefondan oynamak:**
