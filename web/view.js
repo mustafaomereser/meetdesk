@@ -667,7 +667,7 @@ if (!webMode) { try { new EventSource('/api/events'); } catch {} }
 // ---- istatistik ----
 
 setInterval(() => {
-  if (!connected) { $('vStat').textContent = ''; return; }
+  if (!connected) { $('vStat').textContent = ''; $('padFps').textContent = ''; return; }
   const r = rtt == null ? '–' : Math.round(rtt) + ' ms';
   const codec = mode === 'h264' ? 'H.264' + (encoderName ? ' ' + encoderName.replace('h264_', '') : '') : 'JPEG';
   let host = '';
@@ -680,6 +680,10 @@ Karşı taraf: ${hostStat.fps.toFixed(1)} kare/sn üretiyor, ekran yakalama orta
   const mbps = (bytes * 8 / 1e6).toFixed(1);
   const via = transportKind === 'direct' ? 'Doğrudan' : transportKind === 'tunnel' ? 'Tünel' : '';
   $('vStat').textContent = `${via ? via + ' · ' : ''}${frames} fps · ${r} · ${mbps} Mbps`;
+  // Oyun kolu açıkken üst çubuk gizli: sağ üstte küçük fps göstergesi.
+  const pf = $('padFps');
+  pf.textContent = `${frames} fps · ${r}`;
+  pf.className = 'pad-fps ' + (frames >= 50 ? 'ok' : frames >= 30 ? 'mid' : 'low');
   $('vStat').title = (via === 'Doğrudan' ? 'Doğrudan bağlantı (WebRTC): görüntü iki bilgisayar arasında doğrudan akıyor.\n' : via === 'Tünel' ? 'Tünel üzerinden (Cloudflare): doğrudan bağlantı kurulamadı ya da desteklenmiyor.\n' : '') +
     `${codec} · ${frames} fps · gecikme ${r} · ${mbps} Mbps${host}`;
   frames = 0;

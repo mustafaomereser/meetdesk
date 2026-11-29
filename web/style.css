@@ -1058,3 +1058,15 @@ body.menu-open .vctl > .menu-head {
 .howto { margin: 0; padding: 4px 20px 4px 34px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: var(--muted); line-height: 1.5; }
 .howto b { color: var(--text); font-weight: 500; }
 #page-game .explain { margin-top: 0; padding: 0 4px; }
+
+/* Oyun kolu açıkken sağ üstte küçük fps göstergesi (dokunuşları engellemez). */
+.pad-fps { display: none; }
+body.pad-open .pad-fps:not(:empty) {
+  display: block; position: fixed; z-index: 39; pointer-events: none;
+  top: calc(3px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right));
+  padding: 1px 7px; border-radius: 9999px; background: rgba(0, 0, 0, .45);
+  font: 600 11px/16px var(--mono, ui-monospace, monospace); color: #fff; letter-spacing: .02em;
+}
+body.pad-open .pad-fps.ok { color: #7ee2a8; }
+body.pad-open .pad-fps.mid { color: #ffe08a; }
+body.pad-open .pad-fps.low { color: #ff9a9e; }
