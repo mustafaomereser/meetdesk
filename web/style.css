@@ -1075,3 +1075,6 @@ body.pad-open .pad-fps.low { color: #ff9a9e; }
    dokunuşlar alttaki tuvale geçer. */
 video.rtpv { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 4; pointer-events: none; object-fit: fill; background: transparent; }
 video.rtpv.hidden { display: none; }
+
+/* Sağ çubuk yerine parmakla kaydırma: çubuk gizlenir, sağ yarı kamera alanıdır. */
+body.rs-swipe .gp-rs { display: none; }

@@ -1396,11 +1396,61 @@ function stickMove(ptr, e) {
   padChanged();
 }
 
+// ---- sağ çubuk yerine parmakla kaydırma ----
+// Ekranın sağ yarısında (düğmelerin dışında) kaydırılan parmak sağ çubuğa hızına göre
+// çevrilir: hızlı kaydırma = çubuk sonuna kadar, parmak durunca çubuk bırakılır. Oyunlar sağ
+// çubuğun küçük sapmalarını yok sayar (≈%25 ölü bölge); en yavaş kaydırma bile bu eşiğin
+// hemen üstünden başlar, yoksa ince nişan almak mümkün olmazdı.
+let rsMode = 'stick', rsSens = 2;
+try { rsMode = localStorage.getItem('rs') === 'swipe' ? 'swipe' : 'stick'; rsSens = +localStorage.getItem('rsSens') || 2; } catch {}
+const RS_DEAD = 0.26;
+function applyRsMode() {
+  document.body.classList.toggle('rs-swipe', rsMode === 'swipe');
+  $('rsMode').value = rsMode;
+  $('rsSens').value = String(rsSens);
+  $('rsSensRow').classList.toggle('hidden', rsMode !== 'swipe');
+}
+$('rsMode').onchange = (e) => {
+  rsMode = e.target.value;
+  try { localStorage.setItem('rs', rsMode); } catch {}
+  gp.v.rx = gp.v.ry = 0;
+  applyRsMode();
+};
+$('rsSens').onchange = (e) => {
+  rsSens = +e.target.value || 2;
+  try { localStorage.setItem('rsSens', rsSens); } catch {}
+};
+applyRsMode();
+
+function swipeMove(ptr, e) {
+  const dt = Math.max(e.timeStamp - ptr.t, 4);
+  const full = [0, 2.2, 1.3, 0.75][rsSens] || 1.3; // bu hızda (px/ms) çubuk sonuna kadar
+  const vx = (e.clientX - ptr.x) / dt / full, vy = (e.clientY - ptr.y) / dt / full;
+  ptr.x = e.clientX; ptr.y = e.clientY; ptr.t = e.timeStamp;
+  const m = Math.hypot(vx, vy);
+  if (m < 0.02) { gp.v.rx = gp.v.ry = 0; } else {
+    const out = Math.min(1, RS_DEAD + (1 - RS_DEAD) * Math.min(1, m)) / m;
+    gp.v.rx = Math.round(Math.max(-1, Math.min(1, vx * out)) * 32767);
+    gp.v.ry = Math.round(Math.max(-1, Math.min(1, -vy * out)) * 32767);
+  }
+  // Parmak durursa (hareket olayı gelmez) çubuk kısa sürede bırakılır.
+  clearTimeout(ptr.stop);
+  ptr.stop = setTimeout(() => { if (gp.ptrs.get(ptr.id) === ptr) { gp.v.rx = gp.v.ry = 0; padChanged(); } }, 50);
+  padChanged();
+}
+
 function padDown(e) {
   e.preventDefault();
   e.stopPropagation();
   const el = e.target.closest('.gp-ctl');
-  if (!el) return; // kolun boş yerine dokunuş: alttaki ekrana gitmez
+  if (!el) {
+    // Kolun boş yerine dokunuş alttaki ekrana gitmez; parmakla kaydırma açıksa sağ yarıda kamera.
+    if (rsMode === 'swipe' && e.clientX > window.innerWidth / 2 && ![...gp.ptrs.values()].some((p) => p.swipe)) {
+      try { gpadEl.setPointerCapture(e.pointerId); } catch {}
+      gp.ptrs.set(e.pointerId, { swipe: true, id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp });
+    }
+    return;
+  }
   const c = padCtl[el.dataset.k];
   if (c.hide) { setPad(false); return; }
   if (c.fill) { cycleFill(); return; }
@@ -1423,7 +1473,10 @@ function padMove(e) {
   const ptr = gp.ptrs.get(e.pointerId);
   if (!ptr) return;
   e.preventDefault();
-  if (ptr.stick) stickMove(ptr, e);
+  if (ptr.swipe) {
+    const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    swipeMove(ptr, list.length ? list[list.length - 1] : e);
+  } else if (ptr.stick) stickMove(ptr, e);
 }
 
 function padUp(e) {
@@ -1431,6 +1484,12 @@ function padUp(e) {
   if (!ptr) return;
   e.preventDefault();
   gp.ptrs.delete(e.pointerId);
+  if (ptr.swipe) {
+    clearTimeout(ptr.stop);
+    gp.v.rx = gp.v.ry = 0;
+    padChanged();
+    return;
+  }
   const { el, c } = ptr;
   // Aynı düğmeye başka bir parmak hâlâ basıyorsa bırakma.
   if ([...gp.ptrs.values()].some((p) => p.el === el)) return;

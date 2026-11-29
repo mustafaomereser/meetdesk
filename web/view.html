@@ -77,6 +77,20 @@
             </select>
           </label>
           <label class="vrow"><span>Gerçek boyut</span><input type="checkbox" class="switch" id="scale"></label>
+          <div class="vgroup">Oyun kolu</div>
+          <label class="vrow" title="Parmakla kaydır: ekranın sağ yarısında parmağını kaydırarak kamerayı döndür (sağ çubuk gizlenir)"><span>Sağ çubuk</span>
+            <select id="rsMode">
+              <option value="stick">Çubuk</option>
+              <option value="swipe">Parmakla kaydır</option>
+            </select>
+          </label>
+          <label class="vrow" id="rsSensRow"><span>Kaydırma hassasiyeti</span>
+            <select id="rsSens">
+              <option value="1">Düşük</option>
+              <option value="2" selected>Orta</option>
+              <option value="3">Yüksek</option>
+            </select>
+          </label>
           <label class="vrow" title="Panoyu (kopyala/yapıştır) iki yönlü senkronize et"><span>Pano paylaşımı</span><input type="checkbox" class="switch" id="clipSync" checked></label>
           <div class="vgroup">Toplantı</div>
           <label class="vrow" title="Karşı bilgisayarın ekranı kararır; sen görmeye devam edersin"><span>Gizlilik modu</span><input type="checkbox" class="switch" id="privSw"></label>
