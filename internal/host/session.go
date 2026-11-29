@@ -816,6 +816,10 @@ func (s *session) jpegLoop(ctx context.Context) error {
 	}
 }
 
+// overshoot: pencere dolduktan sonra izleyiciye yine gönderilebilecek kare sayısı (kodlayıcının
+// boru hattında kalan kareler). Bunun da üstündeyse izleyici gerçekten geride kalmıştır.
+const overshoot = 6
+
 func fitEven(w, h, maxW int) (int, int) {
 	if w > maxW {
 		h = h * maxW / w
@@ -886,9 +890,14 @@ func (s *session) h264Loop(ctx context.Context) error {
 			} else if waitKey {
 				break
 			}
-			if fl.full() && !hf.f.Key {
-				// Bu izleyici yetişemiyor: ara kare atlanırsa sonrakiler çözülemez, anahtar kare bekle.
+			if fl.inflight() >= fl.limit()+overshoot && !hf.f.Key {
+				// Bu izleyici gerçekten yetişemiyor: ara kare atlanırsa sonrakiler çözülemez,
+				// anahtar kare beklenir. Bu bir tıkanıklıktır: bit hızı da düşsün.
+				// (Pencere doluyken kodlayıcı zaten yeni kare üretmez; ffmpeg'in içindeki birkaç
+				// kare yine de gelir. Bu küçük taşma için kare atlanmaz: atlamak anahtar kare,
+				// o da donma ve büyük bir kare demekti.)
 				waitKey = true
+				sub.bad.Store(true)
 				hub.requestKey()
 				break
 			}

@@ -18,7 +18,7 @@ func candidates() []string {
 // (ekran durağanken zaten kare üretilmiyor).
 //
 // Oyun modu: görüntü sürekli değişir, kayıp/bozulma sonrası toparlanma ve en düşük kodlama
-// süresi önemlidir: anahtar kare 2 sn'de bir (60 fps'te 120 kare), NVENC en hızlı ön ayar (p1).
+// süresi önemlidir: anahtar kare saniyede bir (60 kare), NVENC en hızlı ön ayar (p1).
 // Gecikme ayarları (zerolatency / ull / B-frame yok) iki modda da zaten açık.
 func encoderArgs(enc string, bitrate int, game bool) []string {
 	b := strconv.Itoa(bitrate)
@@ -46,7 +46,7 @@ func encoderArgs(enc string, bitrate int, game bool) []string {
 	}
 	gop := "600"
 	if game {
-		gop = "120"
+		gop = "60" // saniyede bir: geride kalan izleyici en geç 1 sn'de toparlanır
 	}
 	return append(a, "-g", gop, "-bf", "0")
 }
@@ -79,7 +79,7 @@ func BitrateFor(quality int, game bool) int {
 	case game && quality <= 45:
 		return 10_000_000
 	case game:
-		return 40_000_000
+		return 30_000_000
 	case quality <= 45:
 		return 4_000_000
 	case quality <= 70:

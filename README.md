@@ -85,7 +85,7 @@ Go ile yazılmış uzaktan erişim ve toplantı aracı (Windows ve macOS); eski 
   - macOS'ta `CGDisplayStream`.
 - **H.264 (ffmpeg):**
   - Donanım kodlayıcı sırayla denenir: NVENC → Quick Sync → AMF → x264 → Media Foundation; macOS'ta VideoToolbox → x264.
-  - Uyarlamalı bit hızı: 1,5–20 Mbps arası (oyun modunda 40 Mbps'ye kadar), bağlantıya göre ayarlanır.
+  - Uyarlamalı bit hızı: 1,5–20 Mbps arası (oyun modunda 30 Mbps'ye kadar), bağlantıya göre ayarlanır.
   - İzleyici WebCodecs ile çözer; desteklenmiyorsa JPEG karolar kullanılır.
 - **Çoklu monitör, pano senkronu, tam ekran** (tam ekranda Win/Alt+Tab da karşıya gider).
 
@@ -111,8 +111,9 @@ Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardak
   - Uygulamayı yeniden başlatmak gerekmez.
 - **Oyun sayfası:** Sürücü durumu, o an kol kullanan bağlı kişiler, kısa bir "nasıl oynanır" ve oyun modu anahtarı burada.
 - **Oyun modu anahtarı:**
-  - Görüntü oyuna göre ayarlanır: 60 fps, en düşük gecikme, 2 sn'de bir anahtar kare, B-frame yok.
-  - Bit hızı üst sınırı 40 Mbps'ye çıkar (normalde 20 Mbps). Uyarlamalı bit hızı yine çalışır, bağlantı kaldırmazsa düşer.
+  - Görüntü oyuna göre ayarlanır: 60 fps, en düşük gecikme, saniyede bir anahtar kare, B-frame yok.
+  - Bit hızı 10 Mbps'den başlar, üst sınırı 30 Mbps (normalde 20 Mbps). Bağlantı kaldırmazsa kendiliğinden düşer.
+  - Geride kalan izleyici için kodlayıcı yeniden başlatılmaz; saniyede bir gelen anahtar kareden devam eder (yeniden başlatma her seferinde kısa bir donma demekti).
 - **Telefondan oynamak:**
   - Sağ alttaki kol düğmesiyle ekran üstü kol açılır. Düzeni GeForce NOW'a benzer: üst köşelerde LT/LB ve RB/RT, solda yön tuşları ve sol çubuk, sağda ABXY ve sağ çubuk, alt köşelerde L3/R3, üst ortada Back / kolu gizle / Start.
   - Çoklu dokunma desteklenir: iki çubuk ve birkaç düğme aynı anda kullanılabilir. Kol açıkken ekrana dokunmak fareyi oynatmaz.

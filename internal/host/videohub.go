@@ -66,7 +66,8 @@ type videoHub struct {
 	joinReq atomic.Bool // yeni katılan izleyici anahtar kare bekliyor (hemen verilir)
 	lastKey time.Time   // yalnızca kodlayıcı goroutine'i
 
-	rate, upNeed int // uyarlamalı bit hızı (yalnızca kodlayıcı goroutine'i)
+	rate, upNeed int       // uyarlamalı bit hızı (yalnızca kodlayıcı goroutine'i)
+	rateAt       time.Time // son bit hızı değişimi
 }
 
 var standaloneHubs sync.Mutex // srv == nil (testler) için
@@ -390,7 +391,10 @@ func (h *videoHub) encode(ctx context.Context, grab func() (*capture.Frame, time
 		// kodlayıcı yeniden başlatılır (izleyicilerde görüntü kesilmez). Yeni katılan hemen,
 		// geride kalan en çok 2 sn'de bir (her anahtar kare herkese ek yük).
 		sinceKey := time.Since(h.lastKey)
-		if out.Load() > 0 && (h.joinReq.Load() && sinceKey >= 250*time.Millisecond || h.keyReq.Load() && sinceKey >= 2*time.Second) {
+		// Oyun modunda kodlayıcı saniyede bir anahtar kare üretir: geride kalan onu bekler,
+		// yeniden başlatma (≈170 ms donma, herkese büyük bir kare) yapılmaz.
+		lagKey := h.keyReq.Load() && sinceKey >= 2*time.Second && !h.key.game
+		if out.Load() > 0 && (h.joinReq.Load() && sinceKey >= 250*time.Millisecond || lagKey) {
 			return errRestart
 		}
 		if restart := h.adaptRate(subs, rate, maxRate); restart {
@@ -499,18 +503,34 @@ func (h *videoHub) adaptRate(subs []*hubSub, rate, maxRate int) bool {
 	if n == 0 {
 		return false
 	}
+	// Değişimden sonra izleyicilerin ölçümü yeni kodlayıcıyla yeniden başlar; eski "rahat"
+	// sayaçlarıyla art arda birkaç basamak birden çıkılmasın (10 → 40 Mbps 0,1 sn'de oluyordu).
+	since := time.Since(h.rateAt)
 	if anyBad {
+		if since < time.Second {
+			return false
+		}
 		if lower := video.StepRate(rate, -1); lower < rate {
 			h.rate, h.upNeed = lower, min(h.upNeed*2, 9600)
+			h.rateChanged(subs)
 			log.Printf("bit hızı düşürüldü: %.1f Mbps", float64(lower)/1e6)
 			return true
 		}
 		return false
 	}
-	if minGood >= int64(h.upNeed) && rate < maxRate {
+	if minGood >= int64(h.upNeed) && rate < maxRate && since >= 5*time.Second {
 		h.rate = min(video.StepRate(rate, +1), maxRate)
+		h.rateChanged(subs)
 		log.Printf("bit hızı yükseltildi: %.1f Mbps", float64(h.rate)/1e6)
 		return true
 	}
 	return false
+}
+
+func (h *videoHub) rateChanged(subs []*hubSub) {
+	h.rateAt = time.Now()
+	for _, s := range subs {
+		s.good.Store(0)
+		s.bad.Store(false)
+	}
 }
