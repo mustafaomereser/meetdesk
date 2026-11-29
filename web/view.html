@@ -112,6 +112,9 @@
     <canvas id="screen" class="fit" tabindex="0"></canvas>
     <div id="overlay" class="overlay">Bağlanıyor…</div>
     <!-- Ekrana çizim: görüntünün tam üstünde saydam katman ve araç çubuğu -->
+    <!-- Oyun modunda (doğrudan bağlantı) görüntü WebRTC video kanalından gelir ve burada,
+         tuvalin tam üstünde gösterilir; dokunuşlar alttaki tuvale gider. -->
+    <video id="rv" class="rtpv hidden" playsinline muted autoplay disablepictureinpicture></video>
     <canvas id="ink" class="ink"></canvas>
     <div id="inkBar" class="inkbar hidden" role="toolbar" aria-label="Çizim">
       <button type="button" class="itool on" data-tool="pen" title="Kalem (kalıcı)" aria-label="Kalem">

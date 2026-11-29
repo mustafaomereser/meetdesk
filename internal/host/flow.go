@@ -52,6 +52,12 @@ func (f *flow) onAck() {
 	}
 	d := time.Since(f.sent[0])
 	f.sent = f.sent[1:]
+	f.observe(d)
+}
+
+// observe, bir karenin gönderimden onaya kadar geçen süresini işler (RTT, en düşük
+// gecikme, bit hızı için "kuyruk büyüyor / rahat" sayaçları).
+func (f *flow) observe(d time.Duration) {
 	if f.rtt == 0 {
 		f.rtt = d
 	} else {

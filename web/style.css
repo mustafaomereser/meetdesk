@@ -1070,3 +1070,8 @@ body.pad-open .pad-fps:not(:empty) {
 body.pad-open .pad-fps.ok { color: #7ee2a8; }
 body.pad-open .pad-fps.mid { color: #ffe08a; }
 body.pad-open .pad-fps.low { color: #ff9a9e; }
+
+/* Oyun modunda video kanalından gelen görüntü: tuvalin tam üstünde (konumu view.js ayarlar),
+   dokunuşlar alttaki tuvale geçer. */
+video.rtpv { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 4; pointer-events: none; object-fit: fill; background: transparent; }
+video.rtpv.hidden { display: none; }

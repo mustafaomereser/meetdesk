@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pion/interceptor"
 	"github.com/pion/logging"
 	"github.com/pion/transport/v5/vnet"
 	"github.com/pion/webrtc/v4"
@@ -208,5 +209,223 @@ func TestLossyWindow(t *testing.T) {
 			t.Logf("kayıp %%%.0f pencere %d: ort %.1f kare/sn, en uzun donma %v, 10 fps altı %d sn",
 				loss*100, w, r.fps, r.maxGap.Round(time.Millisecond), r.slowSecs)
 		}
+	}
+}
+
+// runLossyRTP: aynı ağda görüntü RTP video izinden (NACK ile yeniden gönderim). Kare,
+// kendisi ve önceki bütün kareler tamamlandığında "gösterilebilir" sayılır (çözücü sırayla
+// çözer); kurtarılamayan kayıp sonraki anahtar kareye kadar bekletir.
+func runLossyRTP(t *testing.T, loss float64, dur time.Duration) lossyResult {
+	t.Helper()
+	router, err := vnet.NewRouter(&vnet.RouterConfig{CIDR: "10.0.0.0/24", MinDelay: 40 * time.Millisecond, MaxJitter: 25 * time.Millisecond, LoggerFactory: logging.NewDefaultLoggerFactory()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rng := rand.New(rand.NewSource(7))
+	var rmu sync.Mutex
+	burstUntil := time.Time{}
+	router.AddChunkFilter(func(c vnet.Chunk) bool {
+		rmu.Lock()
+		defer rmu.Unlock()
+		now := time.Now()
+		if now.Before(burstUntil) {
+			return false
+		}
+		if rng.Float64() < 0.00025 {
+			burstUntil = now.Add(200 * time.Millisecond)
+			return false
+		}
+		return rng.Float64() >= loss
+	})
+	mk := func(ip string) *vnet.Net {
+		n, _ := vnet.NewNet(&vnet.NetConfig{StaticIPs: []string{ip}})
+		router.AddNet(n)
+		return n
+	}
+	hostNet, viewNet := mk("10.0.0.1"), mk("10.0.0.2")
+	router.Start()
+	defer router.Stop()
+
+	api := func(n *vnet.Net) *webrtc.API {
+		se := webrtc.SettingEngine{}
+		se.SetNet(n)
+		tuneSCTP(&se)
+		m := &webrtc.MediaEngine{}
+		m.RegisterDefaultCodecs()
+		ir := &interceptor.Registry{}
+		webrtc.RegisterDefaultInterceptors(m, ir)
+		return webrtc.NewAPI(webrtc.WithSettingEngine(se), webrtc.WithMediaEngine(m), webrtc.WithInterceptorRegistry(ir))
+	}
+	hostPC, _ := api(hostNet).NewPeerConnection(webrtc.Configuration{})
+	viewPC, _ := api(viewNet).NewPeerConnection(webrtc.Configuration{})
+	defer hostPC.Close()
+	defer viewPC.Close()
+	viewPC.AddTransceiverFromKind(webrtc.RTPCodecTypeVideo, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionRecvonly})
+	viewPC.CreateDataChannel("ctl", nil)
+
+	// gönderen: kare → paket sayısı
+	var smu sync.Mutex
+	want := map[uint32]int{}
+	order := []uint32{}
+	keyTS := map[uint32]bool{}
+
+	type fr struct {
+		got  map[uint16]bool
+		done time.Time
+	}
+	var vmu sync.Mutex
+	frames := map[uint32]*fr{}
+	viewPC.OnTrack(func(tr *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
+		for {
+			pkt, _, err := tr.ReadRTP()
+			if err != nil {
+				return
+			}
+			smu.Lock()
+			n := want[pkt.Timestamp]
+			smu.Unlock()
+			vmu.Lock()
+			f := frames[pkt.Timestamp]
+			if f == nil {
+				f = &fr{got: map[uint16]bool{}}
+				frames[pkt.Timestamp] = f
+			}
+			f.got[pkt.SequenceNumber] = true
+			if n > 0 && len(f.got) >= n && f.done.IsZero() {
+				f.done = time.Now()
+			}
+			vmu.Unlock()
+		}
+	})
+
+	var rv *rtpVideo
+	hostPC.OnDataChannel(func(*webrtc.DataChannel) {})
+	offer, _ := viewPC.CreateOffer(nil)
+	g1 := webrtc.GatheringCompletePromise(viewPC)
+	viewPC.SetLocalDescription(offer)
+	<-g1
+	hostPC.SetRemoteDescription(*viewPC.LocalDescription())
+	rv, err = newRTPVideo(hostPC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ans, _ := hostPC.CreateAnswer(nil)
+	g2 := webrtc.GatheringCompletePromise(hostPC)
+	hostPC.SetLocalDescription(ans)
+	<-g2
+	viewPC.SetRemoteDescription(*hostPC.LocalDescription())
+	if !rv.negotiated(hostPC) {
+		t.Fatal("H.264 anlaşılamadı")
+	}
+	for i := 0; i < 100 && hostPC.ICEConnectionState() != webrtc.ICEConnectionStateConnected; i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+	time.Sleep(time.Second) // DTLS/SRTP
+
+	mkFrame := func(n int, key bool) []byte {
+		b := make([]byte, n)
+		copy(b, []byte{0, 0, 0, 1})
+		b[4] = 0x41 // P dilimi
+		if key {
+			b[4] = 0x65 // IDR
+		}
+		for i := 5; i < n; i++ {
+			b[i] = byte(i*7 + 3)
+		}
+		return b
+	}
+	pframe, kframe := mkFrame(8<<10, false), mkFrame(40<<10, true)
+	start := time.Now()
+	tick := time.NewTicker(time.Second / 60)
+	defer tick.Stop()
+	for n := 0; time.Since(start) < dur; n++ {
+		<-tick.C
+		b, key := pframe, n%60 == 0
+		if key {
+			b = kframe
+		}
+		// paket sayısını önceden hesapla: Packetize'ı kopya üzerinde çalıştırmak yerine
+		// gerçek gönderimden sonra say
+		rv.mu.Lock()
+		pk := rv.pk
+		rv.mu.Unlock()
+		_ = pk
+		ts, err := rv.writeFrame(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cnt := (len(b) - 4 - 1 + 1185) / 1186
+		if cnt < 1 {
+			cnt = 1
+		}
+		smu.Lock()
+		want[ts] = cnt
+		order = append(order, ts)
+		keyTS[ts] = key
+		smu.Unlock()
+		vmu.Lock()
+		if f := frames[ts]; f != nil && len(f.got) >= cnt && f.done.IsZero() {
+			f.done = time.Now()
+		}
+		vmu.Unlock()
+	}
+	time.Sleep(500 * time.Millisecond)
+
+	// Sırayla çözülebilirlik: kare i, kendisi ve son anahtar kareden beri hepsi tamamsa gösterilir.
+	vmu.Lock()
+	defer vmu.Unlock()
+	smu.Lock()
+	defer smu.Unlock()
+	res := lossyResult{}
+	secs := int(dur / time.Second)
+	res.perSecond = make([]int, secs)
+	var shown []time.Time
+	broken := false
+	var ready time.Time
+	for _, ts := range order {
+		f := frames[ts]
+		ok := f != nil && !f.done.IsZero()
+		if keyTS[ts] {
+			broken = false
+			ready = time.Time{}
+		}
+		if broken {
+			continue
+		}
+		if !ok {
+			broken = true // kurtarılamadı: sonraki anahtar kareye kadar donar
+			continue
+		}
+		if f.done.After(ready) {
+			ready = f.done
+		}
+		shown = append(shown, ready)
+	}
+	prev := start
+	for _, a := range shown {
+		if s := int(a.Sub(start) / time.Second); s >= 0 && s < secs {
+			res.perSecond[s]++
+		}
+		if g := a.Sub(prev); g > res.maxGap {
+			res.maxGap = g
+		}
+		if a.After(prev) {
+			prev = a
+		}
+	}
+	for _, c := range res.perSecond[1:] {
+		if c < 10 {
+			res.slowSecs++
+		}
+	}
+	res.fps = float64(len(shown)) / dur.Seconds()
+	return res
+}
+
+func TestLossyRTP(t *testing.T) {
+	for _, loss := range []float64{0, 0.01, 0.03} {
+		r := runLossyRTP(t, loss, 30*time.Second)
+		t.Logf("RTP kayıp %%%.0f: ort %.1f kare/sn, en uzun donma %v, 10 fps altı %d sn\n  %v",
+			loss*100, r.fps, r.maxGap.Round(time.Millisecond), r.slowSecs, r.perSecond)
 	}
 }

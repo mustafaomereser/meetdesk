@@ -73,6 +73,8 @@ type session struct {
 	keyframe    atomic.Bool
 	ack         chan struct{} // JPEG: kare çizildi
 	vack        chan struct{} // H.264: kare çözüldü
+	rack        chan rtpAck   // RTP: kare ekranda gösterildi
+	rtpOn       atomic.Bool   // görüntü şu an RTP video izinden gidiyor
 	poke        chan struct{} // ayar değişti
 
 	clipMu     sync.Mutex
@@ -91,7 +93,7 @@ type session struct {
 func newSession(c Conn, vi VideoInfo, wantH264 bool) *session {
 	s := &session{
 		c: c, in: input.New(), video: vi, wantH264: wantH264,
-		ack: make(chan struct{}, 64), vack: make(chan struct{}, 64), poke: make(chan struct{}, 1),
+		ack: make(chan struct{}, 64), vack: make(chan struct{}, 64), rack: make(chan rtpAck, 256), poke: make(chan struct{}, 1),
 	}
 	s.quality.Store(70)
 	s.wantDisplay.Store(-1)
@@ -181,6 +183,14 @@ func (s *session) readLoop(ctx context.Context) {
 			default:
 			}
 		case "vack":
+			if s.rtpOn.Load() {
+				// RTP: izleyici gösterdiği karenin RTP zaman damgasını gönderir.
+				select {
+				case s.rack <- rtpAck{ts: uint32(m.TS), has: m.TS > 0}:
+				default:
+				}
+				break
+			}
 			select {
 			case s.vack <- struct{}{}:
 			default:
@@ -475,8 +485,24 @@ func (s *session) sendDisplays(ctx context.Context) error {
 	return s.c.WriteJSON(ctx, map[string]any{"t": "displays", "list": list, "cur": s.cur})
 }
 
+// rtpVideo, bu bağlantıda RTP görüntü kullanılacaksa video izini döner: oyun modu açık,
+// bağlantı doğrudan ve izleyici video alıcısı açmış.
+func (s *session) rtpVideo() *rtpVideo {
+	if !s.srv.gameMode() {
+		return nil
+	}
+	if c, ok := s.c.(interface{ rtp() *rtpVideo }); ok {
+		return c.rtp()
+	}
+	return nil
+}
+
 func (s *session) sendMode(ctx context.Context) error {
-	m := map[string]any{"t": "mode", "v": s.mode}
+	v := s.mode
+	if v == "h264" && s.rtpVideo() != nil {
+		v = "rtp" // izleyici görüntüyü video öğesinde gösterir
+	}
+	m := map[string]any{"t": "mode", "v": v}
 	if s.mode == "h264" {
 		_, enc, _ := s.videoReady()
 		m["enc"] = enc
@@ -848,6 +874,9 @@ func (s *session) h264Loop(ctx context.Context) error {
 	game := s.srv.gameMode()
 	hub, sub := s.srv.videoSub(hubKey{d: d, q: q, game: game}, bin, enc)
 	defer hub.unsubscribe(sub)
+	if rv := s.rtpVideo(); rv != nil {
+		return s.rtpLoop(ctx, rv, hub, sub, d, q)
+	}
 	s.keyframe.Store(false)
 	clearChan(s.vack)
 
@@ -958,5 +987,105 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 		return false
 	case <-t.C:
 		return true
+	}
+}
+
+// rtpLoop, oyun modunda kodlanan kareleri RTP video izinden gönderir (bkz. rtpvideo.go).
+// Akış penceresi yoktur: kayıp paketleri tarayıcı yeniden ister, kareler bekletilmez.
+// Bit hızı, izleyicinin gösterdiği karelerin gecikmesine (gönderim → ekranda) göre ayarlanır.
+func (s *session) rtpLoop(ctx context.Context, rv *rtpVideo, hub *videoHub, sub *hubSub, d capture.Display, q int32) error {
+	s.rtpOn.Store(true)
+	defer s.rtpOn.Store(false)
+	s.keyframe.Store(false)
+	clearRack(s.rack)
+	sub.full.Store(false)
+
+	fl := newGameFlow(maxFPS) // yalnızca gecikme ölçümü ve bit hızı kararı için
+	var pf perf
+	var sent sentLog
+	gen, w, h, rate := 0, 0, 0, 0
+	waitKey := true
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	var dSent, dPLI int
+	dAt := time.Now()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case err := <-sub.err:
+			return err
+		case <-s.poke:
+		case <-tick.C:
+		case <-rv.pli:
+			// Kurtarılamayan kayıp: anahtar kare (oyun modunda kodlayıcı saniyede bir üretir).
+			dPLI++
+			hub.requestKey()
+		case a := <-s.rack:
+			if a.has {
+				if at, ok := sent.take(a.ts); ok {
+					fl.observe(time.Since(at))
+				}
+			}
+		case hf := <-sub.ch:
+			if hf.gen != gen {
+				gen, rate = hf.gen, hf.rate
+				fl = newGameFlow(maxFPS)
+				if hf.w != w || hf.h != h {
+					w, h = hf.w, hf.h
+					s.setMapping(d, w, h)
+					if err := s.c.WriteJSON(ctx, map[string]any{"t": "init", "w": w, "h": h}); err != nil {
+						return err
+					}
+				}
+			}
+			if hf.f.Key {
+				waitKey = false
+			} else if waitKey {
+				break
+			}
+			ts, err := rv.writeFrame(hf.f.Data)
+			if err != nil {
+				return err
+			}
+			sent.add(ts, time.Now())
+			pf.frame()
+			dSent++
+		}
+		sub.good.Store(int64(fl.goodRun))
+		if fl.badRun >= fl.badLimit() {
+			sub.bad.Store(true)
+			fl.badRun = 0
+		}
+		hub.poke()
+		if restart, err := s.applyRequests(ctx); err != nil {
+			return err
+		} else if restart || s.quality.Load() != q || !s.srv.gameMode() {
+			return errRestart
+		}
+		if s.keyframe.Swap(false) {
+			waitKey = true
+			hub.joinReq.Store(true)
+		}
+		if w > 0 {
+			pf.report(ctx, s.c, fl, w, h, rate)
+		}
+		if time.Since(dAt) >= 10*time.Second {
+			el := time.Since(dAt).Seconds()
+			log.Printf("%s: oyun akışı (RTP) %dx%d, %.0f kare/sn gönderildi, %d anahtar kare isteği, gecikme %v (en düşük %v), %.1f Mbps",
+				s.name, w, h, float64(dSent)/el, dPLI, fl.rtt.Round(time.Millisecond), fl.floor.Round(time.Millisecond), float64(rate)/1e6)
+			dSent, dPLI, dAt = 0, 0, time.Now()
+		}
+	}
+}
+
+func clearRack(ch chan rtpAck) {
+	for {
+		select {
+		case <-ch:
+		default:
+			return
+		}
 	}
 }

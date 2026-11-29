@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pion/interceptor"
 	"github.com/pion/webrtc/v4"
 )
 
@@ -42,10 +43,19 @@ func tuneSCTP(se *webrtc.SettingEngine) {
 }
 
 // rtcAPI, ayarlı (tuneSCTP) WebRTC API'sini döner.
+// Video izi (RTP) için H.264 ve varsayılan RTCP işleyicileri (NACK ile yeniden gönderim,
+// alıcı raporları) de kayıtlıdır.
 var rtcAPI = sync.OnceValue(func() *webrtc.API {
 	se := webrtc.SettingEngine{}
 	tuneSCTP(&se)
-	return webrtc.NewAPI(webrtc.WithSettingEngine(se))
+	m := &webrtc.MediaEngine{}
+	ir := &interceptor.Registry{}
+	if err := m.RegisterDefaultCodecs(); err != nil {
+		log.Printf("WebRTC kodekleri: %v", err)
+	} else if err := webrtc.RegisterDefaultInterceptors(m, ir); err != nil {
+		log.Printf("WebRTC işleyicileri: %v", err)
+	}
+	return webrtc.NewAPI(webrtc.WithSettingEngine(se), webrtc.WithMediaEngine(m), webrtc.WithInterceptorRegistry(ir))
 })
 
 var (
@@ -61,7 +71,10 @@ type dcConn struct {
 	once       sync.Once
 	low        chan struct{}
 	wmu        sync.Mutex // ikili parçalar başka mesajlarla karışmasın
+	video      *rtpVideo  // izleyici video alıcısı açtıysa RTP görüntü izi (oyun modu)
 }
+
+func (d *dcConn) rtp() *rtpVideo { return d.video }
 
 func (d *dcConn) Kind() string { return "direct" }
 
@@ -245,6 +258,18 @@ func (s *Server) HandleOffer(offer string) (string, error) {
 		pendingDone()
 		return "", err
 	}
+	// İzleyici bir video alıcısı açtıysa (yeni sayfa) RTP video izi eklenir; eski sayfalar
+	// açmaz, onlarla görüntü veri kanalından gider.
+	for _, tr := range pc.GetTransceivers() {
+		if tr.Kind() == webrtc.RTPCodecTypeVideo {
+			if v, err := newRTPVideo(pc); err != nil {
+				log.Printf("video izi eklenemedi: %v", err)
+			} else {
+				d.video = v
+			}
+			break
+		}
+	}
 	answer, err := pc.CreateAnswer(nil)
 	if err != nil {
 		d.shut()
@@ -256,6 +281,11 @@ func (s *Server) HandleOffer(offer string) (string, error) {
 		d.shut()
 		pendingDone()
 		return "", err
+	}
+	// Tarayıcı H.264 video kabul etmediyse (kodek uyuşmadı) RTP kullanılmaz.
+	if d.video != nil && !d.video.negotiated(pc) {
+		log.Printf("video izi için ortak kodek yok, görüntü veri kanalından gidecek")
+		d.video = nil
 	}
 	// Adayların hepsi yanıta girsin: tek gidiş-dönüşte el sıkışma (sunucuya tek mesaj).
 	select {

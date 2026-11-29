@@ -276,6 +276,7 @@ async function tryDirect(id) {
     const ctl = pc.createDataChannel('ctl');
     const media = pc.createDataChannel('media');
     media.binaryType = 'arraybuffer';
+    addVideoReceiver(pc);
     await pc.setLocalDescription(await pc.createOffer());
     // Adaylar teklife girsin: el sıkışma tek gidiş-dönüş.
     await waitFor(() => pc.iceGatheringState === 'complete', 2500);
@@ -382,7 +383,8 @@ function onMessage(ev) {
         closeDecoder();
         decodeErrors = 0;
         pendingRects = [];
-        $('codec').value = mode;
+        $('codec').value = mode === 'rtp' ? 'h264' : mode;
+        setRTPView(mode === 'rtp');
         break;
       case 'notice':
         toast(m.msg);
@@ -669,7 +671,9 @@ if (!webMode) { try { new EventSource('/api/events'); } catch {} }
 setInterval(() => {
   if (!connected) { $('vStat').textContent = ''; $('padFps').textContent = ''; return; }
   const r = rtt == null ? '–' : Math.round(rtt) + ' ms';
-  const codec = mode === 'h264' ? 'H.264' + (encoderName ? ' ' + encoderName.replace('h264_', '') : '') : 'JPEG';
+  const codec = mode === 'h264' || mode === 'rtp'
+    ? 'H.264' + (encoderName ? ' ' + encoderName.replace('h264_', '') : '') + (mode === 'rtp' ? ' (video kanalı)' : '')
+    : 'JPEG';
   let host = '';
   if (hostStat) {
     host = `
@@ -909,6 +913,50 @@ $('callReject').onclick = () => {
   canvas.focus();
 };
 window.addEventListener('beforeunload', () => call.hangup());
+
+// ---- RTP görüntü (oyun modu, doğrudan bağlantı) ----
+// Veri kanalı güvenilir ve sıralıdır: mobil veride tek bir kayıp paket arkasındaki bütün
+// kareleri bekletir. Video kanalında tarayıcı kayıp paketi kendisi yeniden ister ve kareyi
+// kendi düşük gecikmeli oynatıcısında gösterir. Gösterilen her kare RTP zaman damgasıyla
+// onaylanır; karşı taraf gecikmeyi buradan ölçüp bit hızını ayarlar.
+const rv = $('rv');
+function addVideoReceiver(pc) {
+  try {
+    const tr = pc.addTransceiver('video', { direction: 'recvonly' });
+    // Yalnızca H.264 (paketleme kipi 1); High profil önce.
+    const caps = window.RTCRtpReceiver && RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities('video');
+    if (caps && tr.setCodecPreferences) {
+      const h = caps.codecs.filter((c) => /h264/i.test(c.mimeType) && /packetization-mode=1/.test(c.sdpFmtpLine || ''));
+      const rank = (c) => (/profile-level-id=64/i.test(c.sdpFmtpLine || '') ? 0 : /profile-level-id=4d/i.test(c.sdpFmtpLine || '') ? 1 : 2);
+      h.sort((a, b) => rank(a) - rank(b));
+      if (h.length) tr.setCodecPreferences(h);
+    }
+    // Oynatıcı tamponu olabildiğince küçük: gecikme kareleri biriktirmeye değil göstermeye.
+    try { tr.receiver.jitterBufferTarget = 0; } catch {}
+    try { tr.receiver.playoutDelayHint = 0; } catch {}
+    pc.ontrack = (e) => {
+      rv.srcObject = (e.streams && e.streams[0]) || new MediaStream([e.track]);
+      rv.play().catch(() => {});
+    };
+  } catch (e) {
+    console.log('video alıcısı açılamadı:', e && e.message);
+  }
+}
+function setRTPView(on) {
+  rv.classList.toggle('hidden', !on);
+  if (on) rv.play().catch(() => {});
+}
+let rvLast = 0;
+function onRVFrame(now, meta) {
+  if (mode === 'rtp') {
+    const n = (meta.presentedFrames || 0) - rvLast;
+    rvLast = meta.presentedFrames || 0;
+    frames += Math.max(1, Math.min(n, 10));
+    send({ t: 'vack', ts: meta.rtpTimestamp || 0 });
+  }
+  rv.requestVideoFrameCallback(onRVFrame);
+}
+if (rv.requestVideoFrameCallback) rv.requestVideoFrameCallback(onRVFrame);
 
 // ---- dokunmatik ekran (telefon / tablet) ----
 //   dokun = sol tık · iki parmakla dokun = sağ tık · tek parmakla sürükle = sürükle-bırak
@@ -1674,10 +1722,12 @@ function inkFrame(now) {
   if (key !== inkRect) {
     inkRect = key;
     Object.assign(ink.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    Object.assign(rv.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
     // Görüntünün sahne dışında kalan kısmına (kaydırma / yakınlaştırma) çizilmesin.
     const cl = Math.max(0, sr.left - r.left), ct = Math.max(0, sr.top - r.top);
     const cr = Math.max(0, r.right - sr.right), cb = Math.max(0, r.bottom - sr.bottom);
     ink.style.clipPath = `inset(${ct}px ${cr}px ${cb}px ${cl}px)`;
+    rv.style.clipPath = ink.style.clipPath;
     ink.width = Math.max(1, Math.round(r.width * dpr));
     ink.height = Math.max(1, Math.round(r.height * dpr));
     inkDirty = true;

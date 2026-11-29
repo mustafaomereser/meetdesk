@@ -115,6 +115,7 @@ Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardak
   - Görüntü 720p'ye küçültülür: telefon 60 fps'i rahat çözer, aynı bit hızında görüntü daha net.
   - Gecikme öncelikli akış kontrolü: kareler yolda kuyruğa girmez; gecikme en düşük değerin 30 ms üstüne çıkınca bit hızı düşer (tıklamanın sonucu ekranda geç görünmesin). Bit hızı 2,5 Mbps'nin altına inmez.
   - 10 sn'de bir günlüğe akış özeti yazılır (gönderilen/atlanan kare, gecikme, bit hızı).
+  - **Video kanalı (RTP):** Doğrudan bağlantıda görüntü veri kanalı yerine WebRTC'nin video kanalından gider. Veri kanalında tek bir kayıp paket arkasındaki bütün kareleri bekletir (mobil veride donma); video kanalında tarayıcı kayıp paketi kendisi yeniden ister (NACK), kurtarılamazsa anahtar kare ister. Gösterilen her kare onaylanır, gecikme buradan ölçülür. Mobil ağ benzetiminde (%3 kayıp, 80 ms) 7 fps yerine 50 fps. Tünel bağlantısında ve oyun modu kapalıyken görüntü yine veri kanalından gider.
   - Bit hızı 10 Mbps'den başlar, üst sınırı 30 Mbps (normalde 20 Mbps). Bağlantı kaldırmazsa kendiliğinden düşer.
   - Geride kalan izleyici için kodlayıcı yeniden başlatılmaz; saniyede bir gelen anahtar kareden devam eder (yeniden başlatma her seferinde kısa bir donma demekti).
 - **Telefondan oynamak:**
