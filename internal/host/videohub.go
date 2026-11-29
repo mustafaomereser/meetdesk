@@ -386,6 +386,11 @@ func (h *videoHub) encode(ctx context.Context, grab func() (*capture.Frame, time
 	refine := refineFrames
 	frames, free, stop := startGrabber(ctx, grab)
 	defer stop()
+	// Oyun modunda 10 sn'de bir kodlayıcı özeti: kare hızı düşerse darboğaz yakalamada mı
+	// (oyun ekran kartını meşgul ediyor), kodlamada mı görünsün.
+	var stGrab, stWrite, stErr int
+	var stGrabDur, stWriteDur time.Duration
+	stOut0, stAt := out.Load(), time.Now()
 
 	for {
 		select {
@@ -426,9 +431,12 @@ func (h *videoHub) encode(ctx context.Context, grab func() (*capture.Frame, time
 		}
 		if g.err != nil {
 			log.Printf("yakalama hatası: %v", g.err)
+			stErr++
 			free <- g
 			continue
 		}
+		stGrab++
+		stGrabDur += g.dur
 		cur := &g.f
 		if cur.W != inW || cur.H != inH {
 			free <- g
@@ -448,7 +456,11 @@ func (h *videoHub) encode(ctx context.Context, grab func() (*capture.Frame, time
 			send = false // ekran durağan: trafik yok
 		}
 		if send {
-			if err := e.WriteFrame(cur); err != nil {
+			tw := time.Now()
+			err := e.WriteFrame(cur)
+			stWrite++
+			stWriteDur += time.Since(tw)
+			if err != nil {
 				free <- g
 				select {
 				case err := <-sendErr:
@@ -459,6 +471,20 @@ func (h *videoHub) encode(ctx context.Context, grab func() (*capture.Frame, time
 			}
 		}
 		free <- g
+		if h.key.game && time.Since(stAt) >= 10*time.Second {
+			el := time.Since(stAt).Seconds()
+			avg := func(d time.Duration, n int) time.Duration {
+				if n == 0 {
+					return 0
+				}
+				return (d / time.Duration(n)).Round(100 * time.Microsecond)
+			}
+			o := out.Load()
+			log.Printf("kodlayıcı: %.0f kare/sn yakalandı (ort %v), ffmpeg'e yazma ort %v, %.0f kare/sn kodlandı, %d yakalama hatası",
+				float64(stGrab)/el, avg(stGrabDur, stGrab), avg(stWriteDur, stWrite), float64(o-stOut0)/el, stErr)
+			stGrab, stWrite, stErr, stGrabDur, stWriteDur = 0, 0, 0, 0, 0
+			stOut0, stAt = o, time.Now()
+		}
 	}
 }
 
