@@ -1014,3 +1014,38 @@ body.pad-open .fabs { display: none; }
 .gp-stick.on .gp-knob { transition: none; background: rgba(255, 255, 255, .34); }
 /* Kol açıkken üst çubuk gizlenir: tetik/omuz düğmeleriyle çakışmasın, görüntü tam ekran olsun. */
 body.pad-open .vbar { display: none; }
+
+/* ---- dokunmatik: basılı tutma, yakınlaştırma, tam ekran menüsü ---- */
+/* Basılı tutunca metin seçimi / büyüteç / "Kopyala-Paylaş" menüsü çıkmasın (yazı alanları ve sohbet hariç). */
+body.touch { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+body.touch input, body.touch textarea, body.touch .chat-list { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+/* iOS, 16px'ten küçük yazı alanına odaklanınca sayfayı büyütür ve öyle bırakır. */
+body.touch input, body.touch select, body.touch textarea { font-size: 16px; }
+/* Çift dokunmayla sayfa yakınlaşmasın (görüntüdeki yakınlaştırma uygulamanın kendi hareketi). */
+body.touch button, body.touch .fab, body.touch label, body.touch summary { touch-action: manipulation; }
+
+/* Tam ekranda (dokunmatik) üst çubuk masaüstündeki gibi ortalanıp kaydırılmaz: kaydırma, içindeki
+   menüyü de sola kaçırıyordu (dönüşümlü öğe, sabit konumlu çocuklarının referansı olur). */
+body.touch.fs .vbar, body.touch.fs .vbar:hover, body.touch.fs .vbar:has(.vset[open]) {
+  transform: none; max-width: none; border-radius: 0; transition: none;
+}
+body.fs.menu-open .vbar, body.fs.menu-open .vbar:hover, body.fs.menu-open .vbar:has(.vset[open]) {
+  transform: none; left: 0; right: 0; max-width: none; border: 0; border-radius: 0;
+}
+
+/* Menünün başlığı ve kapatma düğmesi yalnızca açılan menü sayfasında görünür. */
+.menu-head { display: none; }
+body.menu-open .vctl > .menu-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: -4px -4px 2px 2px; font-size: 15px;
+}
+.menu-x {
+  width: 40px; height: 40px; padding: 0; border-radius: 50%; flex: none;
+  display: grid; place-items: center; font-size: 16px;
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--text);
+}
+
+/* Ekran oranı: Doldur / Uzat (boyut view.js'te hesaplanır). */
+.stage.filling { overflow: hidden; }
+.stage.filling canvas#screen.fit { max-width: none; max-height: none; flex: none; }
+.gp-fill svg { width: 55%; height: 55%; }

@@ -13,6 +13,7 @@ const files = {
   "titlebar.js": "text/javascript; charset=utf-8",
   "style.css": "text/css; charset=utf-8",
   "icon.png": "image/png",
+  "manifest.webmanifest": "application/manifest+json",
 };
 const out = {};
 for (const [name, type] of Object.entries(files)) {

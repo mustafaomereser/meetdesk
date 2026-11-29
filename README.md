@@ -97,6 +97,11 @@ Go ile yazılmış uzaktan erişim ve toplantı aracı (Windows ve macOS); eski 
   - Sağ alttaki düğmeyle açılır; Türkçe karakterler dahil yazar.
   - Windows'ta bir yazı alanına dokununca Android'de kendiliğinden açılır.
   - iPhone klavyeyi yalnızca dokunuş anında açtırdığı için orada düğme kullanılır.
+- **Uygulama olarak yükle (tam ekran):**
+  - iPhone'da tarayıcı tam ekran yapamaz. Safari'de Paylaş → "Ana Ekrana Ekle" ile eklenen Meetdesk simgesi, tarayıcı çubukları olmadan tam ekran açılır.
+  - Android'de menüdeki "Uygulama olarak yükle" düğmesi yükleme penceresini açar. iPhone'da aynı düğme adımları gösterir.
+- **Ekran oranı:** Telefonun ekranı karşı ekrandan uzunsa kenarlarda kalan siyah boşluklar için Sığdır / Doldur (kenarı kırpar) / Uzat seçenekleri var: sağ alttaki düğme, oyun kolunun üst ortası ya da menüdeki "Ekran oranı". Seçim hatırlanır.
+- **Basılı tutma ve yakınlaştırma:** Basılı tutunca tarayıcı menüsü, metin seçimi ya da sahte sağ tık oluşmaz. iOS'ta yazı kutusuna dokununca ya da sıkıştırınca sayfanın kendisi büyümez (görüntüdeki yakınlaştırma uygulamanın kendi hareketidir).
 
 ### Oyun modu
 Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardaki oyunları oyun koluyla oynayabilir. Oyun, bağlanan kişinin kolunu gerçek bir Xbox 360 kolu olarak görür.

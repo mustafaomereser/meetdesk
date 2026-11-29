@@ -346,6 +346,7 @@ function onMessage(ev) {
         if (canvas.width !== m.w) canvas.width = m.w;
         if (canvas.height !== m.h) canvas.height = m.h;
         connected = everConnected = true;
+        applyFill();
         overlay.classList.add('hidden');
         canvas.focus();
         break;
@@ -598,12 +599,12 @@ $('codec').onchange = (e) => {
   canvas.focus();
 };
 
-function toast(msg) {
+function toast(msg, ms) {
   const t = $('toast');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove('show'), 3500);
+  toast._t = setTimeout(() => t.classList.remove('show'), ms || 3500);
 }
 
 // ---- monitörler ----
@@ -699,6 +700,15 @@ function pos(e) {
   return lastPos;
 }
 
+// Dokunmatik ekranda tarayıcı, dokunuştan sonra (özellikle basılı tutunca) taklit fare olayları
+// üretebilir; dokunuşlar zaten ayrıca işlendiği için bunlar yok sayılır (yoksa sahte tık/sağ tık).
+let lastTouch = 0;
+for (const ev of ['touchstart', 'touchend', 'touchcancel']) {
+  document.addEventListener(ev, () => { lastTouch = Date.now(); }, { capture: true, passive: true });
+}
+document.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') lastTouch = Date.now(); }, true);
+const fakeMouse = (e) => Date.now() - lastTouch < 1500 || !!(e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents);
+
 let queuedMove = null;
 function flushMove() {
   if (queuedMove) send({ t: 'mm', ...queuedMove });
@@ -706,13 +716,14 @@ function flushMove() {
 }
 
 canvas.addEventListener('mousemove', (e) => {
-  if (!connected) return;
+  if (!connected || fakeMouse(e)) return;
   if (!queuedMove) requestAnimationFrame(flushMove);
   queuedMove = pos(e);
 });
 
 canvas.addEventListener('mousedown', (e) => {
   if (!connected) return;
+  if (fakeMouse(e)) { e.preventDefault(); return; }
   e.preventDefault();
   canvas.focus();
   flushMove();
@@ -799,6 +810,7 @@ $('scale').onchange = (e) => {
   const fit = !e.target.checked;
   canvas.classList.toggle('fit', fit);
   $('stage').classList.toggle('native', !fit);
+  applyFill();
   e.target.blur();
   canvas.focus();
 };
@@ -1244,6 +1256,7 @@ const PAD_LAYOUT = [
   { k: 'rs', side: 'r', x: 31, y: 21, s: 30, stick: 'r' },
   { k: 'l3', side: 'l', x: 7, y: 8, s: 10, t: 'L3', bit: XB.l3 },
   { k: 'r3', side: 'r', x: 7, y: 8, s: 10, t: 'R3', bit: XB.r3 },
+  { k: 'fill', side: 'c', x: -28, y: 91, s: 9, fill: true, title: 'Ekran oranı (siyah boşluklar)' },
   { k: 'back', side: 'c', x: -14, y: 91, s: 9, t: '◀', bit: XB.back, title: 'Back' },
   { k: 'hide', side: 'c', x: 0, y: 91, s: 9, hide: true, title: 'Kolu gizle' },
   { k: 'start', side: 'c', x: 14, y: 91, s: 9, t: '▶', bit: XB.start, title: 'Start' },
@@ -1267,6 +1280,8 @@ function buildPad() {
       el.appendChild(knob);
     } else if (c.hide) {
       el.innerHTML = $('padBtn').innerHTML;
+    } else if (c.fill) {
+      el.innerHTML = $('fillBtn').innerHTML;
     } else {
       el.textContent = c.t;
     }
@@ -1296,6 +1311,7 @@ function padDown(e) {
   if (!el) return; // kolun boş yerine dokunuş: alttaki ekrana gitmez
   const c = padCtl[el.dataset.k];
   if (c.hide) { setPad(false); return; }
+  if (c.fill) { cycleFill(); return; }
   try { el.setPointerCapture(e.pointerId); } catch {}
   el.classList.add('on');
   if (c.stick) {
@@ -1377,6 +1393,94 @@ function setMenu(open) {
 $('menuBtn').onclick = () => setMenu(!document.body.classList.contains('menu-open'));
 $('menuBtn2').onclick = () => setMenu(!document.body.classList.contains('menu-open'));
 $('sheetBg').onclick = () => setMenu(false);
+$('menuClose').onclick = () => setMenu(false);
+
+// ---- ekran oranı: kenarlardaki siyah boşluklar ----
+// Telefonun ekranı (ör. 19,5:9) karşı ekrandan (16:9) uzunsa "Sığdır" yanlarda siyah boşluk
+// bırakır. "Doldur" görüntüyü boşluk kalmayacak kadar büyütüp taşan kenarı kırpar, "Uzat"
+// görüntüyü ekrana gerer. Dokunma/tıklama konumu tuvalin ekrandaki gerçek yerinden hesaplanır.
+const FILL_NAMES = { fit: 'Sığdır', cover: 'Doldur (kenarı kırp)', stretch: 'Uzat' };
+let fillMode = 'fit';
+try { fillMode = FILL_NAMES[localStorage.getItem('fill')] ? localStorage.getItem('fill') : 'fit'; } catch {}
+$('fillMode').value = fillMode;
+
+function applyFill() {
+  const st = $('stage');
+  const W = st.clientWidth, H = st.clientHeight;
+  const cw = canvas.width, ch = canvas.height;
+  const fit = canvas.classList.contains('fit');
+  // Oran zaten tutuyorsa (boşluk %3'ten az) düğmeye gerek yok.
+  const bars = fit && cw > 0 && H > 0 && Math.abs(W / H - cw / ch) / (cw / ch) > 0.03;
+  $('fillBtn').classList.toggle('hidden', !connected || (!bars && fillMode === 'fit'));
+  const on = fit && fillMode !== 'fit' && cw > 0 && W > 0;
+  st.classList.toggle('filling', on);
+  if (!on) { canvas.style.width = canvas.style.height = ''; return; }
+  if (fillMode === 'stretch') {
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+  } else {
+    const k = Math.max(W / cw, H / ch);
+    canvas.style.width = Math.round(cw * k) + 'px';
+    canvas.style.height = Math.round(ch * k) + 'px';
+  }
+}
+function setFill(mode, announce) {
+  fillMode = mode;
+  $('fillMode').value = mode;
+  try { localStorage.setItem('fill', mode); } catch {}
+  applyFill();
+  if (announce) toast('Ekran oranı: ' + FILL_NAMES[mode]);
+}
+function cycleFill() { setFill({ fit: 'cover', cover: 'stretch', stretch: 'fit' }[fillMode], true); }
+$('fillMode').onchange = (e) => { setFill(e.target.value, false); e.target.blur(); };
+$('fillBtn').onclick = cycleFill;
+if (window.ResizeObserver) new ResizeObserver(applyFill).observe($('stage'));
+window.addEventListener('resize', applyFill);
+
+// ---- iOS / dokunmatik: yakınlaştırma ve basılı tutma ----
+// iOS'ta sıkıştırma ve çift dokunma sayfanın kendisini büyütür (viewport ayarını yok sayar);
+// görüntüdeki yakınlaştırma uygulamanın kendi hareketi olduğundan sayfa hareketleri kapatılır.
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+}
+// Basılı tutunca tarayıcı menüsü ("sağ tık" menüsü) ve metin seçimi çıkmasın.
+if (touchUI) {
+  const editable = (t) => t && t.closest && t.closest('input, textarea, .chat-list');
+  document.addEventListener('contextmenu', (e) => { if (!editable(e.target)) e.preventDefault(); });
+  document.addEventListener('selectstart', (e) => { if (!editable(e.target)) e.preventDefault(); });
+}
+// iOS'ta büyüteç / seçim balonu yalnızca touchstart engellenince tamamen kapanır. Ekran ve oyun
+// kolu yalnızca pointer olaylarıyla çalıştığı için bu güvenli (düğmelerde yapılmaz: tıklamayı keser).
+for (const el of [canvas, $('gpad')]) {
+  el.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+}
+
+// ---- uygulama olarak yükle (PWA) ----
+// iOS'ta tarayıcı tam ekran yapamaz; ana ekrana eklenen sayfa ise çubuksuz, tam ekran açılır.
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = navigator.standalone === true ||
+  window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches;
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installEvt = e;
+  $('installBtn').classList.remove('hidden');
+});
+window.addEventListener('appinstalled', () => { installEvt = null; $('installBtn').classList.add('hidden'); });
+if (webMode && isIOS && !standalone) $('installBtn').classList.remove('hidden');
+function iosInstallHint() {
+  toast('Tam ekran için: Safari\'de Paylaş düğmesi (kare ve yukarı ok) → "Ana Ekrana Ekle". ' +
+    'Ana ekrandaki Meetdesk simgesinden açınca tarayıcı çubukları olmadan tam ekran açılır.', 9000);
+}
+$('installBtn').onclick = async () => {
+  setMenu(false);
+  if (installEvt) {
+    installEvt.prompt();
+    try { await installEvt.userChoice; } catch {}
+    installEvt = null;
+    $('installBtn').classList.add('hidden');
+  } else if (isIOS) iosInstallHint();
+};
 
 // ---- toplantı: bağlı kişiler ----
 
