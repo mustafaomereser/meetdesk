@@ -25,6 +25,10 @@ type Server struct {
 	vhubMu sync.Mutex
 	vhubs  map[hubKey]*videoHub
 
+	// Paylaşılan ses akışı (oyun modu), bkz. rtpaudio.go.
+	amu  sync.Mutex
+	ahub *audioHub
+
 	// Auth şifreyi doğrular. unattended=true ise sabit (gözetimsiz erişim) şifresiyle
 	// gelinmiştir: bağlantı onay sorulmadan kabul edilir.
 	Auth func(pw string) (ok, unattended bool)

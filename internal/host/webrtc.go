@@ -72,9 +72,12 @@ type dcConn struct {
 	low        chan struct{}
 	wmu        sync.Mutex // ikili parçalar başka mesajlarla karışmasın
 	video      *rtpVideo  // izleyici video alıcısı açtıysa RTP görüntü izi (oyun modu)
+	audio      *webrtc.TrackLocalStaticSample
+	audioSnd   *webrtc.RTPSender
 }
 
-func (d *dcConn) rtp() *rtpVideo { return d.video }
+func (d *dcConn) rtp() *rtpVideo                        { return d.video }
+func (d *dcConn) sound() *webrtc.TrackLocalStaticSample { return d.audio }
 
 func (d *dcConn) Kind() string { return "direct" }
 
@@ -260,14 +263,23 @@ func (s *Server) HandleOffer(offer string) (string, error) {
 	}
 	// İzleyici bir video alıcısı açtıysa (yeni sayfa) RTP video izi eklenir; eski sayfalar
 	// açmaz, onlarla görüntü veri kanalından gider.
+	var hasVideo, hasAudio bool
 	for _, tr := range pc.GetTransceivers() {
-		if tr.Kind() == webrtc.RTPCodecTypeVideo {
-			if v, err := newRTPVideo(pc); err != nil {
-				log.Printf("video izi eklenemedi: %v", err)
-			} else {
-				d.video = v
-			}
-			break
+		hasVideo = hasVideo || tr.Kind() == webrtc.RTPCodecTypeVideo
+		hasAudio = hasAudio || tr.Kind() == webrtc.RTPCodecTypeAudio
+	}
+	if hasVideo {
+		if v, err := newRTPVideo(pc); err != nil {
+			log.Printf("video izi eklenemedi: %v", err)
+		} else {
+			d.video = v
+		}
+	}
+	if hasAudio {
+		if t, snd, err := newAudioTrack(pc); err != nil {
+			log.Printf("ses izi eklenemedi: %v", err)
+		} else {
+			d.audio, d.audioSnd = t, snd
 		}
 	}
 	answer, err := pc.CreateAnswer(nil)
@@ -286,6 +298,10 @@ func (s *Server) HandleOffer(offer string) (string, error) {
 	if d.video != nil && !d.video.negotiated(pc) {
 		log.Printf("video izi için ortak kodek yok, görüntü veri kanalından gidecek")
 		d.video = nil
+	}
+	if d.audio != nil && !senderHas(pc, d.audioSnd, webrtc.MimeTypeOpus) {
+		log.Printf("ses izi için ortak kodek yok")
+		d.audio = nil
 	}
 	// Adayların hepsi yanıta girsin: tek gidiş-dönüşte el sıkışma (sunucuya tek mesaj).
 	select {

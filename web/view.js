@@ -369,6 +369,7 @@ function onMessage(ev) {
         if (canvas.height !== m.h) canvas.height = m.h;
         connected = everConnected = true;
         applyFill();
+        if (!soundOn) send({ t: 'snd', on: false });
         overlay.classList.add('hidden');
         canvas.focus();
         break;
@@ -972,7 +973,14 @@ function addVideoReceiver(pc) {
     // Oynatıcı tamponu olabildiğince küçük: gecikme kareleri biriktirmeye değil göstermeye.
     try { tr.receiver.jitterBufferTarget = 0; } catch {}
     try { tr.receiver.playoutDelayHint = 0; } catch {}
+    // Bilgisayarın sesi (oyun modunda gelir).
+    try { pc.addTransceiver('audio', { direction: 'recvonly' }); } catch {}
     pc.ontrack = (e) => {
+      if (e.track.kind === 'audio') {
+        ra.srcObject = new MediaStream([e.track]);
+        playSound();
+        return;
+      }
       rv.srcObject = (e.streams && e.streams[0]) || new MediaStream([e.track]);
       rv.play().catch(() => {});
     };
@@ -982,6 +990,25 @@ function addVideoReceiver(pc) {
     console.log('video alıcısı açılamadı:', e && e.message);
   }
 }
+// Ses: telefon tarayıcıları sesi yalnızca bir dokunuştan sonra çaldırır; ilk dokunuşta başlatılır.
+const ra = $('ra');
+let soundOn = true;
+try { soundOn = localStorage.getItem('snd') !== '0'; } catch {}
+$('sndSw').checked = soundOn;
+ra.muted = !soundOn;
+function playSound() {
+  if (soundOn && ra.srcObject && ra.paused) ra.play().catch(() => {});
+}
+$('sndSw').onchange = (e) => {
+  soundOn = e.target.checked;
+  try { localStorage.setItem('snd', soundOn ? '1' : '0'); } catch {}
+  ra.muted = !soundOn;
+  send({ t: 'snd', on: soundOn }); // kapalıyken karşı taraf hiç göndermez
+  playSound();
+};
+document.addEventListener('pointerdown', playSound, true);
+document.addEventListener('keydown', playSound, true);
+
 function setRTPView(on) {
   rv.classList.toggle('hidden', !on);
   if (on) rv.play().catch(() => {});

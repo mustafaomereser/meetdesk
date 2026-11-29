@@ -75,6 +75,7 @@ type session struct {
 	vack        chan struct{} // H.264: kare çözüldü
 	rack        chan rtpAck   // RTP: kare ekranda gösterildi
 	rtpOn       atomic.Bool   // görüntü şu an RTP video izinden gidiyor
+	muted       atomic.Bool   // izleyici bilgisayarın sesini kapattı
 	poke        chan struct{} // ayar değişti
 
 	clipMu     sync.Mutex
@@ -144,6 +145,7 @@ func (s *session) run(ctx context.Context) error {
 	go s.clipboardLoop(ctx)
 	go s.takeoverLabel(ctx)
 	go s.padLoop(ctx)
+	go s.audioLoop(ctx)
 	return s.streamLoop(ctx)
 }
 
@@ -276,6 +278,9 @@ func (s *session) readLoop(ctx context.Context) {
 				s.wantCodec.Store(codecJPEG)
 			}
 			s.pokeLoop()
+		case "snd":
+			// İzleyici bilgisayarın sesini açtı/kapattı (kapalıyken gönderilmez).
+			s.muted.Store(!m.On)
 		case "kf":
 			s.keyframe.Store(true)
 			s.pokeLoop()
@@ -1000,7 +1005,7 @@ func (s *session) rtpLoop(ctx context.Context, rv *rtpVideo, hub *videoHub, sub 
 	clearRack(s.rack)
 	sub.full.Store(false)
 
-	fl := newGameFlow(maxFPS) // yalnızca gecikme ölçümü ve bit hızı kararı için
+	fl := newRTPFlow(maxFPS) // yalnızca gecikme ölçümü ve bit hızı kararı için
 	var pf perf
 	var sent sentLog
 	gen, w, h, rate := 0, 0, 0, 0
@@ -1031,7 +1036,7 @@ func (s *session) rtpLoop(ctx context.Context, rv *rtpVideo, hub *videoHub, sub 
 		case hf := <-sub.ch:
 			if hf.gen != gen {
 				gen, rate = hf.gen, hf.rate
-				fl = newGameFlow(maxFPS)
+				fl = newRTPFlow(maxFPS)
 				if hf.w != w || hf.h != h {
 					w, h = hf.w, hf.h
 					s.setMapping(d, w, h)

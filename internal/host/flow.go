@@ -26,6 +26,17 @@ type flow struct {
 	// görünür (input lag). Pencere kuyruksuz en düşük gecikmeye göre dar tutulur, gecikme
 	// biraz artınca bile bit hızı düşer.
 	strict bool
+	// badD/goodD: gecikme en düşüğün bu kadar üstündeyse "kötü" / altındaysa "rahat"
+	// (0: varsayılan). RTP'de ölçüm ekran yenilemesini ve ağ dalgalanmasını da içerir.
+	badD, goodD time.Duration
+}
+
+// newRTPFlow: RTP görüntü için yalnızca gecikme ölçümü (pencere yok). Kuyruk birikmediği
+// için gerçek tıkanıklık gecikmenin belirgin artmasıyla görünür; eşik daha geniştir.
+func newRTPFlow(fps int) *flow {
+	f := newGameFlow(fps)
+	f.badD, f.goodD = 60*time.Millisecond, 25*time.Millisecond
+	return f
 }
 
 func newFlow(fps int) *flow { return &flow{interval: time.Second / time.Duration(fps)} }
@@ -74,6 +85,9 @@ func (f *flow) observe(d time.Duration) {
 	bad, good := 150*time.Millisecond, 50*time.Millisecond
 	if f.strict {
 		bad, good = 30*time.Millisecond, 15*time.Millisecond
+	}
+	if f.badD > 0 {
+		bad, good = f.badD, f.goodD
 	}
 	switch {
 	case d > f.floor+bad:

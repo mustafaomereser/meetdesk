@@ -123,6 +123,7 @@ Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardak
   - Çoklu dokunma desteklenir: iki çubuk ve birkaç düğme aynı anda kullanılabilir. Kol açıkken ekrana dokunmak fareyi oynatmaz.
   - Telefonu yatay tutmak daha rahattır.
   - **Sağ çubuk yerine parmakla kaydırma:** Menüde Oyun kolu → Sağ çubuk: "Parmakla kaydır". Ekranın sağ yarısında parmağı kaydırınca kamera döner (hız sağ çubuğa çevrilir, parmak durunca durur); hassasiyet Düşük/Orta/Yüksek. En yavaş kaydırma bile oyunların sağ çubuk ölü bölgesinin hemen üstünden başlar.
+- **Ses:** Oyun modunda, doğrudan bağlantıda bilgisayarda çalan ses (Windows ses çıkışının kopyası, WASAPI) Opus'a kodlanıp WebRTC ses kanalıyla gider; bilgisayarda da duyulmaya devam eder. Bağlı herkese tek yakalama ve tek kodlayıcı paylaştırılır. İzleyicide menüde "Bilgisayarın sesi" ile kapatılabilir (kapalıyken hiç gönderilmez). Telefon tarayıcıları sesi ilk dokunuştan sonra başlatır. macOS'ta henüz yok.
 - **Gerçek kol:** Tarayıcının bağlı olduğu bilgisayara takılı Xbox ya da PlayStation kolu (tarayıcının "standard" düzeni) kendiliğinden okunur. Bir düğmeye basınca algılanır.
 - **Kurallar:**
   - Her bağlanan kişiye ayrı bir sanal kol takılır, en fazla 4 kişi.

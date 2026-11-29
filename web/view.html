@@ -77,6 +77,7 @@
             </select>
           </label>
           <label class="vrow"><span>Gerçek boyut</span><input type="checkbox" class="switch" id="scale"></label>
+          <label class="vrow" title="Oyun modunda bilgisayarda çalan ses buraya gelir"><span>Bilgisayarın sesi</span><input type="checkbox" class="switch" id="sndSw" checked></label>
           <div class="vgroup">Oyun kolu</div>
           <label class="vrow" title="Parmakla kaydır: ekranın sağ yarısında parmağını kaydırarak kamerayı döndür (sağ çubuk gizlenir)"><span>Sağ çubuk</span>
             <select id="rsMode">
@@ -129,6 +130,7 @@
     <!-- Oyun modunda (doğrudan bağlantı) görüntü WebRTC video kanalından gelir ve burada,
          tuvalin tam üstünde gösterilir; dokunuşlar alttaki tuvale gider. -->
     <video id="rv" class="rtpv hidden" playsinline muted autoplay disablepictureinpicture></video>
+    <audio id="ra" autoplay playsinline></audio>
     <canvas id="ink" class="ink"></canvas>
     <div id="inkBar" class="inkbar hidden" role="toolbar" aria-label="Çizim">
       <button type="button" class="itool on" data-tool="pen" title="Kalem (kalıcı)" aria-label="Kalem">
