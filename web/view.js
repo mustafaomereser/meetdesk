@@ -83,8 +83,29 @@ function showWebLogin(err) {
   setTimeout(() => $('wlPw').focus(), 0);
 }
 
-$('webLogin').onsubmit = (e) => {
+// Güncel sayfa: telefon sekmeyi (ya da ana ekran uygulamasını) günlerce canlı tutabilir ve
+// yeniden bağlanırken eski kodu çalıştırır. Buluşma sunucusu sayfadaki view.js adresine
+// içerik özeti ekler; sunucudaki sayfanın özeti farklıysa sayfa kendini yeniler. Bağlanmadan
+// önce ve sayfa öne gelince bakılır (bağlıyken yenilenmez).
+function pageHash(html) { const m = /view\.js\?v=([0-9a-f]+)/.exec(html); return m ? m[1] : ''; }
+const myHash = pageHash([...document.scripts].map((s) => s.getAttribute('src') || '').join(' '));
+async function freshPage() {
+  if (!hubMode || !myHash) return true;
+  try {
+    const r = await fetch(location.href, { cache: 'no-store' });
+    const h = pageHash(await r.text());
+    if (h && h !== myHash) {
+      location.reload();
+      return false;
+    }
+  } catch {}
+  return true;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !connected) freshPage(); });
+
+$('webLogin').onsubmit = async (e) => {
   e.preventDefault();
+  if (!(await freshPage())) return; // yeni sürüm yükleniyor
   const name = $('wlName').value.trim();
   try { localStorage.setItem('name', name); } catch {}
   $('webLogin').classList.add('hidden');
