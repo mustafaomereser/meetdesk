@@ -58,6 +58,7 @@ type session struct {
 	ptRate     rate                        // işaret etme hız sınırı
 	chatRate   rate
 	files      fileState
+	gp         padSlot // sanal oyun kolu
 	statSent   bool
 	lastPerms  Perms
 	lastSecure bool
@@ -140,6 +141,7 @@ func (s *session) run(ctx context.Context) error {
 	}()
 	go s.clipboardLoop(ctx)
 	go s.takeoverLabel(ctx)
+	go s.padLoop(ctx)
 	return s.streamLoop(ctx)
 }
 
@@ -149,7 +151,11 @@ func (s *session) readLoop(ctx context.Context) {
 		if err := s.c.ReadJSON(ctx, &m); err != nil {
 			return
 		}
-		if (m.T == "mm" || m.T == "mb" || m.T == "wh" || m.T == "k" || m.T == "txt") && !s.allowed().Control {
+		if (m.T == "mm" || m.T == "mb" || m.T == "wh" || m.T == "k" || m.T == "txt" || m.T == "pad") && !s.allowed().Control {
+			if m.T == "pad" {
+				s.padReset() // izin kapandıysa basılı kalan kol tuşları bırakılır
+				continue
+			}
 			// Yalnızca izleme: basılı kalmış düğme/tuş varsa bırak, gerisini yok say.
 			if m.T == "mb" && m.D {
 				s.blocked(m.X, m.Y) // tıklamaya çalıştığı yer görünsün
@@ -242,6 +248,9 @@ func (s *session) readLoop(ctx context.Context) {
 					s.in.BgKey("", string(r), true)
 				}
 			}
+		case "pad":
+			// Oyun kolu yerel kullanıcının faresiyle çakışmaz: yönlendirme (bekletme) uygulanmaz.
+			s.handlePad(ctx, &m)
 		case "q":
 			if m.V >= 10 && m.V <= 95 {
 				s.quality.Store(int32(m.V))
@@ -825,7 +834,8 @@ func (s *session) h264Loop(ctx context.Context) error {
 	}
 	d := s.displays[s.cur]
 	q := s.quality.Load()
-	hub, sub := s.srv.videoSub(hubKey{d: d, q: q}, bin, enc)
+	game := s.srv.gameMode()
+	hub, sub := s.srv.videoSub(hubKey{d: d, q: q, game: game}, bin, enc)
 	defer hub.unsubscribe(sub)
 	s.keyframe.Store(false)
 	clearChan(s.vack)
@@ -897,7 +907,7 @@ func (s *session) h264Loop(ctx context.Context) error {
 		publish()
 		if restart, err := s.applyRequests(ctx); err != nil {
 			return err
-		} else if restart || s.quality.Load() != q {
+		} else if restart || s.quality.Load() != q || s.srv.gameMode() != game {
 			return errRestart
 		}
 		if s.keyframe.Swap(false) {

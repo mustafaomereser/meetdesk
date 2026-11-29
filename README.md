@@ -85,7 +85,7 @@ Go ile yazılmış uzaktan erişim ve toplantı aracı (Windows ve macOS); eski 
   - macOS'ta `CGDisplayStream`.
 - **H.264 (ffmpeg):**
   - Donanım kodlayıcı sırayla denenir: NVENC → Quick Sync → AMF → x264 → Media Foundation; macOS'ta VideoToolbox → x264.
-  - Uyarlamalı bit hızı: 1,5–20 Mbps arası, bağlantıya göre ayarlanır.
+  - Uyarlamalı bit hızı: 1,5–20 Mbps arası (oyun modunda 40 Mbps'ye kadar), bağlantıya göre ayarlanır.
   - İzleyici WebCodecs ile çözer; desteklenmiyorsa JPEG karolar kullanılır.
 - **Çoklu monitör, pano senkronu, tam ekran** (tam ekranda Win/Alt+Tab da karşıya gider).
 
@@ -97,6 +97,32 @@ Go ile yazılmış uzaktan erişim ve toplantı aracı (Windows ve macOS); eski 
   - Sağ alttaki düğmeyle açılır; Türkçe karakterler dahil yazar.
   - Windows'ta bir yazı alanına dokununca Android'de kendiliğinden açılır.
   - iPhone klavyeyi yalnızca dokunuş anında açtırdığı için orada düğme kullanılır.
+
+### Oyun modu
+Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardaki oyunları oyun koluyla oynayabilir. Oyun, bağlanan kişinin kolunu gerçek bir Xbox 360 kolu olarak görür.
+
+- **Kurulum (bir kez, Windows):**
+  - [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest) sürücüsünü kur (ücretsiz, açık kaynak). Ayarlar > Oyun modu'nda sürücünün kurulu olup olmadığı görünür; kurulu değilse "İndir" düğmesi resmi sayfayı açar.
+  - Uygulamayı yeniden başlatmak gerekmez.
+- **Oyun modu anahtarı (Ayarlar):**
+  - Görüntü oyuna göre ayarlanır: 60 fps, en düşük gecikme, 2 sn'de bir anahtar kare, B-frame yok.
+  - Bit hızı üst sınırı 40 Mbps'ye çıkar (normalde 20 Mbps). Uyarlamalı bit hızı yine çalışır, bağlantı kaldırmazsa düşer.
+- **Telefondan oynamak:**
+  - Sağ alttaki kol düğmesiyle ekran üstü kol açılır. Düzeni GeForce NOW'a benzer: üst köşelerde LT/LB ve RB/RT, solda yön tuşları ve sol çubuk, sağda ABXY ve sağ çubuk, alt köşelerde L3/R3, üst ortada Back / kolu gizle / Start.
+  - Çoklu dokunma desteklenir: iki çubuk ve birkaç düğme aynı anda kullanılabilir. Kol açıkken ekrana dokunmak fareyi oynatmaz.
+  - Telefonu yatay tutmak daha rahattır.
+- **Gerçek kol:** Tarayıcının bağlı olduğu bilgisayara takılı Xbox ya da PlayStation kolu (tarayıcının "standard" düzeni) kendiliğinden okunur. Bir düğmeye basınca algılanır.
+- **Kurallar:**
+  - Her bağlanan kişiye ayrı bir sanal kol takılır, en fazla 4 kişi.
+  - Kolu yalnızca fare/klavye izni olanlar kullanabilir; yalnızca izleme izni olanlar kullanamaz.
+  - Bağlantı 2,5 sn kesilirse, sayfa arka plana geçerse ya da kol kapatılırsa basılı tuş kalmaz. Oturum bitince sanal kol çıkarılır.
+- **Exe'nin içindeki DLL:**
+  - Sürücüyle konuşmak için açık kaynaklı `ViGEmClient.dll` (MIT, [nefarius/ViGEmClient](https://github.com/nefarius/ViGEmClient)) exe'nin içinde taşınır.
+  - Zararlı bir şey değildir: yalnızca sanal kolu takar, günceller ve çıkarır.
+  - Uygulama açılırken çıkarılmaz. Yalnızca kol ilk kullanıldığında veri klasörüne yazılır (`%LOCALAPPDATA%\RemoteDesk\ViGEmClient-<özet>.dll`) ve oradan yüklenir.
+  - Tam yolu ve SHA-256 özeti Ayarlar > Oyun modu'nda görünür.
+  - DLL kaynaktan MinGW ile derlenir (`bash scripts/build-vigem.sh`); lisans metni `internal/input/vigem/LICENSE.txt` dosyasındadır.
+- **macOS:** Sanal kol yok (bağlanan kişiye "desteklenmiyor" bildirilir). Oyun modunun görüntü ayarları çalışır.
 
 ### Diğer
 - **Bildirim alanı simgesi** (Windows):
@@ -147,7 +173,7 @@ Yerel arayüz (127.0.0.1, çerez anahtarlı) tünele ASLA açılmaz.
 |---|---|
 | `internal/host` | Oturumlar (bağlantı türünden bağımsız `Conn`), şifre ve onay, çok kişili oturum, çizim, akış kontrolü, WebRTC |
 | `internal/capture` | DXGI / GDI / CGDisplayStream yakalama, gizlenen pencerelerin karartılması |
-| `internal/input` | `SendInput` / CGEvent; klavye scancode ile, telefon metni Unicode olarak |
+| `internal/input` | `SendInput` / CGEvent; klavye scancode ile, telefon metni Unicode olarak; ViGEmBus sanal Xbox 360 kolu |
 | `internal/desktop` | Ad etiketi ve çizim katmanı (saydam, tıklamayı geçiren pencereler), WebView |
 | `internal/hub` | Buluşma sunucusu istemcisi (tek kalıcı bağlantı, takım işlemleri) |
 | `internal/app` | Durum, ayarlar, yerel API, cihaz listesi, güncelleme |

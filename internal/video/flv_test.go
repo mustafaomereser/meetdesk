@@ -18,7 +18,7 @@ func TestFLVRoundTrip(t *testing.T) {
 	}
 	for _, enc := range []string{"h264_nvenc", "libx264"} {
 		ctx, cancel := context.WithCancel(context.Background())
-		e, err := Start(ctx, bin, enc, 1920, 1080, 1920, 1080, 60, 10_000_000)
+		e, err := Start(ctx, bin, enc, 1920, 1080, 1920, 1080, 60, 10_000_000, false)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -28,6 +28,7 @@ import (
 
 	"remotedesk/internal/clipboard"
 	"remotedesk/internal/host"
+	"remotedesk/internal/input"
 	"remotedesk/internal/sysutil"
 	"remotedesk/internal/tray"
 	"remotedesk/internal/tunnel"
@@ -130,6 +131,9 @@ type State struct {
 	AllowDraw     bool        `json:"allowDraw"`     // bağlananlar varsayılan olarak çizebilir
 	Asks          []Ask       `json:"asks"`          // bekleyen izin istekleri (ör. çizim)
 	HideSupported bool        `json:"hideSupported"` // program gizleme bu sistemde var mı
+
+	GameMode bool    `json:"gameMode"` // oyun modu (düşük gecikmeli görüntü)
+	Pad      PadInfo `json:"pad"`      // sanal oyun kolu (ViGEmBus) durumu
 }
 
 type App struct {
@@ -207,6 +211,7 @@ func New(o Options) *App {
 		},
 	}
 	a.set = a.loadSettings()
+	input.PadDir = o.DataDir // oyun kolu DLL'i (yalnızca kol ilk kullanılınca çıkarılır)
 	if o.AutoAccept {
 		a.set.AutoAccept = true
 	}
@@ -220,7 +225,7 @@ func New(o Options) *App {
 		Video: a.videoInfo, Concurrent: a.concurrent, Perms: a.permissions,
 		Browser: a.browserAllowed, WebFS: web.FS, OnRTC: a.pushRTC, MaxViewers: a.maxViewers,
 		OnChat: a.onChat, OnAsk: a.onAsk, OnFile: a.onFile, OnPrivacy: a.onPrivacy, FileDir: fileDir,
-		Guest: a.isMeetingKey, OnStage: a.onStage,
+		Guest: a.isMeetingKey, OnStage: a.onStage, GameMode: a.gameMode,
 	}
 	a.peers.load(o.DataDir)
 	if sysutil.PermissionsNeeded() {
@@ -285,6 +290,7 @@ func (a *App) Run() error {
 	go a.updateLoop(ctx)
 	go a.videoSetup(ctx)
 	go a.permLoop(ctx)
+	go a.padWatch()
 
 	if !a.opts.Headless {
 		ul, err := listenUI()
@@ -653,6 +659,8 @@ func (a *App) uiHandler() http.Handler {
 	mux.HandleFunc("GET /api/events", a.handleEvents)
 	mux.HandleFunc("POST /api/host/password", a.handlePassword)
 	mux.HandleFunc("POST /api/settings", a.handleSettings)
+	mux.HandleFunc("POST /api/pad/driver", a.handlePadDriver)
+	mux.HandleFunc("POST /api/pad/folder", a.handlePadFolder)
 	mux.HandleFunc("POST /api/viewer/open", a.handleViewerOpen)
 	mux.HandleFunc("POST /api/rtc/connect", a.handleRTCConnect)
 	mux.HandleFunc("GET /api/viewer/take", a.handleViewerTake)

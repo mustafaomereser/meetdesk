@@ -232,7 +232,7 @@ func Detect(ctx context.Context, bin string) (string, error) {
 		args := []string{"-hide_banner", "-loglevel", "error",
 			"-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30", "-frames:v", "10",
 			"-vf", "format=nv12", "-c:v", enc}
-		args = append(args, encoderArgs(enc, 4_000_000)...)
+		args = append(args, encoderArgs(enc, 4_000_000, false)...)
 		args = append(args, "-f", "null", "-")
 		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		cmd := exec.CommandContext(cctx, bin, args...)

@@ -31,6 +31,7 @@ type Settings struct {
 	AllowFiles     bool `json:"allowFiles"`     // bağlanan kişi dosya gönderebilir
 	QuitOnClose    bool `json:"quitOnClose"`    // ana pencere kapanınca uygulamadan çık (varsayılan: arka planda çalış)
 	AllowDraw      bool `json:"allowDraw"`      // bağlananlar izin istemeden çizebilir (varsayılan: kapalı)
+	GameMode       bool `json:"gameMode"`       // oyun modu: düşük gecikmeli, yüksek bit hızlı görüntü
 
 	HiddenApps []HiddenApp `json:"hiddenApps,omitempty"` // bağlananlara karartılarak gösterilen programlar
 
@@ -76,6 +77,7 @@ func (a *App) syncStateLocked() {
 	a.st.AllowFiles = a.set.AllowFiles
 	a.st.QuitOnClose = a.set.QuitOnClose
 	a.st.AllowDraw = a.set.AllowDraw
+	a.st.GameMode = a.set.GameMode
 	a.st.MaxViewers = a.maxViewersLocked()
 	a.applyHiddenLocked()
 }
@@ -175,6 +177,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		AllowFiles     *bool `json:"allowFiles"`
 		QuitOnClose    *bool `json:"quitOnClose"`
 		AllowDraw      *bool `json:"allowDraw"`
+		GameMode       *bool `json:"gameMode"`
 		MaxViewers     *int  `json:"maxViewers"`
 		AutoStart      *bool `json:"autoStart"`
 	}
@@ -205,6 +208,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	set(&a.set.AllowFiles, body.AllowFiles)
 	set(&a.set.QuitOnClose, body.QuitOnClose)
 	set(&a.set.AllowDraw, body.AllowDraw)
+	set(&a.set.GameMode, body.GameMode)
 	if body.MaxViewers != nil {
 		a.set.MaxViewers = min(max(*body.MaxViewers, 1), 30)
 	}
@@ -304,4 +308,10 @@ func (a *App) handleElevate(w http.ResponseWriter, r *http.Request) {
 	}
 	writeOK(w)
 	go func() { time.Sleep(300 * time.Millisecond); a.Quit() }()
+}
+
+func (a *App) gameMode() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.set.GameMode
 }

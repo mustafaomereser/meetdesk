@@ -433,6 +433,37 @@
             <p class="muted small-note hidden" id="hideEmpty">Henüz gizlenen bir şey yok.</p>
           </section>
 
+          <section class="card" id="gameCard">
+            <div class="card-head"><div><h2>Oyun modu</h2><p>Bağlanan kişi tarayıcıdan (telefon ya da bilgisayar) bu bilgisayardaki oyunları oyun koluyla oynayabilir.</p></div></div>
+            <div class="rows">
+              <label class="row">
+                <span class="row-text">
+                  <span class="row-title">Oyun modu</span>
+                  <span class="row-hint">Görüntü oyun için ayarlanır: 60 fps, en düşük gecikme, daha yüksek bit hızı (bağlantı kaldırmazsa kendiliğinden düşer). Daha çok internet kullanır.</span>
+                </span>
+                <input type="checkbox" class="switch" id="gameMode">
+              </label>
+              <div class="row static">
+                <span class="row-text">
+                  <span class="row-title">Oyun kolu sürücüsü (ViGEmBus)</span>
+                  <span class="row-hint" id="padHint">Bağlananların kolu bu bilgisayarda sanal bir Xbox 360 kolu olarak görünür. Bunun için ücretsiz ViGEmBus sürücüsü bir kez kurulmalı.</span>
+                </span>
+                <span class="row-end">
+                  <span class="pill"><span class="dot off" id="padDot"></span><span id="padState">—</span></span>
+                  <button class="small" id="padDriver" type="button">İndir</button>
+                </span>
+              </div>
+            </div>
+            <details class="explain" id="padDll">
+              <summary>Exe'nin içindeki ViGEmClient.dll hakkında</summary>
+              <p>Meetdesk, sanal kol sürücüsüyle konuşmak için açık kaynaklı <b>ViGEmClient.dll</b> dosyasını içinde taşır (MIT lisanslı, kaynak: github.com/nefarius/ViGEmClient; Meetdesk için kaynaktan derlendi). Zararlı bir şey değildir; yalnızca sanal kolu takar, durumunu günceller ve çıkarır. Ekranına, dosyalarına ya da internete erişmez.</p>
+              <p>Uygulama açılırken <b>çıkarılmaz ve yüklenmez</b>. Yalnızca biri oyun kolunu ilk kullandığında şu konuma yazılır ve oradan yüklenir:</p>
+              <p class="mono small-note" id="padDllPath">—</p>
+              <p class="mono small-note" id="padDllSha"></p>
+              <button class="small ghost" id="padFolder" type="button">Klasörde göster</button>
+            </details>
+          </section>
+
           <section class="card" id="adminSection">
             <div class="card-head"><div><h2>Yönetici (UAC)</h2></div></div>
             <div class="rows">

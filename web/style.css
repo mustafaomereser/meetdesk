@@ -947,6 +947,9 @@ body.no-hide .hide-only { display: none !important; }
 .hide-pick .row-title, #hideList .row-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hide-pick .row-text, #hideList .row-text { flex: 1; }
 .small-note { font-size: 13px; margin: 0; }
+.row-end { display: flex; align-items: center; gap: 8px; flex: none; }
+#padDllPath, #padDllSha { overflow-wrap: anywhere; color: var(--faint); font-size: 12px; }
+#padFolder { margin-top: 8px; }
 
 .hide-word { display: flex; gap: 8px; margin-top: 12px; }
 .hide-word input { flex: 1; min-width: 0; }
@@ -976,3 +979,38 @@ body.no-hide .hide-only { display: none !important; }
 .asks:empty { display: none; }
 .banner.ask { background: rgba(255, 202, 22, .08); border-color: rgba(255, 202, 22, .35); }
 .ask-text { min-width: 0; overflow-wrap: anywhere; }
+
+/* ---- ekran üstü oyun kolu ---- */
+/* u: yatay telefonda ekran yüksekliğinin %1'i; dikeyde/genişte kol alt kısma sığar. */
+.gpad {
+  --u: max(3px, min(1vh, .55vw));
+  position: fixed; inset: 0; z-index: 38;
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.gpad.hidden { display: none; }
+body.pad-open .fabs { display: none; }
+.gp-ctl { position: absolute; border-radius: 50%; box-sizing: border-box; }
+.gp-btn {
+  display: grid; place-items: center;
+  border: 1.5px solid rgba(255, 255, 255, .6);
+  background: rgba(0, 0, 0, .16);
+  color: rgba(255, 255, 255, .88);
+  font: 600 calc(var(--u) * 3.6) / 1 var(--font, system-ui, sans-serif);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .5);
+  transition: background .06s, transform .06s;
+}
+.gp-btn.on { background: rgba(255, 255, 255, .34); transform: scale(.94); }
+.gp-up, .gp-down, .gp-left, .gp-right, .gp-back, .gp-start { font-size: calc(var(--u) * 3); }
+.gp-l3, .gp-r3 { font-size: calc(var(--u) * 3); }
+.gp-a { color: #7ee2a8; } .gp-b { color: #ff9a9e; } .gp-x { color: #8ec5ff; } .gp-y { color: #ffe08a; }
+.gp-hide svg { width: 60%; height: 60%; }
+.gp-stick { border: 1.5px solid rgba(255, 255, 255, .45); background: rgba(0, 0, 0, .12); }
+.gp-knob {
+  position: absolute; left: 30%; top: 30%; width: 40%; height: 40%; border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, .7); background: rgba(255, 255, 255, .22);
+  transition: transform .08s ease-out;
+}
+.gp-stick.on .gp-knob { transition: none; background: rgba(255, 255, 255, .34); }
+/* Kol açıkken üst çubuk gizlenir: tetik/omuz düğmeleriyle çakışmasın, görüntü tam ekran olsun. */
+body.pad-open .vbar { display: none; }

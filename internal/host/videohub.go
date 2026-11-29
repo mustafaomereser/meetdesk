@@ -25,8 +25,9 @@ import (
 // Bit hızı: geride olmayanlardan biri zorlanıyorsa düşer, hepsi uzun süre rahatsa artar.
 
 type hubKey struct {
-	d capture.Display
-	q int32
+	d    capture.Display
+	q    int32
+	game bool // oyun modu (düşük gecikme ayarları, yüksek bit hızı)
 }
 
 type hubFrame struct {
@@ -247,8 +248,12 @@ func (h *videoHub) run(ctx context.Context) {
 	defer cp.Close()
 	var half capture.Frame
 	grab := h.grabber(cp, &half)
-	maxRate := video.BitrateFor(int(h.key.q))
-	h.rate, h.upNeed = min(maxRate, 6_000_000), 300
+	maxRate := video.BitrateFor(int(h.key.q), h.key.game)
+	start := 6_000_000
+	if h.key.game {
+		start = 10_000_000 // oyunda düşük başlangıç ilk saniyelerde bulanık görüntü demek
+	}
+	h.rate, h.upNeed = min(maxRate, start), 300
 	gen := 0
 	var deaths []time.Time
 	for ctx.Err() == nil {
@@ -332,7 +337,7 @@ func (h *videoHub) encode(ctx context.Context, grab func() (*capture.Frame, time
 	ectx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	tGrab := time.Since(t0)
-	e, err := video.Start(ectx, h.bin, h.enc, inW, inH, outW, outH, maxFPS, rate)
+	e, err := video.Start(ectx, h.bin, h.enc, inW, inH, outW, outH, maxFPS, rate, h.key.game)
 	if err != nil {
 		return fmt.Errorf("%w: %v", errVideoFailed, err)
 	}

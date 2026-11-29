@@ -165,10 +165,15 @@
     <button id="menuBtn2" type="button" class="fab sm" aria-label="Menü" title="Menü">
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5h10M3 8h10M3 11.5h10"/></svg>
     </button>
+    <button id="padBtn" type="button" class="fab sm" aria-label="Oyun kolu" title="Oyun kolu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 7h9a4.5 4.5 0 0 1 4.4 3.6l.9 4.6a2.6 2.6 0 0 1-4.5 2.2L15.6 15H8.4l-1.7 2.4a2.6 2.6 0 0 1-4.5-2.2l.9-4.6A4.5 4.5 0 0 1 7.5 7z"/><path d="M8 9.5v3M6.5 11h3M15.5 10.5h.01M17.5 12h.01"/></svg>
+    </button>
     <button id="kbBtn" type="button" class="fab" aria-label="Klavye" title="Klavye">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6.5 14h11"/></svg>
     </button>
   </div>
+  <!-- Ekran üstü oyun kolu (view.js içinde kurulur) -->
+  <div id="gpad" class="gpad hidden" aria-hidden="true"></div>
   <textarea id="kb" class="kbin" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-hidden="true"></textarea>
   <div id="sheetBg" class="sheet-bg"></div>
   <div id="toast" class="toast"></div>

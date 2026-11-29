@@ -46,6 +46,8 @@ type Server struct {
 	MaxViewers func() int
 	// OnChat, sohbete yeni mesaj gelince çağrılır (yerel arayüz için).
 	OnChat func(ChatMsg)
+	// GameMode, oyun modu açık mı (H.264: düşük gecikme ayarları, yüksek bit hızı). nil: kapalı.
+	GameMode func() bool
 	// OnAsk, bağlanan kişi bir izin istediğinde çağrılır (kind: "draw").
 	OnAsk func(sid int, name, kind string)
 	// OnFile, bağlanan kişiden bir dosya alınıp kaydedilince çağrılır.
@@ -176,6 +178,13 @@ type message struct {
 	N    int64  `json:"n,omitempty"`
 	Data string `json:"data,omitempty"`
 	ID   string `json:"id,omitempty"`
+	// Oyun kolu ("pad"): B düğme maskesi, tetikler 0-255, çubuklar -32768..32767
+	LT int `json:"lt,omitempty"`
+	RT int `json:"rt,omitempty"`
+	LX int `json:"lx,omitempty"`
+	LY int `json:"ly,omitempty"`
+	RX int `json:"rx,omitempty"`
+	RY int `json:"ry,omitempty"`
 }
 
 // cleanName, viewer'ın gönderdiği adı ekranda gösterilebilir hale getirir.
@@ -663,3 +672,6 @@ func (s *Server) release(sid int) {
 		s.mu.Unlock()
 	}
 }
+
+// gameMode, oyun modunun açık olup olmadığını döner (srv nil olabilir: testler).
+func (s *Server) gameMode() bool { return s != nil && s.GameMode != nil && s.GameMode() }
