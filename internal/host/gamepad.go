@@ -60,6 +60,7 @@ func (s *session) handlePad(ctx context.Context, m *message) {
 		}
 		g.pad, g.err = p, ""
 		log.Printf("%s: sanal oyun kolu takıldı", s.name)
+		s.padEvent(true)
 		notify = map[string]any{"t": "padstat", "ok": true}
 	}
 	if err := g.pad.Update(st); err != nil {
@@ -94,6 +95,7 @@ func (s *session) padLoop(ctx context.Context) {
 			g.pad.Close()
 			g.pad = nil
 			log.Printf("%s: sanal oyun kolu çıkarıldı", s.name)
+			s.padEvent(false)
 		}
 		g.mu.Unlock()
 	}()
@@ -110,5 +112,12 @@ func (s *session) padLoop(ctx context.Context) {
 		if stale {
 			s.padReset()
 		}
+	}
+}
+
+// padEvent, kolun takıldığını/çıkarıldığını yerel arayüze bildirir (Oyun sayfasındaki liste).
+func (s *session) padEvent(on bool) {
+	if s.srv != nil && s.srv.OnPad != nil {
+		go s.srv.OnPad(s.sid, s.name, on)
 	}
 }

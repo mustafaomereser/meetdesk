@@ -46,6 +46,8 @@ type Server struct {
 	MaxViewers func() int
 	// OnChat, sohbete yeni mesaj gelince çağrılır (yerel arayüz için).
 	OnChat func(ChatMsg)
+	// OnPad, bağlanan kişiye sanal oyun kolu takılınca / çıkarılınca çağrılır.
+	OnPad func(sid int, name string, on bool)
 	// GameMode, oyun modu açık mı (H.264: düşük gecikme ayarları, yüksek bit hızı). nil: kapalı.
 	GameMode func() bool
 	// OnAsk, bağlanan kişi bir izin istediğinde çağrılır (kind: "draw").

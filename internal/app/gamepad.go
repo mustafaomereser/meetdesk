@@ -70,3 +70,24 @@ func (a *App) handlePadFolder(w http.ResponseWriter, r *http.Request) {
 	exec.Command("explorer", "/select,", path).Start()
 	writeOK(w)
 }
+
+// PadUser, sanal oyun kolu takılı bağlı kişi.
+type PadUser struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+func (a *App) onPad(sid int, name string, on bool) {
+	a.update(func(s *State) {
+		out := s.Pads[:0:0]
+		for _, p := range s.Pads {
+			if p.ID != sid {
+				out = append(out, p)
+			}
+		}
+		if on {
+			out = append(out, PadUser{ID: sid, Name: name})
+		}
+		s.Pads = out
+	})
+}

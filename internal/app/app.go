@@ -132,8 +132,9 @@ type State struct {
 	Asks          []Ask       `json:"asks"`          // bekleyen izin istekleri (ör. çizim)
 	HideSupported bool        `json:"hideSupported"` // program gizleme bu sistemde var mı
 
-	GameMode bool    `json:"gameMode"` // oyun modu (düşük gecikmeli görüntü)
-	Pad      PadInfo `json:"pad"`      // sanal oyun kolu (ViGEmBus) durumu
+	GameMode bool      `json:"gameMode"` // oyun modu (düşük gecikmeli görüntü)
+	Pad      PadInfo   `json:"pad"`      // sanal oyun kolu (ViGEmBus) durumu
+	Pads     []PadUser `json:"pads"`     // şu an sanal kol kullanan bağlı kişiler
 }
 
 type App struct {
@@ -225,7 +226,7 @@ func New(o Options) *App {
 		Video: a.videoInfo, Concurrent: a.concurrent, Perms: a.permissions,
 		Browser: a.browserAllowed, WebFS: web.FS, OnRTC: a.pushRTC, MaxViewers: a.maxViewers,
 		OnChat: a.onChat, OnAsk: a.onAsk, OnFile: a.onFile, OnPrivacy: a.onPrivacy, FileDir: fileDir,
-		Guest: a.isMeetingKey, OnStage: a.onStage, GameMode: a.gameMode,
+		Guest: a.isMeetingKey, OnStage: a.onStage, GameMode: a.gameMode, OnPad: a.onPad,
 	}
 	a.peers.load(o.DataDir)
 	if sysutil.PermissionsNeeded() {

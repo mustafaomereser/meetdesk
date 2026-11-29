@@ -557,11 +557,32 @@ function renderPad(p) {
   $('padHint').textContent = !p.supported
     ? "Sanal oyun kolu şimdilik yalnızca Windows'ta var. Oyun modunun görüntü ayarları burada da çalışır."
     : p.driver
-      ? 'Bağlananların kolu bu bilgisayarda sanal bir Xbox 360 kolu olarak görünür (en fazla 4 kişi). Fare/klavye izni olmayan kolu kullanamaz.'
+      ? 'Kurulu; ek bir şey yapmana gerek yok.'
       : 'Oyun kolu için bu bilgisayara ViGEmBus sürücüsü kurulmalı (ücretsiz, bir kez). Kurduktan sonra uygulamayı yeniden başlatman gerekmez.';
   $('padDll').classList.toggle('hidden', !p.supported);
   $('padDllPath').textContent = p.dllPath || '—';
   $('padDllSha').textContent = p.dllSha ? 'SHA-256: ' + p.dllSha : '';
+}
+
+function renderPads(list) {
+  list = list || [];
+  const ul = $('padList');
+  ul.textContent = '';
+  list.forEach((u, i) => {
+    const li = document.createElement('li');
+    const dot = document.createElement('span');
+    dot.className = 'dot ok';
+    const name = document.createElement('span');
+    name.textContent = u.name || 'Bağlanan kişi';
+    const no = document.createElement('span');
+    no.className = 'pad-no';
+    no.textContent = 'Kol ' + (i + 1);
+    li.append(dot, name, no);
+    ul.appendChild(li);
+  });
+  $('padEmpty').classList.toggle('hidden', list.length > 0);
+  $('navPadCount').textContent = list.length;
+  $('navPadCount').classList.toggle('hidden', !list.length);
 }
 
 $('maxViewers').onchange = (e) => api('settings', { maxViewers: +e.target.value }).catch((err) => toast(err.message));
@@ -569,6 +590,7 @@ $('closeMode').onchange = (e) => api('settings', { quitOnClose: e.target.value =
 
 function renderSettings(s) {
   renderPad(s.pad);
+  renderPads(s.pads);
   if (document.activeElement !== $('maxViewers')) $('maxViewers').value = String(s.maxViewers || 10);
   $('closeRow').classList.toggle('hidden', !s.tray);
   if (document.activeElement !== $('closeMode')) $('closeMode').value = s.quitOnClose ? 'quit' : 'bg';
@@ -621,7 +643,7 @@ function renderSettings(s) {
 // #home / #devices / #meeting / #settings ile hatırlanır. Panel modunda (sağ alttaki küçük
 // oturum penceresi) yalnızca Toplantı sayfası gösterilir.
 const panelMode = new URLSearchParams(location.search).get('panel') === '1';
-const PAGES = ['home', 'devices', 'meeting', 'settings'];
+const PAGES = ['home', 'devices', 'meeting', 'game', 'settings'];
 let currentPage = '';
 function showPage(name) {
   if (panelMode) name = 'meeting';

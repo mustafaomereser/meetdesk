@@ -107,9 +107,10 @@ Go ile yazılmış uzaktan erişim ve toplantı aracı (Windows ve macOS); eski 
 Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardaki oyunları oyun koluyla oynayabilir. Oyun, bağlanan kişinin kolunu gerçek bir Xbox 360 kolu olarak görür.
 
 - **Kurulum (bir kez, Windows):**
-  - [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest) sürücüsünü kur (ücretsiz, açık kaynak). Ayarlar > Oyun modu'nda sürücünün kurulu olup olmadığı görünür; kurulu değilse "İndir" düğmesi resmi sayfayı açar.
+  - [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest) sürücüsünü kur (ücretsiz, açık kaynak). Sol menüdeki **Oyun** sayfasında sürücünün kurulu olup olmadığı görünür; kurulu değilse "İndir" düğmesi resmi sayfayı açar.
   - Uygulamayı yeniden başlatmak gerekmez.
-- **Oyun modu anahtarı (Ayarlar):**
+- **Oyun sayfası:** Sürücü durumu, o an kol kullanan bağlı kişiler, kısa bir "nasıl oynanır" ve oyun modu anahtarı burada.
+- **Oyun modu anahtarı:**
   - Görüntü oyuna göre ayarlanır: 60 fps, en düşük gecikme, 2 sn'de bir anahtar kare, B-frame yok.
   - Bit hızı üst sınırı 40 Mbps'ye çıkar (normalde 20 Mbps). Uyarlamalı bit hızı yine çalışır, bağlantı kaldırmazsa düşer.
 - **Telefondan oynamak:**
@@ -125,7 +126,7 @@ Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardak
   - Sürücüyle konuşmak için açık kaynaklı `ViGEmClient.dll` (MIT, [nefarius/ViGEmClient](https://github.com/nefarius/ViGEmClient)) exe'nin içinde taşınır.
   - Zararlı bir şey değildir: yalnızca sanal kolu takar, günceller ve çıkarır.
   - Uygulama açılırken çıkarılmaz. Yalnızca kol ilk kullanıldığında veri klasörüne yazılır (`%LOCALAPPDATA%\RemoteDesk\ViGEmClient-<özet>.dll`) ve oradan yüklenir.
-  - Tam yolu ve SHA-256 özeti Ayarlar > Oyun modu'nda görünür.
+  - Tam yolu ve SHA-256 özeti Oyun sayfasında görünür.
   - DLL kaynaktan MinGW ile derlenir (`bash scripts/build-vigem.sh`); lisans metni `internal/input/vigem/LICENSE.txt` dosyasındadır.
 - **macOS:** Sanal kol yok (bağlanan kişiye "desteklenmiyor" bildirilir). Oyun modunun görüntü ayarları çalışır.
 
