@@ -431,12 +431,16 @@ func (h *videoHub) encode(ctx context.Context, grab func() (*capture.Frame, time
 			return errRestart
 		}
 		send := true
-		if !bytes.Equal(cur.Pix, prev) {
+		switch {
+		case h.key.game:
+			// Oyun: ekran durağan olsa da her kare gönderilir (değişmeyen kare birkaç yüz bayt).
+			// Akış hiç durmaz: kare hızı sabit kalır, hareket başlayınca ilk kare beklemez.
+		case !bytes.Equal(cur.Pix, prev):
 			copy(prev, cur.Pix)
 			refine = refineFrames
-		} else if refine > 0 {
+		case refine > 0:
 			refine--
-		} else {
+		default:
 			send = false // ekran durağan: trafik yok
 		}
 		if send {
