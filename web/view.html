@@ -79,18 +79,15 @@
           <label class="vrow"><span>Gerçek boyut</span><input type="checkbox" class="switch" id="scale"></label>
           <label class="vrow" title="Oyun modunda bilgisayarda çalan ses buraya gelir"><span>Bilgisayarın sesi</span><input type="checkbox" class="switch" id="sndSw" checked></label>
           <div class="vgroup">Oyun kolu</div>
-          <label class="vrow" title="Parmakla kaydır: ekranın sağ yarısında parmağını kaydırarak kamerayı döndür (sağ çubuk gizlenir)"><span>Sağ çubuk</span>
+          <label class="vrow" title="Parmakla kaydır: ekranın sağ yarısında parmağını kaydırarak kamerayı döndür (sağ çubuk gizlenir). Fare: kaydırma fare hareketi olarak gider (PC oyunlarında fareyle bakma, en doğal his). Çubuk: kaydırma hızı sağ çubuğa çevrilir (yalnızca kolla oynanan oyunlar)."><span>Sağ çubuk</span>
             <select id="rsMode">
               <option value="stick">Çubuk</option>
-              <option value="swipe">Parmakla kaydır</option>
+              <option value="mouse">Parmakla kaydır (fare)</option>
+              <option value="swipe">Parmakla kaydır (çubuk)</option>
             </select>
           </label>
-          <label class="vrow" id="rsSensRow"><span>Kaydırma hassasiyeti</span>
-            <select id="rsSens">
-              <option value="1">Düşük</option>
-              <option value="2" selected>Orta</option>
-              <option value="3">Yüksek</option>
-            </select>
+          <label class="vrow col" id="rsSensRow"><span>Kaydırma hassasiyeti <b id="rsSensVal" class="mono">8</b></span>
+            <input type="range" id="rsSens" min="1" max="20" step="1" value="8">
           </label>
           <label class="vrow" title="Panoyu (kopyala/yapıştır) iki yönlü senkronize et"><span>Pano paylaşımı</span><input type="checkbox" class="switch" id="clipSync" checked></label>
           <div class="vgroup">Toplantı</div>

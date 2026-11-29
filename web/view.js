@@ -1439,14 +1439,22 @@ function stickMove(ptr, e) {
 // çevrilir: hızlı kaydırma = çubuk sonuna kadar, parmak durunca çubuk bırakılır. Oyunlar sağ
 // çubuğun küçük sapmalarını yok sayar (≈%25 ölü bölge); en yavaş kaydırma bile bu eşiğin
 // hemen üstünden başlar, yoksa ince nişan almak mümkün olmazdı.
-let rsMode = 'stick', rsSens = 2;
-try { rsMode = localStorage.getItem('rs') === 'swipe' ? 'swipe' : 'stick'; rsSens = +localStorage.getItem('rsSens') || 2; } catch {}
+// "mouse" kipinde kaydırma göreli fare hareketi olarak gider (PC oyunlarında fareyle bakma).
+let rsMode = 'stick', rsSens = 8;
+try {
+  const m = localStorage.getItem('rs');
+  rsMode = m === 'swipe' || m === 'mouse' ? m : 'stick';
+  const v = +localStorage.getItem('rsSens2');
+  if (v >= 1 && v <= 20) rsSens = v;
+} catch {}
 const RS_DEAD = 0.26;
+const swiping = () => rsMode === 'swipe' || rsMode === 'mouse';
 function applyRsMode() {
-  document.body.classList.toggle('rs-swipe', rsMode === 'swipe');
+  document.body.classList.toggle('rs-swipe', swiping());
   $('rsMode').value = rsMode;
   $('rsSens').value = String(rsSens);
-  $('rsSensRow').classList.toggle('hidden', rsMode !== 'swipe');
+  $('rsSensVal').textContent = rsSens;
+  $('rsSensRow').classList.toggle('hidden', !swiping());
 }
 $('rsMode').onchange = (e) => {
   rsMode = e.target.value;
@@ -1454,17 +1462,43 @@ $('rsMode').onchange = (e) => {
   gp.v.rx = gp.v.ry = 0;
   applyRsMode();
 };
-$('rsSens').onchange = (e) => {
-  rsSens = +e.target.value || 2;
-  try { localStorage.setItem('rsSens', rsSens); } catch {}
+$('rsSens').oninput = (e) => {
+  rsSens = +e.target.value || 8;
+  $('rsSensVal').textContent = rsSens;
+  try { localStorage.setItem('rsSens2', rsSens); } catch {}
 };
+
+// Fare kipinde birikmiş hareket (kesirler korunur), en çok ~120 Hz gönderilir.
+const mrAcc = { x: 0, y: 0, timer: 0 };
+function mrFlush() {
+  mrAcc.timer = 0;
+  const dx = Math.trunc(mrAcc.x), dy = Math.trunc(mrAcc.y);
+  if (!dx && !dy) return;
+  mrAcc.x -= dx; mrAcc.y -= dy;
+  if (connected && controlAllowed) send({ t: 'mr', dx, dy });
+}
 applyRsMode();
 
 function swipeMove(ptr, e) {
-  const dt = Math.max(e.timeStamp - ptr.t, 4);
-  const full = [0, 2.2, 1.3, 0.75][rsSens] || 1.3; // bu hızda (px/ms) çubuk sonuna kadar
-  const vx = (e.clientX - ptr.x) / dt / full, vy = (e.clientY - ptr.y) / dt / full;
+  if (rsMode === 'mouse') {
+    // Parmak hareketi birebir fare hareketi: hassasiyet 8'de 1 piksel ≈ 1,5 fare birimi.
+    const k = 1.5 * rsSens / 8 * (window.devicePixelRatio || 1);
+    mrAcc.x += (e.clientX - ptr.x) * k;
+    mrAcc.y += (e.clientY - ptr.y) * k;
+    ptr.x = e.clientX; ptr.y = e.clientY; ptr.t = e.timeStamp;
+    if (!mrAcc.timer) mrAcc.timer = setTimeout(mrFlush, 8);
+    return;
+  }
+  // Hız, son ~50 ms'lik hareketin ortalaması: dokunma olayları düzensiz aralıklarla gelir,
+  // iki olay arası anlık hız sıçrar (kamera titrer, hassasiyet tutarsız hissedilir).
   ptr.x = e.clientX; ptr.y = e.clientY; ptr.t = e.timeStamp;
+  const h = ptr.hist || (ptr.hist = []);
+  h.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+  while (h.length > 2 && e.timeStamp - h[0].t > 50) h.shift();
+  const span = Math.max(h[h.length - 1].t - h[0].t, 8);
+  // Çubuğun sonuna ulaşılan kaydırma hızı (px/ms): hassasiyet 8'de 2,4; 20'de ~1; 1'de ~19.
+  const full = 2.4 * 8 / rsSens;
+  const vx = (h[h.length - 1].x - h[0].x) / span / full, vy = (h[h.length - 1].y - h[0].y) / span / full;
   const m = Math.hypot(vx, vy);
   if (m < 0.02) { gp.v.rx = gp.v.ry = 0; } else {
     const out = Math.min(1, RS_DEAD + (1 - RS_DEAD) * Math.min(1, m)) / m;
@@ -1483,9 +1517,9 @@ function padDown(e) {
   const el = e.target.closest('.gp-ctl');
   if (!el) {
     // Kolun boş yerine dokunuş alttaki ekrana gitmez; parmakla kaydırma açıksa sağ yarıda kamera.
-    if (rsMode === 'swipe' && e.clientX > window.innerWidth / 2 && ![...gp.ptrs.values()].some((p) => p.swipe)) {
+    if (swiping() && e.clientX > window.innerWidth / 2 && ![...gp.ptrs.values()].some((p) => p.swipe)) {
       try { gpadEl.setPointerCapture(e.pointerId); } catch {}
-      gp.ptrs.set(e.pointerId, { swipe: true, id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp });
+      gp.ptrs.set(e.pointerId, { swipe: true, id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, hist: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }] });
     }
     return;
   }

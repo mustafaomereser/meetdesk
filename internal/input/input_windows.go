@@ -132,6 +132,14 @@ func (in *Injector) Move(x, y int) {
 	send([]rawInput{in.moveInput(x, y)})
 }
 
+// MoveRel, fareyi göreli olarak oynatır (oyunlarda fareyle bakma: ham girdi kullanan oyun
+// bunu gerçek fare hareketi olarak alır; imleç konumundan bağımsızdır).
+func (in *Injector) MoveRel(dx, dy int) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	send([]rawInput{{Type: inputMouse, Mi: mouseInput{Dx: int32(dx), Dy: int32(dy), Flags: mouseMove}}})
+}
+
 // Button: b tarayıcının MouseEvent.button değeridir (0 sol, 1 orta, 2 sağ, 3 geri, 4 ileri).
 func (in *Injector) Button(b int, down bool, x, y int) {
 	in.mu.Lock()

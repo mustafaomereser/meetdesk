@@ -196,6 +196,9 @@ func (in *Injector) Move(x, y int) {
 	in.mouse0(evMouseMoved, p, 0, 0)
 }
 
+// MoveRel: macOS'ta göreli fare hareketi (oyunlarda fareyle bakma) henüz yok.
+func (in *Injector) MoveRel(dx, dy int) {}
+
 func (in *Injector) Button(b int, down bool, x, y int) {
 	if !load() {
 		return

@@ -155,7 +155,7 @@ func (s *session) readLoop(ctx context.Context) {
 		if err := s.c.ReadJSON(ctx, &m); err != nil {
 			return
 		}
-		if (m.T == "mm" || m.T == "mb" || m.T == "wh" || m.T == "k" || m.T == "txt" || m.T == "pad") && !s.allowed().Control {
+		if (m.T == "mm" || m.T == "mb" || m.T == "wh" || m.T == "k" || m.T == "txt" || m.T == "pad" || m.T == "mr") && !s.allowed().Control {
 			if m.T == "pad" {
 				s.padReset() // izin kapandıysa basılı kalan kol tuşları bırakılır
 				continue
@@ -260,6 +260,10 @@ func (s *session) readLoop(ctx context.Context) {
 					s.in.BgKey("", string(r), true)
 				}
 			}
+		case "mr":
+			// Göreli fare hareketi (oyun kolunda "parmakla kaydır (fare)"): oyunda bakış.
+			// Kol gibi yönlendirmeye (bekletme) girmez.
+			s.in.MoveRel(min(max(m.DX, -2000), 2000), min(max(m.DY, -2000), 2000))
 		case "pad":
 			// Oyun kolu yerel kullanıcının faresiyle çakışmaz: yönlendirme (bekletme) uygulanmaz.
 			s.handlePad(ctx, &m)

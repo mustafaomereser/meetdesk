@@ -122,7 +122,9 @@ Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardak
   - Sağ alttaki kol düğmesiyle ekran üstü kol açılır. Düzeni GeForce NOW'a benzer: üst köşelerde LT/LB ve RB/RT, solda yön tuşları ve sol çubuk, sağda ABXY ve sağ çubuk, alt köşelerde L3/R3, üst ortada Back / kolu gizle / Start.
   - Çoklu dokunma desteklenir: iki çubuk ve birkaç düğme aynı anda kullanılabilir. Kol açıkken ekrana dokunmak fareyi oynatmaz.
   - Telefonu yatay tutmak daha rahattır.
-  - **Sağ çubuk yerine parmakla kaydırma:** Menüde Oyun kolu → Sağ çubuk: "Parmakla kaydır". Ekranın sağ yarısında parmağı kaydırınca kamera döner (hız sağ çubuğa çevrilir, parmak durunca durur); hassasiyet Düşük/Orta/Yüksek. En yavaş kaydırma bile oyunların sağ çubuk ölü bölgesinin hemen üstünden başlar.
+  - **Sağ çubuk yerine parmakla kaydırma:** Menüde Oyun kolu → Sağ çubuk. Ekranın sağ yarısında parmağı kaydırınca kamera döner; hassasiyet 1-20 arası kaydırma çubuğuyla ayarlanır.
+    - **Parmakla kaydır (fare):** Kaydırma göreli fare hareketi olarak gider (PC oyunlarında fareyle bakma); parmak hareketi birebir kameraya geçer, oyunun çubuk hız sınırına takılmaz. Windows'ta.
+    - **Parmakla kaydır (çubuk):** Kaydırma hızı (son 50 ms'nin ortalaması) sağ çubuğa çevrilir; parmak durunca durur. En yavaş kaydırma bile oyunların sağ çubuk ölü bölgesinin hemen üstünden başlar. Yalnızca kolla oynanan oyunlar için.
 - **Ses:** Oyun modunda, doğrudan bağlantıda bilgisayarda çalan ses (Windows ses çıkışının kopyası, WASAPI) Opus'a kodlanıp WebRTC ses kanalıyla gider; bilgisayarda da duyulmaya devam eder. Bağlı herkese tek yakalama ve tek kodlayıcı paylaştırılır. İzleyicide menüde "Bilgisayarın sesi" ile kapatılabilir (kapalıyken hiç gönderilmez). Telefon tarayıcıları sesi ilk dokunuştan sonra başlatır. macOS'ta henüz yok.
 - **Gerçek kol:** Tarayıcının bağlı olduğu bilgisayara takılı Xbox ya da PlayStation kolu (tarayıcının "standard" düzeni) kendiliğinden okunur. Bir düğmeye basınca algılanır.
 - **Kurallar:**
