@@ -189,7 +189,7 @@ function attach(sock, pw, name, onEarlyFail) {
     showOverlay('Kimlik doğrulanıyor…');
     h264Supported = await checkH264();
     $('codec').querySelector('option[value=h264]').disabled = !h264Supported;
-    sock.send(JSON.stringify({ t: 'auth', pw, name, h264: h264Supported, v: +$('quality').value }));
+    sock.send(JSON.stringify({ t: 'auth', pw, name, h264: h264Supported, v: +$('quality').value, info: viewerInfo() }));
   };
   sock.onmessage = onMessage;
   sock.onclose = () => {
@@ -920,8 +920,25 @@ window.addEventListener('beforeunload', () => call.hangup());
 // kendi düşük gecikmeli oynatıcısında gösterir. Gösterilen her kare RTP zaman damgasıyla
 // onaylanır; karşı taraf gecikmeyi buradan ölçüp bit hızını ayarlar.
 const rv = $('rv');
+// Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
+// alıcısının açılıp açılmadığı görünsün.
+const VIEW_VER = '2026-11-29.rtp1';
+let rxState = 'yok';
+function viewerInfo() {
+  const ua = navigator.userAgent;
+  const os = /iPhone|iPad|iPod/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : 'diğer';
+  const br = /EdgA?\/(\d+)/.exec(ua) ? 'Edge ' + /EdgA?\/(\d+)/.exec(ua)[1]
+    : /CriOS\/(\d+)/.exec(ua) ? 'Chrome(iOS) ' + /CriOS\/(\d+)/.exec(ua)[1]
+      : /Chrome\/(\d+)/.exec(ua) ? 'Chrome ' + /Chrome\/(\d+)/.exec(ua)[1]
+        : /Version\/([\d.]+).*Safari/.exec(ua) ? 'Safari ' + /Version\/([\d.]+)/.exec(ua)[1]
+          : /Firefox\/(\d+)/.exec(ua) ? 'Firefox ' + /Firefox\/(\d+)/.exec(ua)[1] : 'bilinmiyor';
+  const pwa = (navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches) ? ', ana ekran' : '';
+  return `${VIEW_VER} · ${os} ${br}${pwa} · video alıcısı: ${rxState} · rVFC: ${rv.requestVideoFrameCallback ? 'var' : 'yok'}`;
+}
+
 function addVideoReceiver(pc) {
   try {
+    rxState = 'açılıyor';
     const tr = pc.addTransceiver('video', { direction: 'recvonly' });
     // Yalnızca H.264 (paketleme kipi 1); High profil önce.
     const caps = window.RTCRtpReceiver && RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities('video');
@@ -938,7 +955,9 @@ function addVideoReceiver(pc) {
       rv.srcObject = (e.streams && e.streams[0]) || new MediaStream([e.track]);
       rv.play().catch(() => {});
     };
+    rxState = 'açık';
   } catch (e) {
+    rxState = 'hata: ' + ((e && (e.name + ' ' + e.message)) || e);
     console.log('video alıcısı açılamadı:', e && e.message);
   }
 }

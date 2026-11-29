@@ -180,6 +180,7 @@ type message struct {
 	N    int64  `json:"n,omitempty"`
 	Data string `json:"data,omitempty"`
 	ID   string `json:"id,omitempty"`
+	Info string `json:"info,omitempty"` // izleyicinin sayfa sürümü, tarayıcısı, video alıcısı (günlük için)
 	// Oyun kolu ("pad"): B düğme maskesi, tetikler 0-255, çubuklar -32768..32767
 	LT int `json:"lt,omitempty"`
 	RT int `json:"rt,omitempty"`
@@ -584,6 +585,13 @@ func (s *Server) serve(c Conn, remote string) {
 	}
 
 	log.Printf("oturum başladı: %s (%s, %s)", remote, name, map[string]string{"tunnel": "tünel", "direct": "doğrudan"}[c.Kind()])
+	if info := cleanText(m.Info, 300); info != "" {
+		rtp := "yok"
+		if dc, ok := c.(interface{ rtp() *rtpVideo }); ok && dc.rtp() != nil {
+			rtp = "var"
+		}
+		log.Printf("izleyici: %s · video izi: %s", info, rtp)
+	}
 	sess := newSession(c, s.Video, m.H264)
 	sess.name = name
 	sess.sid = sid
