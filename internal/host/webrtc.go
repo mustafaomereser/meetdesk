@@ -42,6 +42,9 @@ func tuneSCTP(se *webrtc.SettingEngine) {
 	se.SetSCTPMinCwnd(sctpMinCwnd)
 }
 
+// testInterceptors: yalnızca test derlemelerinde (ör. netsim etiketi) dolar.
+var testInterceptors []interceptor.Factory
+
 // rtcAPI, ayarlı (tuneSCTP) WebRTC API'sini döner.
 // Video izi (RTP) için H.264 ve varsayılan RTCP işleyicileri (NACK ile yeniden gönderim,
 // alıcı raporları) de kayıtlıdır.
@@ -52,8 +55,13 @@ var rtcAPI = sync.OnceValue(func() *webrtc.API {
 	ir := &interceptor.Registry{}
 	if err := m.RegisterDefaultCodecs(); err != nil {
 		log.Printf("WebRTC kodekleri: %v", err)
+	} else if err := registerRED(m); err != nil {
+		log.Printf("WebRTC RED: %v", err)
 	} else if err := webrtc.RegisterDefaultInterceptors(m, ir); err != nil {
 		log.Printf("WebRTC işleyicileri: %v", err)
+	}
+	for _, f := range testInterceptors {
+		ir.Add(f)
 	}
 	return webrtc.NewAPI(webrtc.WithSettingEngine(se), webrtc.WithMediaEngine(m), webrtc.WithInterceptorRegistry(ir))
 })
@@ -72,12 +80,12 @@ type dcConn struct {
 	low        chan struct{}
 	wmu        sync.Mutex // ikili parçalar başka mesajlarla karışmasın
 	video      *rtpVideo  // izleyici video alıcısı açtıysa RTP görüntü izi (oyun modu)
-	audio      *webrtc.TrackLocalStaticSample
+	audio      *audioOut
 	audioSnd   *webrtc.RTPSender
 }
 
-func (d *dcConn) rtp() *rtpVideo                        { return d.video }
-func (d *dcConn) sound() *webrtc.TrackLocalStaticSample { return d.audio }
+func (d *dcConn) rtp() *rtpVideo   { return d.video }
+func (d *dcConn) sound() *audioOut { return d.audio }
 
 func (d *dcConn) Kind() string { return "direct" }
 
@@ -276,7 +284,7 @@ func (s *Server) HandleOffer(offer string) (string, error) {
 		}
 	}
 	if hasAudio {
-		if t, snd, err := newAudioTrack(pc); err != nil {
+		if t, snd, err := newAudioTrack(pc, offer); err != nil {
 			log.Printf("ses izi eklenemedi: %v", err)
 		} else {
 			d.audio, d.audioSnd = t, snd

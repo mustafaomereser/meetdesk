@@ -159,6 +159,7 @@ func Capture(ctx context.Context, onFormat func(Format) error, onData func([]byt
 
 	start := time.Now()
 	var delivered int64 // verilen kare (örnek grubu) sayısı
+	var lastReal time.Time
 	var silence []byte
 	tick := time.NewTicker(5 * time.Millisecond)
 	defer tick.Stop()
@@ -194,9 +195,19 @@ func Capture(ctx context.Context, onFormat func(Format) error, onData func([]byt
 				return err
 			}
 		}
-		// Ses çalmıyor: saat ilerlesin diye sessizlik (en çok 100 ms'lik parça).
+		// Ses çalarken aygıtın saati esastır: duvar saati ona uyar. Yoksa iki saat arasındaki
+		// küçük fark birikir ve sesin ortasına sessizlik eklenir (cızırtı, kopukluk).
 		expected := int64(time.Since(start).Seconds() * float64(f.Rate))
-		if !got && expected-delivered > int64(f.Rate)*30/1000 {
+		if got {
+			lastReal = time.Now()
+			if expected > delivered {
+				start = lastReal.Add(-time.Duration(delivered) * time.Second / time.Duration(f.Rate))
+			}
+			continue
+		}
+		// Ses çalmıyor (Windows paket üretmiyor): saat ilerlesin diye sessizlik (en çok 100 ms'lik
+		// parça). Yük altında aygıtın kısa gecikmesi sessizlik sanılmasın diye 100 ms beklenir.
+		if time.Since(lastReal) > 100*time.Millisecond && expected-delivered > int64(f.Rate)*30/1000 {
 			gap := min(expected-delivered, int64(f.Rate)/10)
 			if need := int(gap) * block; len(silence) < need {
 				silence = make([]byte, need)

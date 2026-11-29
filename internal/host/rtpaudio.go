@@ -3,12 +3,13 @@ package host
 import (
 	"context"
 	"log"
+	"math/rand/v2"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
-	"github.com/pion/webrtc/v4/pkg/media"
 
 	"remotedesk/internal/audio"
 )
@@ -17,8 +18,43 @@ import (
 // gider. Bağlı herkese tek yakalama ve tek kodlayıcı (ffmpeg) paylaştırılır; dinleyen
 // kalmayınca birkaç saniye sonra kapanır.
 
-func newAudioTrack(pc *webrtc.PeerConnection) (*webrtc.TrackLocalStaticSample, *webrtc.RTPSender, error) {
-	tr, err := webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2}, "audio", "meetdesk")
+// Ses paketleri RED (RFC 2198) ile gider: her paket önceki iki paketin kopyasını da taşır.
+// Mobil veride kaybolan tek tük (ya da art arda iki) paket alıcıda kopyadan geri gelir,
+// ses cızırdamaz. Tarayıcı RED desteklemiyorsa düz Opus gider.
+const redCopies = 2
+
+func registerRED(m *webrtc.MediaEngine) error {
+	return m.RegisterCodec(webrtc.RTPCodecParameters{
+		RTPCodecCapability: webrtc.RTPCodecCapability{MimeType: mimeRED, ClockRate: 48000, Channels: 2, SDPFmtpLine: "111/111"},
+		PayloadType:        63,
+	}, webrtc.RTPCodecTypeAudio)
+}
+
+const mimeRED = "audio/red"
+
+// audioOut, bir izleyiciye giden ses izidir (paketleme burada: sıra no, zaman damgası, RED).
+type audioOut struct {
+	track  *webrtc.TrackLocalStaticRTP
+	sender *webrtc.RTPSender
+	red    bool
+	mu     sync.Mutex
+	seq    uint16
+	ts     uint32
+	prev   [][]byte // son gönderilen paketler (eskiden yeniye)
+	opusPT uint8
+	last   time.Time
+}
+
+func newAudioTrack(pc *webrtc.PeerConnection, offer string) (*audioOut, *webrtc.RTPSender, error) {
+	// Tarayıcı RED önerdiyse (Chrome, Edge, Safari) RED; önermediyse düz Opus.
+	red := strings.Contains(strings.ToLower(offer), "red/48000/2")
+	c := webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2}
+	if red {
+		c = webrtc.RTPCodecCapability{MimeType: mimeRED, ClockRate: 48000, Channels: 2, SDPFmtpLine: "111/111"}
+	}
+	// Ayrı akış kimliği: tarayıcı sesi görüntüyle eşlemeye (dudak senkronu) çalışmaz. Eşleme
+	// sesi görüntünün değişken gecikmesine göre sürekli hızlandırıp yavaşlatır, ses bozulur.
+	tr, err := webrtc.NewTrackLocalStaticRTP(c, "audio", "meetdesk-audio")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -34,7 +70,66 @@ func newAudioTrack(pc *webrtc.PeerConnection) (*webrtc.TrackLocalStaticSample, *
 			}
 		}
 	}()
-	return tr, sender, nil
+	return &audioOut{track: tr, sender: sender, red: red, seq: uint16(rand.Uint32()), ts: rand.Uint32()}, sender, nil
+}
+
+// write, bir Opus paketini (audio.FrameDur süreli) gönderir.
+func (a *audioOut) write(pkt []byte) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	const step = uint32(48000 * audio.FrameDur / time.Second)
+	// Ara verildiyse (ses kapatılıp açıldı) zaman damgası geçen süre kadar ilerler; yoksa
+	// alıcı aradaki boşluğu ağ gecikmesi sanıp tamponunu büyütür.
+	now := time.Now()
+	if !a.last.IsZero() && now.Sub(a.last) > 200*time.Millisecond {
+		a.ts += uint32(now.Sub(a.last)/time.Second*48000) + uint32(now.Sub(a.last)%time.Second*48000/time.Second)
+		a.prev = nil
+	}
+	a.last = now
+	payload := pkt
+	if a.red {
+		if a.opusPT == 0 {
+			for _, c := range a.sender.GetParameters().Codecs {
+				if strings.EqualFold(c.MimeType, webrtc.MimeTypeOpus) {
+					a.opusPT = uint8(c.PayloadType)
+				}
+			}
+		}
+		if a.opusPT != 0 {
+			payload = redPayload(a.opusPT, step, a.prev, pkt)
+			a.prev = append(a.prev, pkt)
+			if len(a.prev) > redCopies {
+				a.prev = a.prev[1:]
+			}
+		}
+	}
+	a.track.WriteRTP(&rtp.Packet{Header: rtp.Header{Version: 2, Marker: false, SequenceNumber: a.seq, Timestamp: a.ts}, Payload: payload})
+	a.seq++
+	a.ts += step
+}
+
+// redPayload, RFC 2198 yükünü kurar: eski kopyaların başlıkları (4 bayt), asıl paketin
+// başlığı (1 bayt), sonra eski kopyalar ve asıl paket.
+func redPayload(pt uint8, step uint32, prev [][]byte, pkt []byte) []byte {
+	n := 1 + len(pkt)
+	for _, p := range prev {
+		n += 4 + len(p)
+	}
+	b := make([]byte, 0, n)
+	for i, p := range prev {
+		if len(p) > 1023 { // blok uzunluğu 10 bit
+			continue
+		}
+		off := step * uint32(len(prev)-i)
+		b = append(b, 0x80|pt, byte(off>>6), byte(off<<2)|byte(len(p)>>8), byte(len(p)))
+	}
+	b = append(b, pt&0x7f)
+	for _, p := range prev {
+		if len(p) <= 1023 {
+			b = append(b, p...)
+		}
+	}
+	return append(b, pkt...)
 }
 
 func senderHas(pc *webrtc.PeerConnection, s *webrtc.RTPSender, mime string) bool {
@@ -56,16 +151,16 @@ func senderHas(pc *webrtc.PeerConnection, s *webrtc.RTPSender, mime string) bool
 
 type audioHub struct {
 	mu      sync.Mutex
-	subs    map[*webrtc.TrackLocalStaticSample]struct{}
+	subs    map[*audioOut]struct{}
 	running bool // yakalama + kodlayıcı çalışıyor (kapanma kararı kilit altında verilir)
 	idleAt  time.Time
 }
 
 // audioSub, izi paylaşılan ses akışına ekler (gerekirse başlatır).
-func (srv *Server) audioSub(t *webrtc.TrackLocalStaticSample, bin string) {
+func (srv *Server) audioSub(t *audioOut, bin string) {
 	srv.amu.Lock()
 	if srv.ahub == nil {
-		srv.ahub = &audioHub{subs: map[*webrtc.TrackLocalStaticSample]struct{}{}}
+		srv.ahub = &audioHub{subs: map[*audioOut]struct{}{}}
 	}
 	h := srv.ahub
 	srv.amu.Unlock()
@@ -78,7 +173,7 @@ func (srv *Server) audioSub(t *webrtc.TrackLocalStaticSample, bin string) {
 	}
 }
 
-func (srv *Server) audioUnsub(t *webrtc.TrackLocalStaticSample) {
+func (srv *Server) audioUnsub(t *audioOut) {
 	srv.amu.Lock()
 	h := srv.ahub
 	srv.amu.Unlock()
@@ -127,13 +222,13 @@ func (h *audioHub) run(bin string) {
 		}()
 		err := audio.Run(ctx, bin, func(pkt []byte) {
 			h.mu.Lock()
-			subs := make([]*webrtc.TrackLocalStaticSample, 0, len(h.subs))
+			subs := make([]*audioOut, 0, len(h.subs))
 			for t := range h.subs {
 				subs = append(subs, t)
 			}
 			h.mu.Unlock()
 			for _, t := range subs {
-				t.WriteSample(media.Sample{Data: pkt, Duration: audio.FrameDur})
+				t.write(pkt)
 			}
 		})
 		idled := ctx.Err() != nil
@@ -159,7 +254,7 @@ func (h *audioHub) run(bin string) {
 // audioLoop, oyun modu açıkken bu oturumun ses izini paylaşılan ses akışına bağlar.
 func (s *session) audioLoop(ctx context.Context) {
 	c, ok := s.c.(interface {
-		sound() *webrtc.TrackLocalStaticSample
+		sound() *audioOut
 	})
 	if !ok || c.sound() == nil || s.srv == nil {
 		return
@@ -180,7 +275,7 @@ func (s *session) audioLoop(ctx context.Context) {
 			on = want
 			if on {
 				s.srv.audioSub(t, bin)
-				log.Printf("%s: ses gönderiliyor", s.name)
+				log.Printf("%s: ses gönderiliyor (%s)", s.name, map[bool]string{true: "RED: kayıp paketler kopyadan", false: "düz Opus, tarayıcı RED desteklemiyor"}[t.red])
 			} else {
 				s.srv.audioUnsub(t)
 			}
