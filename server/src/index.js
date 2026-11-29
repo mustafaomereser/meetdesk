@@ -162,7 +162,7 @@ export class Hub {
   browserPage(url) {
     const rest = decodeURIComponent(url.pathname.slice(3));
     const asset = ASSETS[rest];
-    const headers = { "Cache-Control": "no-cache", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
+    const headers = { "Cache-Control": "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
     if (asset && rest !== "view.html") {
       const body = asset.b64 ? Uint8Array.from(atob(asset.body), (c) => c.charCodeAt(0)) : asset.body;
       return new Response(body, { headers: { ...headers, "Content-Type": asset.type } });
