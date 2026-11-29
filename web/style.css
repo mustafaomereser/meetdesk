@@ -1078,3 +1078,11 @@ video.rtpv.hidden { display: none; }
 
 /* Sağ çubuk yerine parmakla kaydırma: çubuk gizlenir, sağ yarı kamera alanıdır. */
 body.rs-swipe .gp-rs { display: none; }
+
+/* Ses düğmesi: kapalıyken üstü çizili hoparlör. */
+.snd-off { display: none; }
+body.snd-muted .snd-on { display: none; }
+body.snd-muted .snd-off { display: inline; }
+body.snd-muted #sndBtn, body.snd-muted .gp-snd { color: #ff9a9e; }
+.gp-snd svg { width: 55%; height: 55%; }
+body:not(.rtp-on) .gp-snd { display: none; }

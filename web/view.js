@@ -999,18 +999,26 @@ ra.muted = !soundOn;
 function playSound() {
   if (soundOn && ra.srcObject && ra.paused) ra.play().catch(() => {});
 }
-$('sndSw').onchange = (e) => {
-  soundOn = e.target.checked;
+function setSound(on, announce) {
+  soundOn = on;
   try { localStorage.setItem('snd', soundOn ? '1' : '0'); } catch {}
   ra.muted = !soundOn;
+  $('sndSw').checked = soundOn;
+  document.body.classList.toggle('snd-muted', !soundOn);
   send({ t: 'snd', on: soundOn }); // kapalıyken karşı taraf hiç göndermez
   playSound();
-};
+  if (announce) toast(soundOn ? 'Bilgisayarın sesi açık' : 'Bilgisayarın sesi kapalı');
+}
+$('sndSw').onchange = (e) => setSound(e.target.checked, false);
+$('sndBtn').onclick = () => setSound(!soundOn, true);
+document.body.classList.toggle('snd-muted', !soundOn);
 document.addEventListener('pointerdown', playSound, true);
 document.addEventListener('keydown', playSound, true);
 
 function setRTPView(on) {
   rv.classList.toggle('hidden', !on);
+  $('sndBtn').classList.toggle('hidden', !on); // ses yalnızca video kanalıyla (oyun modu) gelir
+  document.body.classList.toggle('rtp-on', on);
   if (on) rv.play().catch(() => {});
 }
 let rvLast = 0;
@@ -1379,6 +1387,7 @@ const PAD_LAYOUT = [
   { k: 'back', side: 'c', x: -14, y: 91, s: 9, t: '◀', bit: XB.back, title: 'Back' },
   { k: 'hide', side: 'c', x: 0, y: 91, s: 9, hide: true, title: 'Kolu gizle' },
   { k: 'start', side: 'c', x: 14, y: 91, s: 9, t: '▶', bit: XB.start, title: 'Start' },
+  { k: 'snd', side: 'c', x: 28, y: 91, s: 9, snd: true, title: 'Bilgisayarın sesi (aç/kapat)' },
 ];
 
 function buildPad() {
@@ -1401,6 +1410,8 @@ function buildPad() {
       el.innerHTML = $('padBtn').innerHTML;
     } else if (c.fill) {
       el.innerHTML = $('fillBtn').innerHTML;
+    } else if (c.snd) {
+      el.innerHTML = $('sndBtn').innerHTML;
     } else {
       el.textContent = c.t;
     }
@@ -1481,6 +1492,7 @@ function padDown(e) {
   const c = padCtl[el.dataset.k];
   if (c.hide) { setPad(false); return; }
   if (c.fill) { cycleFill(); return; }
+  if (c.snd) { setSound(!soundOn, true); return; }
   try { el.setPointerCapture(e.pointerId); } catch {}
   el.classList.add('on');
   if (c.stick) {
