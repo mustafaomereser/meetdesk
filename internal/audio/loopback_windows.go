@@ -84,12 +84,9 @@ type waveFormatEx struct {
 	Size           uint16
 }
 
-type waveFormatExtensible struct {
-	waveFormatEx
-	Samples     uint16
-	ChannelMask uint32
-	SubFormat   windows.GUID
-}
+// WAVEFORMATEXTENSIBLE'da SubFormat 24. baytta başlar. WAVEFORMATEX Windows'ta 18 bayttır
+// (sıkışık); Go yapısı hizalama yüzünden 20 bayt olduğundan gömülü yapı kullanılmaz.
+const subFormatOffset = 24
 
 func hrErr(what string, hr uint32) error {
 	if hr == audclntEDeviceInvalided {
@@ -135,8 +132,9 @@ func Capture(ctx context.Context, onFormat func(Format) error, onData func([]byt
 	case waveFormatIEEEFloat:
 		f.Float = true
 	case waveFormatTagExtensible:
-		ext := (*waveFormatExtensible)(unsafe.Pointer(pwfx))
-		f.Float = ext.SubFormat == subtypeIEEEFloat
+		if pwfx.Size >= 22 {
+			f.Float = *(*windows.GUID)(unsafe.Add(unsafe.Pointer(pwfx), subFormatOffset)) == subtypeIEEEFloat
+		}
 	}
 	block := int(pwfx.BlockAlign)
 	if f.Rate <= 0 || f.Channels <= 0 || block <= 0 {
