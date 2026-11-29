@@ -66,8 +66,9 @@ type videoHub struct {
 	joinReq atomic.Bool // yeni katılan izleyici anahtar kare bekliyor (hemen verilir)
 	lastKey time.Time   // yalnızca kodlayıcı goroutine'i
 
-	rate, upNeed int       // uyarlamalı bit hızı (yalnızca kodlayıcı goroutine'i)
-	rateAt       time.Time // son bit hızı değişimi
+	rate, upNeed int         // uyarlamalı bit hızı (yalnızca kodlayıcı goroutine'i)
+	rateReset    atomic.Bool // yeni izleyici katıldı: bit hızı başlangıç değerine (en çok) iner
+	rateAt       time.Time   // son bit hızı değişimi
 }
 
 var standaloneHubs sync.Mutex // srv == nil (testler) için
@@ -106,6 +107,9 @@ func (srv *Server) videoSub(key hubKey, bin, enc string) (*videoHub, *hubSub) {
 		// Çalışan kodlayıcıya katılan izleyici anahtar kareden başlamalı. Kodlayıcı zaten
 		// ilk (anahtar) karesini üretmek üzereyse onu alır; istek o kare dağıtılınca düşer.
 		h.joinReq.Store(true)
+		// Yeni gelenin bağlantısı bilinmiyor: önceki izleyicinin ulaştığı (ör. Wi-Fi'da 30 Mbps)
+		// bit hızıyla başlarsa ilk saniyelerde kademe kademe inerken görüntü donuyordu.
+		h.rateReset.Store(true)
 	}
 	h.poke()
 	return h, sub
@@ -250,11 +254,7 @@ func (h *videoHub) run(ctx context.Context) {
 	var half capture.Frame
 	grab := h.grabber(cp, &half)
 	maxRate := video.BitrateFor(int(h.key.q), h.key.game)
-	start := 6_000_000
-	if h.key.game {
-		start = 10_000_000 // oyunda düşük başlangıç ilk saniyelerde bulanık görüntü demek
-	}
-	h.rate, h.upNeed = min(maxRate, start), 300
+	h.rate, h.upNeed = min(maxRate, h.startRate()), 300
 	gen := 0
 	var deaths []time.Time
 	for ctx.Err() == nil {
@@ -339,6 +339,10 @@ func (h *videoHub) encode(ctx context.Context, grab func() (*capture.Frame, time
 	}
 	outW, outH := fitEven(inW, inH, maxW)
 	h.rate = min(h.rate, maxRate)
+	if h.rateReset.Swap(false) && h.rate > h.startRate() {
+		h.rate, h.upNeed = h.startRate(), 300
+		log.Printf("yeni izleyici: bit hızı %.1f Mbps'den başlıyor", float64(h.rate)/1e6)
+	}
 	rate := h.rate
 
 	ectx, cancel := context.WithCancel(ctx)
@@ -537,6 +541,14 @@ func (h *videoHub) adaptRate(subs []*hubSub, rate, maxRate int) bool {
 		return true
 	}
 	return false
+}
+
+// startRate: kodlayıcının ilk bit hızı (bağlantı ölçüldükçe ayarlanır).
+func (h *videoHub) startRate() int {
+	if h.key.game {
+		return 10_000_000 // oyunda düşük başlangıç ilk saniyelerde bulanık görüntü demek
+	}
+	return 6_000_000
 }
 
 // Oyun modu: görüntü genişliği ve bit hızı alt sınırı (bunun altı 720p'de bile bulanık).

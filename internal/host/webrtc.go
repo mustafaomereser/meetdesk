@@ -31,6 +31,28 @@ const (
 
 var errClosed = errors.New("bağlantı kapandı")
 
+// tuneSCTP, veri kanalını gerçek zamanlı görüntü için ayarlar (mobil ağ). Varsayılanlarda
+// kaybolan bir paketin yeniden gönderimi her denemede iki kat beklenir (1 sn, 2 sn, 4 sn …
+// 60 sn'ye kadar) ve kayıptan sonra gönderim penceresi tek pakete iner: mobil veride
+// görüntü saniyelerce donuyordu. Kuyruğu uygulamanın kendi akış kontrolü (en çok birkaç
+// kare) zaten sınırladığı için pencerenin bu kadar küçülmesine gerek yok.
+func tuneSCTP(se *webrtc.SettingEngine) {
+	se.SetSCTPRTOMax(sctpRTOMax)
+	se.SetSCTPMinCwnd(sctpMinCwnd)
+}
+
+// rtcAPI, ayarlı (tuneSCTP) WebRTC API'sini döner.
+var rtcAPI = sync.OnceValue(func() *webrtc.API {
+	se := webrtc.SettingEngine{}
+	tuneSCTP(&se)
+	return webrtc.NewAPI(webrtc.WithSettingEngine(se))
+})
+
+var (
+	sctpRTOMax         = 500 * time.Millisecond
+	sctpMinCwnd uint32 = 128 << 10
+)
+
 type dcConn struct {
 	pc         *webrtc.PeerConnection
 	ctl, media *webrtc.DataChannel
@@ -140,7 +162,7 @@ func (s *Server) HandleOffer(offer string) (string, error) {
 		s.mu.Unlock()
 	})
 
-	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{ICEServers: iceServers})
+	pc, err := rtcAPI().NewPeerConnection(webrtc.Configuration{ICEServers: iceServers})
 	if err != nil {
 		pendingDone()
 		return "", err
