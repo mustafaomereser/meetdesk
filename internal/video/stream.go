@@ -33,16 +33,16 @@ type Encoder struct {
 
 // Start, ffmpeg'i başlatır. inW×inH giriş boyutu, outW×outH kodlanan boyuttur (çift sayı olmalı).
 // game: oyun modu ayarları (bkz. encoderArgs).
-func Start(ctx context.Context, bin, enc string, inW, inH, outW, outH, fps, bitrate int, game bool) (*Encoder, error) {
+func Start(ctx context.Context, bin, enc string, inW, inH, outW, outH, fps, bitrate int, game bool, quality int) (*Encoder, error) {
 	vf := "format=nv12"
 	if outW != inW || outH != inH {
-		vf = fmt.Sprintf("scale=%d:%d:flags=bilinear,format=nv12", outW, outH)
+		vf = fmt.Sprintf("scale=%d:%d:flags=bicubic,format=nv12", outW, outH) // bilinear yazıyı bulanıklaştırır
 	}
 	args := []string{"-hide_banner", "-loglevel", "error",
 		"-f", "rawvideo", "-pix_fmt", "bgra", "-video_size", fmt.Sprintf("%dx%d", inW, inH),
 		"-framerate", strconv.Itoa(fps), "-i", "pipe:0",
 		"-vf", vf, "-c:v", enc}
-	args = append(args, encoderArgs(enc, bitrate, game)...)
+	args = append(args, encoderArgs(enc, bitrate, game, quality)...)
 	args = append(args, "-flush_packets", "1", "-flvflags", "no_duration_filesize", "-f", "flv", "pipe:1")
 
 	cmd := exec.CommandContext(ctx, bin, args...)

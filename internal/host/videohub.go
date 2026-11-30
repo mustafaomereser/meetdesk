@@ -331,11 +331,11 @@ func (h *videoHub) encode(ctx context.Context, grab func() (*capture.Frame, time
 		}
 	}
 	inW, inH := f.W, f.H
+	// Çözünürlük kaliteye göre: Hızlı 720p, oyun modunda Dengeli 900p, gerisi ekranın kendisi
+	// (en çok maxVideoWidth). Önceden oyun modunda her kalitede 720p'ydi (masaüstü bulanık).
 	maxW := maxVideoWidth
-	if h.key.game {
-		// Oyun: 720p. Telefonun 1080p60 çözmesi ağır (kare düşer); aynı bit hızında 720p
-		// daha net, kodlama ve aktarım da daha hızlı.
-		maxW = gameVideoWidth
+	if w := video.MaxWidth(int(h.key.q), h.key.game); w > 0 {
+		maxW = w
 	}
 	outW, outH := fitEven(inW, inH, maxW)
 	h.rate = min(h.rate, maxRate)
@@ -348,7 +348,7 @@ func (h *videoHub) encode(ctx context.Context, grab func() (*capture.Frame, time
 	ectx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	tGrab := time.Since(t0)
-	e, err := video.Start(ectx, h.bin, h.enc, inW, inH, outW, outH, maxFPS, rate, h.key.game)
+	e, err := video.Start(ectx, h.bin, h.enc, inW, inH, outW, outH, maxFPS, rate, h.key.game, int(h.key.q))
 	if err != nil {
 		return fmt.Errorf("%w: %v", errVideoFailed, err)
 	}
@@ -577,11 +577,9 @@ func (h *videoHub) startRate() int {
 	return 6_000_000
 }
 
-// Oyun modu: görüntü genişliği ve bit hızı alt sınırı (bunun altı 720p'de bile bulanık).
-const (
-	gameVideoWidth = 1280
-	gameMinRate    = 2_500_000
-)
+// Oyun modu: bit hızı alt sınırı (bunun altı 720p'de bile bulanık). Çözünürlük kaliteye göre
+// (video.MaxWidth).
+const gameMinRate = 2_500_000
 
 func (h *videoHub) rateChanged(subs []*hubSub) {
 	h.rateAt = time.Now()

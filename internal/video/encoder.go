@@ -20,19 +20,48 @@ func candidates() []string {
 // Oyun modu: görüntü sürekli değişir, kayıp/bozulma sonrası toparlanma ve en düşük kodlama
 // süresi önemlidir: anahtar kare saniyede bir (60 kare), NVENC en hızlı ön ayar (p1).
 // Gecikme ayarları (zerolatency / ull / B-frame yok) iki modda da zaten açık.
-func encoderArgs(enc string, bitrate int, game bool) []string {
+// Tier, izleyicinin seçtiği kaliteyi üç kademeye çevirir: 0 Hızlı, 1 Dengeli, 2 Kaliteli.
+func Tier(quality int) int {
+	switch {
+	case quality <= 45:
+		return 0
+	case quality <= 70:
+		return 1
+	}
+	return 2
+}
+
+// MaxWidth, kaliteye göre gönderilen görüntünün en büyük genişliği (0: ekranın kendisi).
+// Hızlı her zaman 720p; oyun modunda Dengeli 900p (çözmesi ve göndermesi hafif), Kaliteli tam.
+func MaxWidth(quality int, game bool) int {
+	switch Tier(quality) {
+	case 0:
+		return 1280
+	case 1:
+		if game {
+			return 1600
+		}
+	}
+	return 0
+}
+
+func encoderArgs(enc string, bitrate int, game bool, quality int) []string {
 	b := strconv.Itoa(bitrate)
 	half := strconv.Itoa(bitrate / 2)
+	// Sabit görüntü kalitesi (düşük = keskin): bit hızı sınırına ulaşılmadıkça görüntüyü bu
+	// belirler. Önceden her kalitede 23'tü; seçenekler arasında fark yoktu.
+	cq := [3]string{"30", "25", "19"}[Tier(quality)]
+	crf := [3]string{"28", "23", "18"}[Tier(quality)]
 	var a []string
 	switch enc {
 	case "libx264":
-		a = []string{"-preset", "ultrafast", "-tune", "zerolatency", "-crf", "23", "-maxrate", b, "-bufsize", half}
+		a = []string{"-preset", "ultrafast", "-tune", "zerolatency", "-crf", crf, "-maxrate", b, "-bufsize", half}
 	case "h264_nvenc":
 		preset := "p2"
 		if game {
 			preset = "p1"
 		}
-		a = []string{"-preset", preset, "-tune", "ull", "-zerolatency", "1", "-delay", "0", "-rc", "vbr", "-cq", "23", "-b:v", b, "-maxrate", b, "-bufsize", half}
+		a = []string{"-preset", preset, "-tune", "ull", "-zerolatency", "1", "-delay", "0", "-rc", "vbr", "-cq", cq, "-b:v", b, "-maxrate", b, "-bufsize", half}
 	case "h264_qsv":
 		a = []string{"-preset", "veryfast", "-async_depth", "1", "-b:v", b}
 	case "h264_amf":
@@ -75,16 +104,9 @@ func StepRate(rate, dir int) int {
 // Oyun modunda üst sınır yüksektir (hızlı hareket eden görüntü çok bit ister); uyarlamalı
 // bit hızı bağlantı kaldırmazsa yine düşürür.
 func BitrateFor(quality int, game bool) int {
-	switch {
-	case game && quality <= 45:
-		return 10_000_000
-	case game:
-		return 30_000_000
-	case quality <= 45:
-		return 4_000_000
-	case quality <= 70:
-		return 10_000_000
-	default:
-		return 20_000_000
+	t := Tier(quality)
+	if game {
+		return [3]int{10_000_000, 20_000_000, 30_000_000}[t]
 	}
+	return [3]int{4_000_000, 10_000_000, 30_000_000}[t]
 }
