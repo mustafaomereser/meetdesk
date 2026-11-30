@@ -14,7 +14,7 @@ import (
 	"remotedesk/internal/audio"
 )
 
-// Ses: oyun modunda, doğrudan bağlantıda bilgisayarda çalan ses WebRTC ses kanalıyla (Opus)
+// Ses: doğrudan bağlantıda bilgisayarda çalan ses WebRTC ses kanalıyla (Opus)
 // gider. Bağlı herkese tek yakalama ve tek kodlayıcı (ffmpeg) paylaştırılır; dinleyen
 // kalmayınca birkaç saniye sonra kapanır.
 
@@ -251,7 +251,7 @@ func (h *audioHub) run(bin string) {
 	}
 }
 
-// audioLoop, oyun modu açıkken bu oturumun ses izini paylaşılan ses akışına bağlar.
+// audioLoop, (izleyici kapatmadıysa) bu oturumun ses izini paylaşılan ses akışına bağlar.
 func (s *session) audioLoop(ctx context.Context) {
 	c, ok := s.c.(interface {
 		sound() *audioOut
@@ -270,7 +270,7 @@ func (s *session) audioLoop(ctx context.Context) {
 	defer tick.Stop()
 	for {
 		bin, _, ok := s.videoReady()
-		want := ok && s.srv.gameMode() && !s.muted.Load()
+		want := ok && !s.muted.Load()
 		if want != on {
 			on = want
 			if on {

@@ -13,6 +13,7 @@ let pendingRects = [];
 let drawChain = Promise.resolve();
 let hostStat = null;
 let frames = 0, bytes = 0, rtt = null;
+let inCall = false; // sesli görüşme sürüyor (bilgisayarın sesi bu sırada gelmez)
 let lastPos = { x: 0, y: 0 };
 const pressedKeys = new Set();
 const pressedButtons = new Set();
@@ -369,7 +370,7 @@ function onMessage(ev) {
         if (canvas.height !== m.h) canvas.height = m.h;
         connected = everConnected = true;
         applyFill();
-        if (!soundOn) send({ t: 'snd', on: false });
+        if (!soundOn || inCall) send({ t: 'snd', on: false });
         overlay.classList.add('hidden');
         canvas.focus();
         break;
@@ -890,6 +891,8 @@ const call = new VoiceCall({
 });
 
 function renderCall(state, info) {
+  const c = state === 'connecting' || state === 'active';
+  if (c !== inCall) { inCall = c; applySound(); }
   const btn = $('callBtn');
   btn.classList.toggle('danger', state !== 'idle' && state !== 'error' && state !== 'incoming');
   setLbl(btn, state === 'calling' ? 'Aramayı iptal et'
@@ -944,7 +947,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '2026-11-29.rtp1';
+const VIEW_VER = '2026-11-30.snd';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -999,13 +1002,18 @@ ra.muted = !soundOn;
 function playSound() {
   if (soundOn && ra.srcObject && ra.paused) ra.play().catch(() => {});
 }
+// Sesli görüşme sürerken bilgisayarın sesi gelmez: görüşmedeki sesler bilgisayarda çalar,
+// geri gelirse herkes kendi sesini yankı olarak duyar (inCall en üstte tanımlı).
+function applySound() {
+  ra.muted = !soundOn || inCall;
+  send({ t: 'snd', on: soundOn && !inCall }); // kapalıyken karşı taraf hiç göndermez
+}
 function setSound(on, announce) {
   soundOn = on;
   try { localStorage.setItem('snd', soundOn ? '1' : '0'); } catch {}
-  ra.muted = !soundOn;
   $('sndSw').checked = soundOn;
   document.body.classList.toggle('snd-muted', !soundOn);
-  send({ t: 'snd', on: soundOn }); // kapalıyken karşı taraf hiç göndermez
+  applySound();
   playSound();
   if (announce) toast(soundOn ? 'Bilgisayarın sesi açık' : 'Bilgisayarın sesi kapalı');
 }
@@ -1017,7 +1025,7 @@ document.addEventListener('keydown', playSound, true);
 
 function setRTPView(on) {
   rv.classList.toggle('hidden', !on);
-  $('sndBtn').classList.toggle('hidden', !on); // ses yalnızca video kanalıyla (oyun modu) gelir
+  $('sndBtn').classList.toggle('hidden', !on); // ses yalnızca video kanalıyla (doğrudan bağlantı) gelir
   document.body.classList.toggle('rtp-on', on);
   if (on) rv.play().catch(() => {});
 }
