@@ -598,6 +598,10 @@ body.touch.menu-open .vbar .vctl {
   animation: sheet-down .16s ease-out;
 }
 @keyframes sheet-down { from { transform: translateY(-12px); opacity: 0; } }
+/* Menü sayfası aşağı kayan bir sütun: uzun Ayarlar bölümü sığsın diye tarayıcı diğer düğmeleri
+   ezmesin (23 px'e iniyorlardı). Her öğe kendi boyunda kalır, fazlası kayar. */
+body.menu-open .vbar .vctl > * { flex-shrink: 0; }
+body.menu-open .vbar .vctl > button, body.menu-open .vbar .vctl > select { min-height: 44px; }
 body.touch.menu-open .vctl > button, body.touch.menu-open .vctl > select { width: 100%; height: 44px; max-width: none; font-size: 14px; }
 body.touch.menu-open .vset summary { display: none; }
 body.touch.menu-open .vset-pop { position: static; width: auto; max-width: none; box-shadow: none; border-color: var(--line); }
