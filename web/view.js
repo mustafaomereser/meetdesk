@@ -211,6 +211,7 @@ function attach(sock, pw, name, onEarlyFail) {
     showOverlay('Kimlik doğrulanıyor…');
     h264Supported = await checkH264();
     $('codec').querySelector('option[value=h264]').disabled = !h264Supported;
+    $('codec').nextElementSibling?._sync?.();
     sock.send(JSON.stringify({ t: 'auth', pw, name, h264: h264Supported, v: +$('quality').value, info: viewerInfo() }));
   };
   sock.onmessage = onMessage;
@@ -1013,7 +1014,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1796059261';
+const VIEW_VER = '1796059493';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -2610,3 +2611,44 @@ $('fileInputV').onchange = (e) => { sendFiles([...e.target.files]); e.target.val
 
 // Sunum penceresi (başkasının paylaştığı ekran): yalnızca izleme, toplantı araçları gizli.
 if (isStageWindow()) document.body.classList.add('stage-view');
+
+// ---- ayarlar: açılır listeler gruplu düğme ----
+// Liste gizli kalır (değeri ve onchange'i olduğu gibi çalışır); düğmeler ona yazar. Kod listenin
+// değerini değiştirince (sel.value = ...) düğmeler de güncellenir.
+(function segmentSelects() {
+  const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+  for (const sel of document.querySelectorAll('.vset-pop select')) {
+    const box = document.createElement('div');
+    box.className = 'seg';
+    box.setAttribute('role', 'group');
+    const sync = () => {
+      for (const b of box.children) {
+        const o = sel.options[b.dataset.i];
+        b.classList.toggle('on', o.selected);
+        b.setAttribute('aria-pressed', o.selected ? 'true' : 'false');
+        b.disabled = o.disabled;
+      }
+    };
+    [...sel.options].forEach((o, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.i = i;
+      b.textContent = o.dataset.s || o.textContent;
+      b.title = o.textContent;
+      b.onclick = (e) => {
+        e.preventDefault();
+        if (o.disabled || o.selected) return;
+        desc.set.call(sel, o.value);
+        sync();
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      box.appendChild(b);
+    });
+    Object.defineProperty(sel, 'value', { configurable: true, get() { return desc.get.call(this); }, set(v) { desc.set.call(this, v); sync(); } });
+    sel.addEventListener('change', sync);
+    sel.classList.add('has-seg');
+    sel.after(box);
+    sync();
+    box._sync = sync;
+  }
+})();

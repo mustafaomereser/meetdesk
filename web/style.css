@@ -1251,4 +1251,19 @@ body:not(.rtp-on) .gp-snd { display: none; }
 /* Kaydırma hassasiyeti: menüde tam genişlik kaydırma çubuğu */
 .vrow.col { flex-direction: column; align-items: stretch; gap: 8px; }
 .vrow.col > span { display: flex; justify-content: space-between; }
+/* Ayarlardaki seçimler: açılır liste yerine gruplu düğmeler (liste gizli, değeri düğmeler yazar) */
+.vrow select.has-seg { display: none; }
+.seg { display: flex; gap: 2px; padding: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.seg button {
+  flex: 1; min-width: 0; height: 30px; padding: 0 6px; border: 1px solid transparent; border-radius: 8px;
+  background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.seg button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.seg button.on { background: var(--surface-2); border-color: var(--line-2); color: var(--text); }
+.seg button:disabled { opacity: .4; cursor: not-allowed; }
+/* Telefon/tablette açılır liste kalır (dokunmatikte sistemin seçicisi daha rahat) */
+body.touch .seg { display: none; }
+body.touch .vrow select.has-seg { display: block; }
+body.touch .vrow.col select { max-width: none; width: 100%; }
 #rsSens { width: 100%; accent-color: var(--accent); height: 28px; }
