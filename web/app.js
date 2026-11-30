@@ -366,6 +366,7 @@ function renderMeeting(s) {
   }
 
   renderTransfers(s.transfers || []);
+  renderPanelCall(s);
 
   const recv = s.received || [];
   $('recvBox').classList.toggle('hidden', !recv.length);
@@ -1488,6 +1489,11 @@ class Conference {
     $('hMute').classList.toggle('hidden', !active);
     if (!active) $('hMute').textContent = 'Sessize al';
     const bar = $('hCallBar');
+    // Sağ alttaki panel de görsün: gelen istek uygulamaya bildirilir.
+    if (this.incoming !== this.reported) {
+      this.reported = this.incoming;
+      fetch('/api/call/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid: this.incoming == null ? -1 : this.incoming }) }).catch(() => {});
+    }
     if (this.incoming != null) {
       const p = ((state && state.sessions) || []).find((x) => x.id === this.incoming);
       $('hCallText').textContent = (p ? p.name : 'Bağlanan kişi') + ' sesli görüşme başlatmak istiyor.';
@@ -1504,15 +1510,26 @@ class Conference {
 
 const conf = new Conference();
 if (panelMode) {
-  // Sesli görüşme ana pencerede yürür (iki pencere aynı aramayı yanıtlamasın).
+  // Sesli görüşme ana pencerede yürür (iki pencere aynı aramayı yanıtlamasın). Gelen istek
+  // panelde de görünür; Kabul et / Reddet ana penceredeki görüşmeye iletilir.
   $('hCall').textContent = 'Ana pencerede aç';
   $('hCall').onclick = () => api('ui/main').catch(() => {});
+}
+function renderPanelCall(s) {
+  if (!panelMode) return;
+  const ci = s.callIn;
+  $('hCallBar').classList.toggle('hidden', !ci);
+  if (ci) {
+    $('hCallText').textContent = `${ci.name} sesli görüşme başlatmak istiyor.`;
+    $('hAccept').classList.remove('hidden');
+    $('hReject').textContent = 'Reddet';
+  }
 }
 
 if (!panelMode) $('hCall').onclick = () => { if (conf.on) conf.hangup(); else conf.start(); };
 $('hMute').onclick = (e) => { e.target.textContent = conf.toggleMute() ? 'Sesi aç' : 'Sessize al'; };
-$('hAccept').onclick = () => conf.acceptIncoming();
-$('hReject').onclick = () => conf.rejectIncoming();
+$('hAccept').onclick = () => (panelMode ? api('call/answer', { accept: true }) : Promise.resolve(conf.acceptIncoming())).catch((e) => toast(e.message));
+$('hReject').onclick = () => (panelMode ? api('call/answer', { accept: false }) : Promise.resolve(conf.rejectIncoming())).catch((e) => toast(e.message));
 
 (function rtcEvents() {
   if (panelMode) return;
@@ -1520,6 +1537,8 @@ $('hReject').onclick = () => conf.rejectIncoming();
   es.onmessage = (e) => {
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
+    if (m && m.ctl === 'accept') { if (conf.incoming != null) conf.acceptIncoming(); return; }
+    if (m && m.ctl === 'reject') { if (conf.incoming != null) conf.rejectIncoming(); return; }
     if (m && typeof m.sid === 'number') conf.handle(m.sid, m.m);
   };
 })();

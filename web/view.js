@@ -664,6 +664,7 @@ $('display').onchange = (e) => {
 let clipSeq = null;
 let lastClip = null;
 let clipInitialSent = false;
+let clipFiles = []; // bu bilgisayarda kopyalanmış dosyalar (ad, boyut, sıra)
 
 async function pollClipboard() {
   if (webMode || !connected || !clipAllowed || !$('clipSync').checked) return;
@@ -672,6 +673,8 @@ async function pollClipboard() {
     const j = await r.json();
     const changed = j.seq !== clipSeq;
     clipSeq = j.seq;
+    clipFiles = j.files || [];
+    if (clipFiles.length) return; // kopyalanan dosyalar Ctrl+V'de gönderilir (metin değil)
     if (typeof j.text !== 'string' || j.text === '' || j.text === lastClip) return;
     // İlk bağlantıda mevcut panoyu da gönder (bağlanmadan önce kopyalanan metin yapıştırılabilsin).
     if (changed || !clipInitialSent) {
@@ -800,13 +803,68 @@ window.addEventListener('keydown', (e) => {
   }
   if (!connected || fromToolbar(e) || !e.code || e.code === 'Unidentified') return;
   e.preventDefault();
+  if (!webMode && e.code === 'KeyV' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+    // Panoda kopyalanmış dosya varsa V gönderilmez: dosyalar karşıya gider ve orada yapıştırılır.
+    // Yoksa V (panodaki metin önce eşitlenerek) normal gönderilir.
+    if (e.repeat || vPending) return;
+    const ctx = vPending = { up: false };
+    pasteCheck().then((files) => {
+      if (files) pasteFiles(files);
+      else {
+        send({ t: 'k', c: 'KeyV', d: true, ch: '' });
+        if (ctx.up) send({ t: 'k', c: 'KeyV', d: false });
+        else pressedKeys.add('KeyV');
+      }
+      if (vPending === ctx) vPending = null;
+    });
+    return;
+  }
   pressedKeys.add(e.code);
   send({ t: 'k', c: e.code, d: true, ch: printable(e) });
 });
 
+let vPending = null; // Ctrl+V'de pano denetleniyor
+async function pasteCheck() {
+  // Dosya yapıştırma pano eşitlemesinden bağımsız: panodaki dosyalar doğrudan okunur.
+  let files = [];
+  try {
+    const j = await (await fetch('/api/clipboard?seq=' + encodeURIComponent(clipSeq || ''))).json();
+    files = j.files || [];
+  } catch {}
+  if (!files.length) {
+    try { await pollClipboard(); } catch {} // metin değiştiyse V'den önce gönderilir
+    return null;
+  }
+  if (!filesAllowed) { toast('Karşı taraf dosya almayı kapatmış.'); return null; }
+  return files;
+}
+// Kopyalanmış dosyaları karşıya gönderir; hepsi gelince karşı bilgisayar onları kendi panosuna
+// koyup Ctrl+V basar (uzaktaki kişinin baktığı klasöre ya da masaüstüne kopyalanır).
+async function pasteFiles(files) {
+  const group = 'p' + Date.now().toString(36);
+  toast(files.length === 1 ? `Yapıştırılıyor: ${files[0].name}` : `${files.length} dosya yapıştırılıyor…`);
+  for (let k = 0; k < files.length; k++) {
+    const f = files[k];
+    const src = {
+      name: f.name,
+      size: f.size,
+      slice: (a, b) => ({
+        arrayBuffer: () => fetch(`/api/clipboard/file?i=${f.i}&off=${a}&len=${b - a}`).then((r) => {
+          if (!r.ok) throw new Error('Dosya okunamadı (pano değişmiş olabilir).');
+          return r.arrayBuffer();
+        }),
+      }),
+    };
+    xferQueued = files.length - k - 1;
+    await sendFile(src, { paste: group, pn: files.length });
+  }
+  xferQueued = 0;
+}
+
 window.addEventListener('keyup', (e) => {
   if (!connected || fromToolbar(e) || !e.code || e.code === 'Unidentified') return;
   e.preventDefault();
+  if (e.code === 'KeyV' && vPending) { vPending.up = true; return; }
   pressedKeys.delete(e.code);
   send({ t: 'k', c: e.code, d: false });
 });
@@ -949,7 +1007,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '2026-11-30.form';
+const VIEW_VER = '1796058187';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -1652,7 +1710,16 @@ function applyFill() {
   $('fillBtn').classList.toggle('hidden', !connected || (!bars && fillMode === 'fit'));
   const on = fit && fillMode !== 'fit' && cw > 0 && W > 0;
   st.classList.toggle('filling', on);
-  if (!on) { canvas.style.width = canvas.style.height = ''; return; }
+  if (!on) {
+    // Sığdır: oran korunarak pencereye sığar, görüntü pencereden küçükse büyütülür (720p gelen
+    // görüntü 1080p pencerede ortada küçük kalmasın).
+    if (fit && cw > 0 && W > 0 && H > 0) {
+      const k = Math.min(W / cw, H / ch);
+      canvas.style.width = Math.floor(cw * k) + 'px';
+      canvas.style.height = Math.floor(ch * k) + 'px';
+    } else canvas.style.width = canvas.style.height = '';
+    return;
+  }
   if (fillMode === 'stretch') {
     canvas.style.width = W + 'px';
     canvas.style.height = H + 'px';
@@ -2327,7 +2394,7 @@ function unb64(s) {
   return u;
 }
 
-async function sendFile(file) {
+async function sendFile(file, extra) {
   if (!connected) return;
   if (!filesAllowed) { toast('Karşı taraf dosya almayı kapatmış.'); return; }
   const fid = 'v' + (++fseq);
@@ -2337,7 +2404,7 @@ async function sendFile(file) {
   let rate = 0; // bayt/ms (kayan ortalama)
   const meter = rateMeter();
   const cancel = () => { o.err = 'İptal edildi.'; if (o.wake) o.wake(); };
-  send({ t: 'fs', fid, name: file.name, size: file.size });
+  send(Object.assign({ t: 'fs', fid, name: file.name, size: file.size }, extra || {}));
   xferShow({ dir: 'out', name: file.name, done: 0, total: file.size, rate: 0, cancel: () => { o.err = 'İptal edildi.'; if (o.wake) o.wake(); } });
   // İlk onay (alıcı hazır) beklenir
   for (let i = 0; i < 30 && o.acked < 0 && !o.err; i++) await wait();

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -85,6 +86,12 @@ type Perms struct {
 }
 
 // State, arayüze SSE ile gönderilen anlık durumdur.
+// CallIn, ana pencerenin bildirdiği gelen sesli görüşme isteğidir.
+type CallIn struct {
+	SID  int    `json:"sid"`
+	Name string `json:"name"`
+}
+
 type State struct {
 	Tunnel      string              `json:"tunnel"` // starting | downloading | on | error
 	TunnelMsg   string              `json:"tunnelMsg"`
@@ -131,6 +138,7 @@ type State struct {
 	HiddenApps    []HiddenApp `json:"hiddenApps"`    // bağlananlara karartılan programlar
 	AllowDraw     bool        `json:"allowDraw"`     // bağlananlar varsayılan olarak çizebilir
 	PasswordOnly  bool        `json:"passwordOnly"`  // şifresiz bağlantı isteği kabul edilmez
+	CallIn        *CallIn     `json:"callIn"`        // gelen sesli görüşme isteği (sağ alttaki panelde)
 	Asks          []Ask       `json:"asks"`          // bekleyen izin istekleri (ör. çizim)
 	HideSupported bool        `json:"hideSupported"` // program gizleme bu sistemde var mı
 
@@ -185,6 +193,8 @@ type App struct {
 	meetKeys map[string]time.Time // toplantı anahtarları (ekranımı paylaşıyorum), mu ile korunur
 	trayOn   bool                 // bildirim alanı simgesi var: ana pencere kapanınca uygulama çalışmaya devam eder
 	mainOpen atomic.Bool          // ana pencere açık
+	openMin  atomic.Bool          // ana pencere bir sonraki açılışta simge durumunda (gelen arama)
+	rtcQueue []rtcQueued          // ana pencere kapalıyken gelen görüşme sinyalleri
 	bgNoted  atomic.Bool          // "arka planda çalışıyor" bildirimi gösterildi
 
 	hubc         *hub.Client // sunucu bağlantısı (mu ile korunur)
@@ -764,6 +774,8 @@ func (a *App) uiHandler() http.Handler {
 	mux.HandleFunc("POST /api/files/send", a.handleFileSend)
 	mux.HandleFunc("POST /api/files/save", a.handleFileSave)
 	mux.HandleFunc("POST /api/share", a.handleShare)
+	mux.HandleFunc("POST /api/call/state", a.handleCallState)
+	mux.HandleFunc("POST /api/call/answer", a.handleCallAnswer)
 	mux.HandleFunc("POST /api/files/recv/start", a.handleRecvStart)
 	mux.HandleFunc("POST /api/files/recv/append", a.handleRecvAppend)
 	mux.HandleFunc("POST /api/files/recv/end", a.handleRecvEnd)
@@ -809,6 +821,7 @@ func (a *App) uiHandler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/clipboard", a.handleClipboardGet)
 	mux.HandleFunc("POST /api/clipboard", a.handleClipboardSet)
+	mux.HandleFunc("GET /api/clipboard/file", a.handleClipboardFile)
 	mux.HandleFunc("POST /api/quit", func(w http.ResponseWriter, r *http.Request) {
 		writeOK(w)
 		go func() { time.Sleep(200 * time.Millisecond); a.Quit() }()
@@ -952,8 +965,67 @@ func (a *App) handleClipboardGet(w http.ResponseWriter, r *http.Request) {
 			resp["text"] = text
 		}
 	}
+	// Kopyalanmış dosyalar (Gezgin): izleme penceresi Ctrl+V'de bunları karşıya gönderip orada
+	// yapıştırır. Yalnızca ad ve boyut verilir; içerik /api/clipboard/file ile, sırayla okunur.
+	if files := a.clipFiles(); len(files) > 0 {
+		list := make([]map[string]any, len(files))
+		for i, f := range files {
+			list[i] = map[string]any{"i": i, "name": filepath.Base(f.path), "size": f.size}
+		}
+		resp["files"] = list
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
+}
+
+type clipFile struct {
+	path string
+	size int64
+}
+
+var clipCache struct {
+	sync.Mutex
+	seq   uint64
+	files []clipFile
+}
+
+// clipFiles, panodaki kopyalanmış dosyalar (klasörler atlanır). Pano değişmedikçe önbellekten.
+func (a *App) clipFiles() []clipFile {
+	seq := clipboard.Seq()
+	clipCache.Lock()
+	defer clipCache.Unlock()
+	if seq == clipCache.seq {
+		return clipCache.files
+	}
+	clipCache.seq, clipCache.files = seq, nil
+	paths, _ := clipboard.ReadFiles()
+	for _, p := range paths {
+		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
+			clipCache.files = append(clipCache.files, clipFile{path: p, size: st.Size()})
+		}
+	}
+	return clipCache.files
+}
+
+// GET /api/clipboard/file?i=&off=&len=: panodaki i'inci dosyanın bir parçası (en çok 4 MB).
+func (a *App) handleClipboardFile(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	i, _ := strconv.Atoi(q.Get("i"))
+	off, _ := strconv.ParseInt(q.Get("off"), 10, 64)
+	n, _ := strconv.ParseInt(q.Get("len"), 10, 64)
+	files := a.clipFiles()
+	if i < 0 || i >= len(files) || off < 0 || n <= 0 || n > 4<<20 {
+		http.Error(w, "dosya panoda değil", 404)
+		return
+	}
+	f, err := os.Open(files[i].path)
+	if err != nil {
+		http.Error(w, "dosya okunamadı", 500)
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", "application/octet-stream")
+	io.Copy(w, io.NewSectionReader(f, off, n))
 }
 
 func (a *App) handleClipboardSet(w http.ResponseWriter, r *http.Request) {
@@ -1006,7 +1078,7 @@ func (a *App) openUI() {
 			tray.Notify(AppName+" arka planda çalışıyor", "Bağlantı almaya devam ediyor. Açmak ya da çıkmak için saatin yanındaki simgeyi kullan.")
 		}
 	}
-	if openNativeWindow(url, a.opts.DataDir, onClose, a.opts.AutoStart && !a.trayOn) {
+	if openNativeWindow(url, a.opts.DataDir, onClose, a.opts.AutoStart && !a.trayOn || a.openMin.Swap(false)) {
 		a.mainOpen.Store(true)
 		log.Printf("arayüz uygulama penceresinde açıldı")
 		return

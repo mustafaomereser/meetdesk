@@ -21,12 +21,102 @@ func (a *App) pushRTC(sid int, msg json.RawMessage) {
 	}{sid, msg})
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if len(a.rtcSubs) == 0 {
+		// Ana pencere kapalı: sinyal bekletilir, gelen aramada pencere simge durumunda açılır
+		// (görüşme orada yürür); istek sağ alttaki panelde Kabul et / Reddet ile görünür.
+		a.rtcQueue = append(a.rtcQueue, rtcQueued{b: b, at: time.Now()})
+		if len(a.rtcQueue) > 64 {
+			a.rtcQueue = a.rtcQueue[len(a.rtcQueue)-64:]
+		}
+		var t struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(msg, &t) == nil && t.Type == "offer" && !a.opts.Headless {
+			go a.openMainMinimized()
+		}
+		return
+	}
 	for ch := range a.rtcSubs {
 		select {
 		case ch <- b:
 		default: // pencere yetişemiyor: bu mesaj kaybolur (görüşme zaman aşımına düşer)
 		}
 	}
+}
+
+type rtcQueued struct {
+	b  []byte
+	at time.Time
+}
+
+// openMainMinimized: ana pencere kapalıyken gelen arama için pencereyi simge durumunda açar.
+func (a *App) openMainMinimized() {
+	if a.mainOpen.Load() || a.uiAddr == "" {
+		return
+	}
+	a.openMin.Store(true)
+	a.openUI()
+}
+
+// POST /api/call/state {sid}: ana pencere gelen aramayı bildirir (-1: yok). Sağ alttaki panel
+// isteği Kabul et / Reddet ile gösterir.
+func (a *App) handleCallState(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		SID int `json:"sid"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	var ci *CallIn
+	a.mu.Lock()
+	if body.SID >= 0 {
+		name := "Bağlanan kişi"
+		for _, s := range a.st.Sessions {
+			if s.ID == body.SID && s.Name != "" {
+				name = s.Name
+			}
+		}
+		ci = &CallIn{SID: body.SID, Name: name}
+	}
+	changed := (ci == nil) != (a.st.CallIn == nil) || ci != nil && a.st.CallIn != nil && ci.SID != a.st.CallIn.SID
+	a.st.CallIn = ci
+	a.broadcastLocked()
+	a.mu.Unlock()
+	if ci != nil && changed && a.trayOn {
+		go a.showPanel()
+	}
+	writeOK(w)
+}
+
+// POST /api/call/answer {accept}: paneldeki Kabul et / Reddet ana penceredeki görüşmeye iletilir.
+func (a *App) handleCallAnswer(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Accept bool `json:"accept"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	ctl := "reject"
+	if body.Accept {
+		ctl = "accept"
+	}
+	b, _ := json.Marshal(map[string]any{"sid": -1, "ctl": ctl})
+	a.mu.Lock()
+	n := len(a.rtcSubs)
+	for ch := range a.rtcSubs {
+		select {
+		case ch <- b:
+		default:
+		}
+	}
+	a.mu.Unlock()
+	if n == 0 {
+		http.Error(w, "Ana pencere kapalı.", 409)
+		return
+	}
+	writeOK(w)
 }
 
 func (a *App) handleRTCEvents(w http.ResponseWriter, r *http.Request) {
@@ -39,6 +129,15 @@ func (a *App) handleRTCEvents(w http.ResponseWriter, r *http.Request) {
 	ch := make(chan []byte, 64)
 	a.mu.Lock()
 	a.rtcSubs[ch] = struct{}{}
+	for _, q := range a.rtcQueue { // pencere kapalıyken gelenler (en çok 30 sn önce)
+		if time.Since(q.at) < 30*time.Second {
+			select {
+			case ch <- q.b:
+			default:
+			}
+		}
+	}
+	a.rtcQueue = nil
 	a.mu.Unlock()
 	defer func() {
 		a.mu.Lock()

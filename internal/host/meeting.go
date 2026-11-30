@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"remotedesk/internal/clipboard"
 	"strings"
 	"sync"
 	"time"
@@ -318,9 +319,10 @@ func (s *Server) sessionGone(sid int) {
 
 // fileState, bir oturumdaki süren dosya aktarımlarıdır.
 type fileState struct {
-	mu   sync.Mutex
-	in   map[string]*inFile    // bu kişiden gelen
-	acks map[string]chan int64 // bu kişiye giden (alınan bayt bildirimi)
+	mu     sync.Mutex
+	in     map[string]*inFile    // bu kişiden gelen
+	acks   map[string]chan int64 // bu kişiye giden (alınan bayt bildirimi)
+	pastes map[string][]string   // yapıştırma grubu -> gelen dosyalar
 }
 
 type inFile struct {
@@ -331,6 +333,54 @@ type inFile struct {
 	n    int64
 	last int64     // en son bildirilen
 	rep  time.Time // ana pencereye en son ilerleme bildirimi
+	// paste: izleyicide Ctrl+V ile gönderilen dosya grubu (pn dosya). Bu dosyalar İndirilenler'e
+	// değil geçici klasöre yazılır ve hepsi gelince panoya konup yapıştırılır.
+	paste string
+	pn    int
+}
+
+// pasteDir, yapıştırılacak dosyaların geçici klasörü (grup başına ayrı). Bir günden eski gruplar
+// silinir.
+func pasteDir(sid int, group string) string {
+	base := filepath.Join(os.TempDir(), "Meetdesk-yapistir")
+	if ents, err := os.ReadDir(base); err == nil {
+		for _, e := range ents {
+			if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > 24*time.Hour {
+				os.RemoveAll(filepath.Join(base, e.Name()))
+			}
+		}
+	}
+	return filepath.Join(base, fmt.Sprintf("%d-%s", sid, safeName(group)))
+}
+
+// pasteDone: yapıştırma grubundaki bütün dosyalar geldi. Panoya konur ve (fare/klavye izni
+// varsa) Ctrl+V basılır: dosyalar uzaktaki kişinin baktığı klasöre ya da masaüstüne kopyalanır.
+// Panoya konamazsa dosyalar İndirilenler/Meetdesk'e taşınır.
+func (s *Server) pasteDone(ctx context.Context, sess *session, paths []string) {
+	if err := clipboard.WriteFiles(paths); err != nil {
+		log.Printf("%s: yapıştırma panoya konamadı (%v), dosyalar İndirilenler'e", sess.name, err)
+		for _, p := range paths {
+			if s.FileDir != nil {
+				final := UniquePath(s.FileDir(), filepath.Base(p))
+				if os.Rename(p, final) == nil && s.OnFile != nil {
+					s.OnFile(sess.sid, sess.name, final, 0)
+				}
+			}
+		}
+		sess.c.WriteJSON(ctx, map[string]any{"t": "notice", "msg": "Dosyalar karşı bilgisayarın İndirilenler/Meetdesk klasörüne kaydedildi."})
+		return
+	}
+	if !sess.allowed().Control {
+		sess.c.WriteJSON(ctx, map[string]any{"t": "notice", "msg": "Dosyalar karşı bilgisayarın panosuna kondu; fare/klavye iznin olmadığı için yapıştıramadım."})
+		return
+	}
+	time.Sleep(80 * time.Millisecond) // pano sahipliği yerleşsin
+	sess.in.Key("ControlLeft", true)
+	sess.in.Key("KeyV", true)
+	sess.in.Key("KeyV", false)
+	sess.in.Key("ControlLeft", false)
+	log.Printf("%s: %d dosya yapıştırıldı", sess.name, len(paths))
+	sess.c.WriteJSON(ctx, map[string]any{"t": "notice", "msg": fmt.Sprintf("%d dosya yapıştırıldı.", len(paths))})
 }
 
 // FileProgress, süren bir dosya aktarımıdır (ana pencerede ilerleme çubuğu).
@@ -427,6 +477,13 @@ func (s *Server) recvFile(ctx context.Context, sess *session, m *message) {
 			return
 		}
 		dir := s.FileDir()
+		if m.Paste != "" {
+			if m.PN <= 0 || m.PN > 500 {
+				reject("Geçersiz yapıştırma.")
+				return
+			}
+			dir = pasteDir(sess.sid, m.Paste)
+		}
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			reject("Dosya kaydedilemiyor.")
 			return
@@ -447,7 +504,7 @@ func (s *Server) recvFile(ctx context.Context, sess *session, m *message) {
 			reject("Aynı anda çok fazla dosya.")
 			return
 		}
-		fs.in[m.FID] = &inFile{f: f, tmp: f.Name(), name: safeName(m.Name), size: m.Size, rep: time.Now()}
+		fs.in[m.FID] = &inFile{f: f, tmp: f.Name(), name: safeName(m.Name), size: m.Size, rep: time.Now(), paste: m.Paste, pn: m.PN}
 		fs.mu.Unlock()
 		reply(map[string]any{"t": "fa", "fid": m.FID, "n": 0})
 		s.fileProgress(FileProgress{Key: fileKey(sess.sid, m.FID), In: true, Name: safeName(m.Name), Peer: sess.name, Size: m.Size})
@@ -501,6 +558,24 @@ func (s *Server) recvFile(ctx context.Context, sess *session, m *message) {
 		}
 		log.Printf("dosya alındı: %s (%d bayt, %s)", final, in.size, sess.name)
 		reply(map[string]any{"t": "fd", "fid": m.FID, "name": filepath.Base(final)})
+		if in.paste != "" {
+			fs.mu.Lock()
+			if fs.pastes == nil {
+				fs.pastes = map[string][]string{}
+			}
+			group := append(fs.pastes[in.paste], final)
+			done := len(group) >= in.pn
+			if done {
+				delete(fs.pastes, in.paste)
+			} else {
+				fs.pastes[in.paste] = group
+			}
+			fs.mu.Unlock()
+			if done {
+				go s.pasteDone(context.Background(), sess, group)
+			}
+			return
+		}
 		if s.OnFile != nil {
 			s.OnFile(sess.sid, sess.name, final, in.size)
 		}

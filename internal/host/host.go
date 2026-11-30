@@ -188,8 +188,12 @@ type message struct {
 	Size int64  `json:"size,omitempty"`
 	N    int64  `json:"n,omitempty"`
 	Data string `json:"data,omitempty"`
-	ID   string `json:"id,omitempty"`
-	Info string `json:"info,omitempty"` // izleyicinin sayfa sürümü, tarayıcısı, video alıcısı (günlük için)
+	// Dosya yapıştırma (izleyicide Ctrl+V): aynı gruptaki PN dosya gelince bu bilgisayarın
+	// panosuna konup Ctrl+V basılır.
+	Paste string `json:"paste,omitempty"`
+	PN    int    `json:"pn,omitempty"`
+	ID    string `json:"id,omitempty"`
+	Info  string `json:"info,omitempty"` // izleyicinin sayfa sürümü, tarayıcısı, video alıcısı (günlük için)
 	// Oyun kolu ("pad"): B düğme maskesi, tetikler 0-255, çubuklar -32768..32767
 	LT int `json:"lt,omitempty"`
 	RT int `json:"rt,omitempty"`

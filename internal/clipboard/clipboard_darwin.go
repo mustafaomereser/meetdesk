@@ -4,6 +4,7 @@
 package clipboard
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"strings"
@@ -60,3 +61,8 @@ func Write(text string) error {
 	cmd.Stdin = strings.NewReader(text)
 	return cmd.Run()
 }
+
+// Dosya kopyala/yapıştır şimdilik yalnızca Windows'ta.
+func HasFiles() bool                  { return false }
+func ReadFiles() ([]string, error)    { return nil, nil }
+func WriteFiles(paths []string) error { return errors.New("panoya dosya koyma bu sistemde yok") }
