@@ -272,6 +272,8 @@ class DirectSocket {
     if (this.readyState !== WebSocket.OPEN) return;
     try { this.ctl.send(s); } catch {}
   }
+  // Gönderilmeyi bekleyen bayt (WebSocket'teki gibi): dosya gönderimi kuyruğu buna göre sınırlar.
+  get bufferedAmount() { return this.ctl.bufferedAmount; }
   close() { this.shut(); }
   shut() {
     if (this.readyState === WebSocket.CLOSED) return;
@@ -947,7 +949,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '2026-11-30.ui3';
+const VIEW_VER = '2026-11-30.file';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -2261,15 +2263,56 @@ if (bc) {
 }
 
 // ---- dosya aktarımı ----
-const FILE_CHUNK = 48 * 1024, FILE_WINDOW = 1024 * 1024;
+// FILE_WINDOW: karşı taraf onaylamadan yolda olabilecek veri. Ping'i yüksek hızlı bağlantıda
+// (200 ms) 4 MB ≈ 160 Mbps'e izin verir; tek dosya bağlantının tamamını kullanır.
+const FILE_CHUNK = 48 * 1024, FILE_WINDOW = 4 * 1024 * 1024;
+// Fare/klavye komutları dosya parçalarıyla aynı yoldan gider: gönderim kuyruğunda en çok ~30 ms'lik
+// dosya verisi bekler (ölçülen hıza göre, 64 KB - 1 MB). Yoksa yavaş bağlantıda her tıklama
+// 1 MB'lık kuyruğun arkasında kalır (10 Mbps'te ~0,5 sn gecikme).
+const FILE_QUEUE_MIN = 64 * 1024, FILE_QUEUE_MAX = 1024 * 1024;
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 const outgoing = new Map(); // fid -> {file, sent, acked, resolve...}
 const incoming = new Map(); // fid -> {name, size, parts, n}
 let fseq = 0;
 
-function xferShow(text) {
-  const x = $('xfer');
-  x.textContent = text;
-  x.classList.toggle('hidden', !text);
+// Aktarım kartı (sol altta): ad, ilerleme çubuğu, MB, hız, kalan süre, sıradakiler, iptal.
+let xferQueued = 0; // gönderilmeyi bekleyen dosya sayısı
+let xferCancel = null;
+function fmtBytes(n) {
+  return n >= 1 << 30 ? (n / (1 << 30)).toFixed(1) + ' GB' : n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+}
+function fmtLeft(sec) {
+  if (!isFinite(sec) || sec <= 0) return '';
+  if (sec < 60) return Math.ceil(sec) + ' sn kaldı';
+  const m = Math.floor(sec / 60), x = Math.round(sec % 60);
+  return m < 60 ? `${m} dk ${x} sn kaldı` : `${Math.floor(m / 60)} sa ${m % 60} dk kaldı`;
+}
+// x: null (gizle) ya da { dir: 'out'|'in', name, done, total, rate (bayt/ms), cancel }
+function xferShow(x) {
+  const box = $('xfer');
+  if (!x) { box.classList.add('hidden'); xferCancel = null; return; }
+  if (!box.firstChild) {
+    box.innerHTML = '<div class="xf-top"><span class="xf-title"></span><button type="button" class="xf-x" title="İptal et" aria-label="Aktarımı iptal et">✕</button></div><div class="xf-bar"><i></i></div><div class="xf-sub"></div>';
+    box.querySelector('.xf-x').onclick = () => { if (xferCancel) xferCancel(); };
+  }
+  xferCancel = x.cancel || null;
+  const pct = x.total ? Math.min(100, (x.done / x.total) * 100) : 0;
+  box.querySelector('.xf-title').textContent = (x.dir === 'out' ? 'Gönderiliyor: ' : 'Alınıyor: ') + x.name;
+  box.querySelector('.xf-bar i').style.width = pct.toFixed(1) + '%';
+  const parts = [`${fmtBytes(x.done)} / ${fmtBytes(x.total)}`];
+  if (x.rate > 0) parts.push(fmtBytes(x.rate * 1000) + '/sn', fmtLeft((x.total - x.done) / x.rate / 1000));
+  if (x.dir === 'out' && xferQueued > 0) parts.push(`sırada ${xferQueued} dosya`);
+  box.querySelector('.xf-sub').textContent = parts.filter(Boolean).join(' · ');
+  box.classList.remove('hidden');
+}
+// Hız: son ~1 sn'lik kayan ortalama (bayt/ms).
+function rateMeter() {
+  let rate = 0, at = performance.now(), from = 0;
+  return (n) => {
+    const now = performance.now();
+    if (now - at >= 250) { const r = (n - from) / (now - at); rate = rate ? rate * 0.6 + r * 0.4 : r; at = now; from = n; }
+    return rate;
+  };
 }
 function b64(buf) {
   let s = '';
@@ -2291,7 +2334,11 @@ async function sendFile(file) {
   const o = { file, sent: 0, acked: -1, err: null, wake: null };
   outgoing.set(fid, o);
   const wait = () => new Promise((r) => { o.wake = r; setTimeout(r, 1000); });
+  let rate = 0; // bayt/ms (kayan ortalama)
+  const meter = rateMeter();
+  const cancel = () => { o.err = 'İptal edildi.'; if (o.wake) o.wake(); };
   send({ t: 'fs', fid, name: file.name, size: file.size });
+  xferShow({ dir: 'out', name: file.name, done: 0, total: file.size, rate: 0, cancel: () => { o.err = 'İptal edildi.'; if (o.wake) o.wake(); } });
   // İlk onay (alıcı hazır) beklenir
   for (let i = 0; i < 30 && o.acked < 0 && !o.err; i++) await wait();
   try {
@@ -2299,13 +2346,16 @@ async function sendFile(file) {
     if (o.acked < 0) throw new Error('Karşı taraf yanıt vermedi.');
     while (o.sent < file.size) {
       while (o.sent - o.acked > FILE_WINDOW && !o.err && connected) await wait();
+      const cap = Math.min(FILE_QUEUE_MAX, Math.max(FILE_QUEUE_MIN, rate * 30));
+      while (ws && ws.bufferedAmount > cap && !o.err && connected) await sleepMs(4);
+      rate = meter(o.sent);
       if (o.err) throw new Error(o.err);
       if (!connected) throw new Error('Bağlantı koptu.');
       const end = Math.min(o.sent + FILE_CHUNK, file.size);
       const buf = await file.slice(o.sent, end).arrayBuffer();
       send({ t: 'fc', fid, n: o.sent, data: b64(buf) });
       o.sent = end;
-      xferShow(`Gönderiliyor: ${file.name} · %${Math.floor((o.sent / Math.max(1, file.size)) * 100)}`);
+      xferShow({ dir: 'out', name: file.name, done: o.sent, total: file.size, rate, cancel });
     }
     send({ t: 'fe', fid });
     for (let i = 0; i < 60 && !o.done && !o.err; i++) await wait();
@@ -2316,7 +2366,7 @@ async function sendFile(file) {
     toast(err.message || 'Dosya gönderilemedi');
   } finally {
     outgoing.delete(fid);
-    xferShow('');
+    xferShow(null);
   }
 }
 
@@ -2344,9 +2394,9 @@ function onFileMsg(m) {
   switch (m.t) {
     // karşı bilgisayardan gelen dosya
     case 'fs':
-      incoming.set(m.fid, { name: m.name || 'dosya', size: m.size || 0, parts: [], n: 0, last: 0 });
+      incoming.set(m.fid, { name: m.name || 'dosya', size: m.size || 0, parts: [], n: 0, last: 0, meter: rateMeter() });
       send({ t: 'fa', fid: m.fid, n: 0 });
-      xferShow(`Alınıyor: ${m.name}`);
+      xferShow({ dir: 'in', name: m.name || 'dosya', done: 0, total: m.size || 0, rate: 0, cancel: () => cancelIncoming(m.fid) });
       break;
     case 'fc': {
       const f = incoming.get(m.fid);
@@ -2355,13 +2405,13 @@ function onFileMsg(m) {
       f.parts.push(u);
       f.n += u.length;
       if (f.n - f.last >= 256 * 1024) { f.last = f.n; send({ t: 'fa', fid: m.fid, n: f.n }); }
-      xferShow(`Alınıyor: ${f.name} · %${Math.floor((f.n / Math.max(1, f.size)) * 100)}`);
+      xferShow({ dir: 'in', name: f.name, done: f.n, total: f.size, rate: f.meter(f.n), cancel: () => cancelIncoming(m.fid) });
       break;
     }
     case 'fe': {
       const f = incoming.get(m.fid);
       incoming.delete(m.fid);
-      xferShow('');
+      xferShow(null);
       if (f) { send({ t: 'fa', fid: m.fid, n: f.n }); saveIncoming(f); }
       break;
     }
@@ -2379,13 +2429,26 @@ function onFileMsg(m) {
     case 'fx': {
       const o = outgoing.get(m.fid);
       if (o) { o.err = m.msg || 'Dosya gönderilemedi.'; if (o.wake) o.wake(); }
-      else if (incoming.has(m.fid)) { incoming.delete(m.fid); xferShow(''); toast('Dosya aktarımı iptal edildi.'); }
+      else if (incoming.has(m.fid)) { incoming.delete(m.fid); xferShow(null); toast('Dosya aktarımı iptal edildi.'); }
       break;
     }
   }
 }
 
-async function sendFiles(list) { for (const f of list) await sendFile(f); }
+function cancelIncoming(fid) {
+  if (!incoming.has(fid)) return;
+  incoming.delete(fid);
+  send({ t: 'fx', fid });
+  xferShow(null);
+  toast('Dosya alımı iptal edildi.');
+}
+async function sendFiles(list) {
+  for (let i = 0; i < list.length; i++) {
+    xferQueued = list.length - i - 1;
+    await sendFile(list[i]);
+  }
+  xferQueued = 0;
+}
 $('fileBtnV').onclick = (e) => { e.currentTarget.blur(); $('fileInputV').click(); };
 $('fileInputV').onchange = (e) => { sendFiles([...e.target.files]); e.target.value = ''; };
 (function viewerDrop() {

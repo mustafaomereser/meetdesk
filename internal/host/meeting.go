@@ -477,6 +477,9 @@ func (s *Server) recvFile(ctx context.Context, sess *session, m *message) {
 			s.OnFile(sess.sid, sess.name, final, in.size)
 		}
 	case "fx":
+		// Karşı taraf iptal etti: bu bilgisayara gelen dosyaysa yarım dosya silinir; bu
+		// bilgisayardan gidense gönderim durur (n = -1).
+		sess.files.ack(m.FID, -1)
 		s.dropFile(sess, m.FID)
 	}
 }
@@ -557,10 +560,22 @@ func (sess *session) sendFile(name string, size int64, open func() (io.ReadClose
 	}
 	buf := make([]byte, fileChunk)
 	var sent, acked int64
+	errCanceled := errors.New("Karşı taraf dosyayı iptal etti.")
 	for sent < size {
+		select { // iptal geldiyse pencere dolmadan da dur
+		case n := <-acks:
+			if n < 0 {
+				return errCanceled
+			}
+			acked = max(acked, n)
+		default:
+		}
 		for sent-acked > fileWindow {
 			select {
 			case n := <-acks:
+				if n < 0 {
+					return errCanceled
+				}
 				acked = max(acked, n)
 			case <-time.After(60 * time.Second):
 				return errors.New("Karşı taraf dosyayı almıyor.")
