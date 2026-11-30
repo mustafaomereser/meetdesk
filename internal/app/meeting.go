@@ -5,6 +5,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -61,6 +62,34 @@ func (a *App) onFile(sid int, from, path string, size int64) {
 			s.Received = s.Received[len(s.Received)-20:]
 		}
 	})
+}
+
+// handleShare: bağlantı adresini paylaşmak için WhatsApp / Telegram / e-posta adresini varsayılan
+// tarayıcıda (ya da e-posta programında) açar. Yalnızca bu hedeflere izin verilir.
+func (a *App) handleShare(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		To   string `json:"to"`
+		Text string `json:"text"`
+	}
+	if err := readJSON(r, &body); err != nil || len(body.Text) > 2000 {
+		http.Error(w, "geçersiz istek", 400)
+		return
+	}
+	q := url.QueryEscape(body.Text)
+	var u string
+	switch body.To {
+	case "whatsapp":
+		u = "https://wa.me/?text=" + q
+	case "telegram":
+		u = "https://t.me/share/url?url=" + q
+	case "email":
+		u = "mailto:?subject=" + url.PathEscape("Meetdesk bağlantısı") + "&body=" + url.PathEscape(body.Text)
+	default:
+		http.Error(w, "bilinmeyen hedef", 400)
+		return
+	}
+	openDefaultBrowser(u)
+	writeOK(w)
 }
 
 // onFileProgress: süren aktarımlar (ana pencerede Toplantı > Aktarımlar).

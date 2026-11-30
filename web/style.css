@@ -988,7 +988,17 @@ body.panel .meet-grid { align-items: stretch; }
 
 /* Bağlan sayfası: gelen bağlantılar kapalıyken kartta yalnızca anahtar kalır */
 #thisPc.pc-off .on-only { display: none !important; }
-.link-value { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.link-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.share-wrap { position: relative; }
+.share-menu {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; min-width: 190px;
+  display: flex; flex-direction: column; padding: 6px; border-radius: 12px;
+  background: var(--frame); border: 1px solid var(--line-2); box-shadow: 0 14px 40px rgba(0, 0, 0, .5);
+}
+.share-menu.hidden { display: none; }
+.share-menu button { justify-content: flex-start; height: 34px; border: 0; background: transparent; border-radius: 8px; font-size: 13.5px; }
+.share-menu button:hover { background: var(--surface-2); }
+.share-menu button.hidden { display: none; }
 
 /* Bağlan sayfası: şu an bağlı olanlar şeridi */
 .live-strip {

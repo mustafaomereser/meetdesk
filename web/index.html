@@ -109,12 +109,19 @@
             </div>
             <div class="cred on-only hidden" id="homeLinkBox">
               <div class="cred-label">Tarayıcı adresi</div>
-              <div class="cred-row">
-                <span id="homeLink" class="cred-value mono link-value"></span>
-                <div class="cred-actions">
-                  <button class="small" id="homeLinkCopy" type="button" title="Adresi kopyala"><svg class="ic"><use href="#i-copy"/></svg>Kopyala</button>
+              <div class="link-acts">
+                <button class="small" id="homeLinkCopy" type="button" title="Adresi kopyala"><svg class="ic"><use href="#i-copy"/></svg>Adresi kopyala</button>
+                <div class="share-wrap">
+                  <button class="small" id="homeShare" type="button" aria-haspopup="menu" aria-expanded="false">Paylaş</button>
+                  <div class="share-menu hidden" id="shareMenu" role="menu">
+                    <button type="button" role="menuitem" data-to="native" class="hidden" id="shareNative">Windows ile paylaş…</button>
+                    <button type="button" role="menuitem" data-to="whatsapp">WhatsApp</button>
+                    <button type="button" role="menuitem" data-to="telegram">Telegram</button>
+                    <button type="button" role="menuitem" data-to="email">E-posta</button>
+                  </div>
                 </div>
               </div>
+              <span id="homeLink" class="hidden"></span>
               <div class="hint">Uygulaması olmayan biri bu adresi tarayıcıda açıp şifreyle bağlanabilir.</div>
             </div>
             <div id="warnings" class="on-only"></div>

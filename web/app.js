@@ -808,6 +808,27 @@ $('renameRandom').onclick = async () => {
 };
 $('browserCopy').onclick = () => copy($('browserLink').textContent, 'Adres');
 $('homeLinkCopy').onclick = () => copy($('homeLink').textContent, 'Adres');
+// Paylaş: WhatsApp / Telegram / e-posta (uygulama açar) ya da varsa Windows'un paylaş penceresi.
+const shareText = () => `Bu bilgisayara tarayıcıdan bağlanmak için: ${$('homeLink').textContent}`;
+function setShareMenu(open) {
+  $('shareMenu').classList.toggle('hidden', !open);
+  $('homeShare').setAttribute('aria-expanded', open);
+}
+if (navigator.share) $('shareNative').classList.remove('hidden');
+$('homeShare').onclick = (e) => { e.stopPropagation(); setShareMenu($('shareMenu').classList.contains('hidden')); };
+for (const b of document.querySelectorAll('#shareMenu [data-to]')) {
+  b.onclick = async () => {
+    setShareMenu(false);
+    const link = $('homeLink').textContent;
+    if (b.dataset.to === 'native') {
+      try { await navigator.share({ title: 'Meetdesk', text: 'Bu bilgisayara tarayıcıdan bağlanmak için:', url: link }); } catch {}
+      return;
+    }
+    api('share', { to: b.dataset.to, text: b.dataset.to === 'telegram' ? link : shareText() }).catch((err) => toast(err.message));
+  };
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('.share-wrap')) setShareMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setShareMenu(false); });
 
 $('fixedForm').onsubmit = async (e) => {
   e.preventDefault();

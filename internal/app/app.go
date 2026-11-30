@@ -763,6 +763,7 @@ func (a *App) uiHandler() http.Handler {
 	mux.HandleFunc("POST /api/hide", a.handleHide)
 	mux.HandleFunc("POST /api/files/send", a.handleFileSend)
 	mux.HandleFunc("POST /api/files/save", a.handleFileSave)
+	mux.HandleFunc("POST /api/share", a.handleShare)
 	mux.HandleFunc("POST /api/files/recv/start", a.handleRecvStart)
 	mux.HandleFunc("POST /api/files/recv/append", a.handleRecvAppend)
 	mux.HandleFunc("POST /api/files/recv/end", a.handleRecvEnd)
