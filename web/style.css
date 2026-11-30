@@ -1101,6 +1101,18 @@ body.panel .who { flex: 1 1 0; }
 
 /* ---- programları gizle ---- */
 body.no-hide .hide-only { display: none !important; }
+body.no-sharewin .share-only { display: none !important; }
+.share-pick { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.share-pick.hidden, #shareWinStop.hidden { display: none; }
+.share-pick select { max-width: 280px; min-width: 160px; }
+.row.warn-row .row-hint { color: var(--warn); }
+.live-pill {
+  display: inline-block; margin-left: 8px; padding: 2px 9px; border-radius: 9999px; font-size: 12px;
+  background: rgba(59, 158, 255, .12); color: #8cc4ff; border: 1px solid rgba(59, 158, 255, .35);
+  text-decoration: none; vertical-align: 1px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.live-pill.hidden { display: none; }
+@media (max-width: 720px) { .share-pick { flex-wrap: wrap; } .share-pick select { max-width: 100%; } }
 .hide-dialog { max-width: 520px; display: flex; flex-direction: column; max-height: calc(100dvh - 32px); }
 .hide-pick { overflow-y: auto; min-height: 0; flex: 1 1 auto; margin-top: 12px; }
 .hide-pick .row-title, #hideList .row-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1267,3 +1279,4 @@ body.touch .seg { display: none; }
 body.touch .vrow select.has-seg { display: block; }
 body.touch .vrow.col select { max-width: none; width: 100%; }
 #rsSens { width: 100%; accent-color: var(--accent); height: 28px; }
+body.no-game #padBtn { display: none; } /* oyun kolu yalnızca karşıda oyun modu açıkken */

@@ -141,6 +141,8 @@ type State struct {
 	CallIn        *CallIn     `json:"callIn"`        // gelen sesli görüşme isteği (sağ alttaki panelde)
 	Asks          []Ask       `json:"asks"`          // bekleyen izin istekleri (ör. çizim)
 	HideSupported bool        `json:"hideSupported"` // program gizleme bu sistemde var mı
+	ShareWin      *ShareWin   `json:"shareWin"`      // yalnızca paylaşılan pencere (nil: bütün ekran)
+	ShareWinOK    bool        `json:"shareWinOk"`    // pencere paylaşma bu sistemde var mı
 
 	GameMode bool      `json:"gameMode"` // oyun modu (düşük gecikmeli görüntü)
 	ShowSelf bool      `json:"showSelf"` // Meetdesk pencereleri bağlananlara görünüyor
@@ -239,7 +241,7 @@ func New(o Options) *App {
 		Video: a.videoInfo, Concurrent: a.concurrent, Perms: a.permissions,
 		Browser: a.browserAllowed, WebFS: web.FS, OnRTC: a.pushRTC, MaxViewers: a.maxViewers,
 		OnChat: a.onChat, OnAsk: a.onAsk, OnFile: a.onFile, OnFileProgress: a.onFileProgress, OnPrivacy: a.onPrivacy, FileDir: fileDir,
-		Guest: a.isMeetingKey, PasswordOnly: a.passwordOnly, OnStage: a.onStage, GameMode: a.gameMode, OnPad: a.onPad,
+		Guest: a.isMeetingKey, PasswordOnly: a.passwordOnly, OnStage: a.onStage, GameMode: a.gameMode, OnPad: a.onPad, Displays: a.filterDisplays,
 	}
 	a.peers.load(o.DataDir)
 	if sysutil.PermissionsNeeded() {
@@ -263,6 +265,7 @@ func currentPerms() Perms {
 // permLoop, kullanıcı Sistem Ayarları'nda izin verdiğinde arayüzü günceller.
 func (a *App) permLoop(ctx context.Context) {
 	if !sysutil.PermissionsNeeded() {
+		a.shareWinLoop(ctx)
 		return
 	}
 	t := time.NewTicker(2 * time.Second)
@@ -273,6 +276,7 @@ func (a *App) permLoop(ctx context.Context) {
 			return
 		case <-t.C:
 		}
+		a.shareWinCheck()
 		p := currentPerms()
 		a.mu.Lock()
 		if p != a.st.Perms {
@@ -771,6 +775,9 @@ func (a *App) uiHandler() http.Handler {
 	mux.HandleFunc("POST /api/host/privacy", a.handlePrivacy)
 	mux.HandleFunc("GET /api/hide/apps", a.handleHideApps)
 	mux.HandleFunc("POST /api/hide", a.handleHide)
+	mux.HandleFunc("GET /api/displays", a.handleDisplays)
+	mux.HandleFunc("POST /api/displays", a.handleDisplaySet)
+	mux.HandleFunc("POST /api/sharewin", a.handleShareWin)
 	mux.HandleFunc("POST /api/files/send", a.handleFileSend)
 	mux.HandleFunc("POST /api/files/save", a.handleFileSave)
 	mux.HandleFunc("POST /api/share", a.handleShare)

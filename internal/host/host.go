@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"remotedesk/internal/capture"
 	"sort"
 	"strings"
 	"sync"
@@ -56,6 +57,9 @@ type Server struct {
 	OnPad func(sid int, name string, on bool)
 	// GameMode, oyun modu açık mı (H.264: düşük gecikme ayarları, yüksek bit hızı). nil: kapalı.
 	GameMode func() bool
+	// Displays, bağlananlara açılan monitörleri süzer (izin verilen monitörler, pencere
+	// paylaşımında pencerenin monitörü). nil: hepsi. Boş liste dönerse ana monitör kalır.
+	Displays func([]capture.Display) []capture.Display
 	// OnAsk, bağlanan kişi bir izin istediğinde çağrılır (kind: "draw").
 	OnAsk func(sid int, name, kind string)
 	// OnFile, bağlanan kişiden bir dosya alınıp kaydedilince çağrılır.
@@ -703,3 +707,15 @@ func (s *Server) release(sid int) {
 
 // gameMode, oyun modunun açık olup olmadığını döner (srv nil olabilir: testler).
 func (s *Server) gameMode() bool { return s != nil && s.GameMode != nil && s.GameMode() }
+
+// displays, bu bilgisayarın monitörlerinden bağlananlara açık olanları döner.
+func (s *Server) displays() ([]capture.Display, error) {
+	ds, err := capture.Displays()
+	if err != nil || s == nil || s.Displays == nil {
+		return ds, err
+	}
+	if f := s.Displays(ds); len(f) > 0 {
+		return f, nil
+	}
+	return []capture.Display{ds[capture.PrimaryIndex(ds)]}, nil
+}

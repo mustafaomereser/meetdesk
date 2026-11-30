@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"remotedesk/internal/capture"
 	"time"
 
 	"remotedesk/internal/host"
@@ -36,6 +37,8 @@ type Settings struct {
 	ShowSelf       bool `json:"showSelf"`       // Meetdesk'in kendi pencereleri bağlananlara görünür (varsayılan: karartılır)
 
 	HiddenApps []HiddenApp `json:"hiddenApps,omitempty"` // bağlananlara karartılarak gösterilen programlar
+	// HiddenDisplays: bağlananlara kapalı monitörler ("x,y,g,y" konum ve boyut).
+	HiddenDisplays []string `json:"hiddenDisplays,omitempty"`
 
 	// Sabit şifre (gözetimsiz erişim): yalnızca PBKDF2 özeti saklanır.
 	FixedHash string `json:"fixedHash,omitempty"`
@@ -82,6 +85,7 @@ func (a *App) syncStateLocked() {
 	a.st.PasswordOnly = a.set.PasswordOnly
 	a.st.GameMode = a.set.GameMode
 	a.st.ShowSelf = a.set.ShowSelf
+	a.st.ShareWinOK = capture.ShareSupported
 	a.st.MaxViewers = a.maxViewersLocked()
 	a.applyHiddenLocked()
 }

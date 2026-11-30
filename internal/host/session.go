@@ -62,6 +62,7 @@ type session struct {
 	statSent   bool
 	lastPerms  Perms
 	lastSecure bool
+	lastGame   bool // izleyiciye en son bildirilen oyun modu (oyun kolu yalnızca oyun modunda)
 	lastBusy   time.Time // "karşı taraf kullanıyor" bildiriminin son gönderimi
 	lastRoute  int
 	remotePos  atomic.Uint64 // uzaktaki kişinin son imleç konumu (x<<32 | y), 0 = yok
@@ -168,6 +169,13 @@ func (s *session) readLoop(ctx context.Context) {
 				s.in.Button(m.B, false, m.X, m.Y)
 			} else if m.T == "k" && !m.D && s.in.KeyDown(m.C) {
 				s.in.Key(m.C, false)
+			}
+			continue
+		}
+		if (m.T == "pad" || m.T == "mr") && !s.srv.gameMode() {
+			// Oyun kolu yalnızca oyun modunda: kapalıyken kol ve kaydırmayla bakış yok sayılır.
+			if m.T == "pad" {
+				s.padReset()
 			}
 			continue
 		}
@@ -433,7 +441,8 @@ func (s *session) label(x, y int, ghost bool) {
 func (s *session) sendState(ctx context.Context) {
 	p := s.allowed()
 	secure := sysutil.SecureDesktopActive()
-	if s.statSent && p == s.lastPerms && secure == s.lastSecure {
+	game := s.srv.gameMode()
+	if s.statSent && p == s.lastPerms && secure == s.lastSecure && game == s.lastGame {
 		return
 	}
 	if !s.statSent || secure != s.lastSecure {
@@ -442,10 +451,13 @@ func (s *session) sendState(ctx context.Context) {
 		}
 		s.c.WriteJSON(ctx, map[string]any{"t": "secure", "on": secure, "elevated": sysutil.IsElevated()})
 	}
-	if !s.statSent || p != s.lastPerms {
-		s.c.WriteJSON(ctx, map[string]any{"t": "perm", "control": p.Control, "clipboard": p.Clipboard, "files": p.Files, "draw": p.Draw})
+	if !s.statSent || p != s.lastPerms || game != s.lastGame {
+		s.c.WriteJSON(ctx, map[string]any{"t": "perm", "control": p.Control, "clipboard": p.Clipboard, "files": p.Files, "draw": p.Draw, "game": game})
 	}
-	s.statSent, s.lastPerms, s.lastSecure = true, p, secure
+	if !game && s.lastGame {
+		s.padReset() // oyun modu kapandı: basılı kalan kol tuşları bırakılır
+	}
+	s.statSent, s.lastPerms, s.lastSecure, s.lastGame = true, p, secure, game
 }
 
 // clipboardLoop, bu bilgisayarın panosu değişince metni viewer'a gönderir.
@@ -538,7 +550,7 @@ func (s *session) applyRequests(ctx context.Context) (restart bool, err error) {
 	}
 	if time.Since(s.lastEnum) > 2*time.Second {
 		s.lastEnum = time.Now()
-		if ds, err := capture.Displays(); err == nil && !capture.SameDisplays(ds, s.displays) {
+		if ds, err := s.srv.displays(); err == nil && !capture.SameDisplays(ds, s.displays) {
 			s.displays = ds
 			if s.cur >= len(ds) {
 				s.cur = capture.PrimaryIndex(ds)
@@ -579,7 +591,7 @@ func (s *session) streamLoop(ctx context.Context) error {
 	defer cp.Close()
 	s.cp = cp
 
-	if s.displays, err = capture.Displays(); err != nil {
+	if s.displays, err = s.srv.displays(); err != nil {
 		return err
 	}
 	s.cur = capture.PrimaryIndex(s.displays)

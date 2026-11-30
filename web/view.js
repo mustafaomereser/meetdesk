@@ -392,6 +392,7 @@ function onMessage(ev) {
         clipAllowed = !!m.clipboard;
         filesAllowed = m.files !== false;
         setDrawAllowed(m.draw !== false); // eski sürümler alanı göndermez: serbest
+        setGameAllowed(m.game !== false); // eski sürümler alanı göndermez: serbest
         break;
       case 'secure':
         secureOn = !!m.on;
@@ -1014,7 +1015,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1796059493';
+const VIEW_VER = '1796060986';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -1676,6 +1677,18 @@ function setPad(open) {
   } else padReset();
 }
 $('padBtn').onclick = () => setPad(!gp.open);
+
+// Oyun kolu yalnızca karşı bilgisayarda oyun modu açıkken: kapanınca kol kapanır, düğmesi gizlenir.
+let gameAllowed = true;
+function setGameAllowed(on) {
+  if (on === gameAllowed) return;
+  gameAllowed = on;
+  document.body.classList.toggle('no-game', !on);
+  if (!on && gp.open) {
+    setPad(false);
+    toast('Karşı taraf oyun modunu kapattı: oyun kolu kullanılamaz.');
+  }
+}
 
 // Karşı taraftan: sanal kol takıldı / takılamadı (ör. ViGEmBus kurulu değil).
 function onPadStat(m) {

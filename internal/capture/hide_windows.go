@@ -122,6 +122,9 @@ func blockedWindow(h uintptr) bool {
 
 // BlockedAt, masaüstündeki noktadaki pencere uzaktan tıklanamayan bir programın mı.
 func BlockedAt(x, y int) bool {
+	if on, b := shareBlockedAt(x, y); on && b {
+		return true
+	}
 	if !blockAny.Load() {
 		return false
 	}
@@ -131,6 +134,9 @@ func BlockedAt(x, y int) bool {
 
 // BlockedForeground, öndeki (klavyenin gittiği) pencere uzaktan yazılamayan bir programın mı.
 func BlockedForeground() bool {
+	if on, b := shareBlockedForeground(); on && b {
+		return true
+	}
 	if !blockAny.Load() {
 		return false
 	}
@@ -192,6 +198,7 @@ func CleanTitle(t string) string {
 type RunningApp struct {
 	Exe   string `json:"exe"`
 	Title string `json:"title"`
+	ID    uint64 `json:"id"` // pencere tanıtıcısı (yalnızca bu oturumda geçerli)
 }
 
 type rect struct{ x0, y0, x1, y1 int }
@@ -397,7 +404,8 @@ func union(a, b rect) rect {
 
 // hiddenRects, d monitöründe karartılacak alanları (kareye göre koordinatlarla) döner.
 func hiddenRects(d Display) []rect {
-	if !hideAny.Load() && !hideOwn.Load() {
+	share := shareHwnd.Load()
+	if share == 0 && !hideAny.Load() && !hideOwn.Load() {
 		return nil
 	}
 	hideMu.Lock()
@@ -405,6 +413,11 @@ func hiddenRects(d Display) []rect {
 	disp := rect{d.X, d.Y, d.X + d.W, d.Y + d.H}
 	now := time.Now()
 	var occ, out []rect
+	if share != 0 {
+		// Yalnızca bir pencere paylaşılıyor: geri kalan her yer karartılır (gizlenen
+		// programlar pencerenin üstündeyse onlar da aşağıda ayrıca karartılır).
+		out = shareMask(disp, share)
+	}
 	walkFn = func(hwnd uintptr) bool {
 		if v, _, _ := procIsWindowVisible.Call(hwnd); v == 0 {
 			return true
@@ -559,7 +572,7 @@ func Apps() []RunningApp {
 			return true
 		}
 		seen[k] = true
-		out = append(out, RunningApp{Exe: e, Title: title})
+		out = append(out, RunningApp{Exe: e, Title: title, ID: uint64(hwnd)})
 		return true
 	}
 	procEnumWindows.Call(walkCB, 0)

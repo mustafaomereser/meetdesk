@@ -65,7 +65,7 @@
         <div id="liveStrip" class="live-strip hidden" role="status">
           <span class="live-dot" aria-hidden="true"></span>
           <span class="live-av" id="liveAv"></span>
-          <span class="live-text"><b id="liveWho"></b><span class="muted" id="liveMeta"></span></span>
+          <span class="live-text"><b id="liveWho"></b><span class="muted" id="liveMeta"></span><a href="#settings" class="live-pill hidden" id="shareWinPill" title="Paylaşılan alanı değiştir"></a></span>
           <span class="live-acts">
             <a href="#meeting" class="btn-like small" id="liveOpen">Oturumu aç</a>
             <button class="small danger-ghost" type="button" id="liveKick">Bağlantıyı kes</button>
@@ -542,6 +542,32 @@
               <p><b>Hayalet imleçle çalışanlar:</b> klasik uygulamalarda tıklama, yazı yazma, Enter / Backspace / ok tuşları, kaydırma.</p>
               <p><b>Çalışmayanlar:</b> tarayıcılar ve Electron uygulamaları, kısayollar, sürükleme, sağ tık menüleri, oyunlar, yönetici olarak çalışan programlar.</p>
             </details>
+          </section>
+
+          <section data-set="privacy" class="card" id="setScope">
+            <div class="card-head">
+              <div><h2>Paylaşılan alan</h2><p>Bağlananların görebildiği ve kullanabildiği yer. Kapattığın monitöre geçemezler; yalnızca bir pencere paylaşırsan geri kalan her yer karartılır, tıklama ve klavye de yalnızca o pencereye gider.</p></div>
+            </div>
+            <div class="rows">
+              <div class="row static">
+                <span class="row-text">
+                  <span class="row-title">Paylaşılan monitörler</span>
+                  <span class="row-hint">İşaretsiz monitör bağlananlara hiç gösterilmez.</span>
+                </span>
+                <span class="hide-checks" id="dispChecks"></span>
+              </div>
+              <div class="row static share-only" id="shareWinRow">
+                <span class="row-text">
+                  <span class="row-title">Yalnızca bir pencere</span>
+                  <span class="row-hint" id="shareWinHint">Seçtiğin pencere dışında her yer karartılır. Pencereyi taşırsan görüntü onu izler.</span>
+                </span>
+                <span class="share-pick" id="shareWinPick">
+                  <select id="shareWinSel" aria-label="Paylaşılacak pencere"></select>
+                  <button class="small" id="shareWinGo" type="button">Paylaş</button>
+                </span>
+                <button class="small" id="shareWinStop" type="button">Bütün ekranı paylaş</button>
+              </div>
+            </div>
           </section>
 
           <section data-set="privacy" class="card hide-only" id="setHide">

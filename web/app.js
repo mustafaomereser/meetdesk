@@ -109,6 +109,7 @@ function render(s) {
   renderSessions(s.sessions || []);
   renderMeeting(s);
   renderHide(s);
+  renderShareWin(s);
 
   if (s.pending) {
     $('reqName').textContent = s.pending.name || '';
@@ -523,6 +524,74 @@ $('hideDone').onclick = closeHide;
 $('hideModal').onclick = (e) => { if (e.target === $('hideModal')) closeHide(); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && hideOpen) closeHide(); });
 let hideKey = '';
+// ---- paylaşılan alan: monitörler, tek pencere ----
+let dispKey = '';
+async function loadDisplays() {
+  let list = [];
+  try { list = await (await fetch('/api/displays')).json(); } catch { return; }
+  const key = JSON.stringify(list);
+  if (key === dispKey) return;
+  dispKey = key;
+  const box = $('dispChecks');
+  box.innerHTML = '';
+  for (const d of list) {
+    const l = el('label', 'chk');
+    l.title = `${d.n}. monitör · ${d.w}×${d.h}${d.primary ? ' · ana monitör' : ''}`;
+    const c = document.createElement('input');
+    c.type = 'checkbox'; c.checked = d.on;
+    c.onchange = () => api('displays', { key: d.key, on: c.checked }).catch((e) => { toast(e.message); c.checked = !c.checked; });
+    l.append(c, el('span', '', `${d.n}. ${d.w}×${d.h}`));
+    box.appendChild(l);
+  }
+}
+async function loadShareWins() {
+  let wins = [];
+  try { wins = await (await fetch('/api/hide/apps')).json(); } catch {}
+  const sel = $('shareWinSel');
+  const prev = sel.value;
+  sel.innerHTML = '';
+  const o0 = document.createElement('option');
+  o0.value = ''; o0.textContent = wins.length ? 'Pencere seç…' : 'Açık pencere yok';
+  sel.appendChild(o0);
+  for (const w of wins) {
+    const o = document.createElement('option');
+    o.value = String(w.id);
+    o.dataset.exe = w.exe;
+    o.textContent = `${w.title} · ${exeLabel(w.exe)}`;
+    sel.appendChild(o);
+  }
+  if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+}
+$('shareWinSel').addEventListener('focus', loadShareWins);
+$('shareWinSel').addEventListener('pointerdown', () => { if ($('shareWinSel').options.length <= 1) loadShareWins(); });
+$('shareWinGo').onclick = () => {
+  const o = $('shareWinSel').selectedOptions[0];
+  if (!o || !o.value) { toast('Önce paylaşılacak pencereyi seç.'); return; }
+  api('sharewin', { id: Number(o.value), exe: o.dataset.exe || '' })
+    .then(() => toast('Artık yalnızca bu pencere paylaşılıyor.'))
+    .catch((e) => { toast(e.message); loadShareWins(); });
+};
+$('shareWinStop').onclick = () => api('sharewin', { id: 0 }).then(() => toast('Bütün ekran paylaşılıyor.')).catch((e) => toast(e.message));
+function renderShareWin(s) {
+  document.body.classList.toggle('no-sharewin', !s.shareWinOk);
+  const w = s.shareWin;
+  $('shareWinPick').classList.toggle('hidden', !!w);
+  $('shareWinStop').classList.toggle('hidden', !w);
+  $('shareWinHint').textContent = !w
+    ? 'Seçtiğin pencere dışında her yer karartılır. Pencereyi taşırsan görüntü onu izler.'
+    : w.alive ? `Paylaşılıyor: ${w.title || exeLabel(w.exe)}. Ekranın geri kalanı karartılıyor.`
+      : 'Paylaşılan pencere kapandı: bağlananlar şu an hiçbir şey görmüyor. Yeni pencere seçmek için önce bütün ekrana dön.';
+  $('shareWinRow').classList.toggle('warn-row', !!w && !w.alive);
+  const pill = $('shareWinPill');
+  if (pill) {
+    pill.classList.toggle('hidden', !w);
+    if (w) pill.textContent = w.alive ? `Yalnızca bu pencere: ${w.title || exeLabel(w.exe)}` : 'Paylaşılan pencere kapandı';
+  }
+}
+for (const b of document.querySelectorAll('.set-nav [data-tab="privacy"]')) b.addEventListener('click', () => { loadDisplays(); loadShareWins(); });
+window.addEventListener('focus', () => { dispKey = ''; loadDisplays(); });
+loadDisplays();
+
 function renderHide(s) {
   if (document.activeElement !== $('hideSelf')) $('hideSelf').checked = !s.showSelf;
   document.body.classList.toggle('no-hide', !s.hideSupported);
@@ -1549,3 +1618,4 @@ function syncConnectLabel() {
 }
 $('remotePw').addEventListener('input', syncConnectLabel);
 syncConnectLabel();
+$('shareWinPill').addEventListener('click', () => setTab('privacy'));
