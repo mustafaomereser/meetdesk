@@ -365,6 +365,8 @@ function renderMeeting(s) {
     }
   }
 
+  renderTransfers(s.transfers || []);
+
   const recv = s.received || [];
   $('recvBox').classList.toggle('hidden', !recv.length);
   const rk = JSON.stringify(recv.map((f) => f.path));
@@ -379,6 +381,40 @@ function renderMeeting(s) {
       li.appendChild(smallBtn('Göster', 'Dosyayı klasörde göster', () => api('files/reveal', { path: f.path }).catch((e) => toast(e.message)), 'ghost'));
       $('recvList').appendChild(li);
     }
+  }
+}
+
+// Süren dosya aktarımları: her biri için ilerleme çubuğu, MB ve hız (iki durum arasından).
+const xferSeen = new Map(); // key -> { n, t, rate }
+function renderTransfers(list) {
+  $('xferBox').classList.toggle('hidden', !list.length);
+  const ul = $('xferList');
+  const keys = new Set(list.map((x) => x.key));
+  for (const k of [...xferSeen.keys()]) if (!keys.has(k)) xferSeen.delete(k);
+  for (const li of [...ul.children]) if (!keys.has(li.dataset.key)) li.remove();
+  for (const x of list) {
+    let li = ul.querySelector(`li[data-key="${CSS.escape(x.key)}"]`);
+    if (!li) {
+      li = el('li', 'xfer-item');
+      li.dataset.key = x.key;
+      li.innerHTML = '<div class="xi-top"><span class="xi-name"></span><span class="xi-pct"></span></div><div class="xi-bar"><i></i></div><div class="xi-sub"></div>';
+      ul.appendChild(li);
+    }
+    const now = Date.now();
+    const prev = xferSeen.get(x.key);
+    let rate = prev ? prev.rate : 0;
+    if (prev && now - prev.t >= 200 && x.n >= prev.n) {
+      const r = (x.n - prev.n) / ((now - prev.t) / 1000);
+      rate = rate ? rate * 0.5 + r * 0.5 : r;
+    }
+    if (!prev || now - prev.t >= 200) xferSeen.set(x.key, { n: x.n, t: now, rate });
+    const pct = x.size ? Math.min(100, (x.n / x.size) * 100) : 0;
+    li.querySelector('.xi-name').textContent = (x.in ? '↓ ' : '↑ ') + x.name;
+    li.querySelector('.xi-pct').textContent = '%' + Math.floor(pct);
+    li.querySelector('.xi-bar i').style.width = pct.toFixed(1) + '%';
+    const left = rate > 0 ? Math.max(0, (x.size - x.n) / rate) : 0;
+    const leftTxt = !rate ? '' : left < 60 ? Math.ceil(left) + ' sn kaldı' : Math.floor(left / 60) + ' dk ' + Math.round(left % 60) + ' sn kaldı';
+    li.querySelector('.xi-sub').textContent = [(x.in ? x.peer + ' gönderiyor' : x.peer + ' kişisine'), `${fmtSize(x.n)} / ${fmtSize(x.size)}`, rate ? fmtSize(rate) + '/sn' : '', leftTxt].filter(Boolean).join(' · ');
   }
 }
 

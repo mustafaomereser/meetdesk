@@ -949,7 +949,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '2026-11-30.file';
+const VIEW_VER = '2026-11-30.file2';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -2370,6 +2370,35 @@ async function sendFile(file) {
   }
 }
 
+// Uygulamada gelen dosya bellekte biriktirilmez: 2 MB'lık parçalar hâlinde doğrudan
+// İndirilenler/Meetdesk'e yazılır (çok GB'lık dosyada da bellek dolmaz). Diske yazma geride
+// kalırsa karşı tarafa onay da bekler (en çok 8 MB yazılmamış veri).
+const RECV_FLUSH = 2 * 1024 * 1024, RECV_AHEAD = 8 * 1024 * 1024;
+function recvAck(fid, f) {
+  const ok = f.stream ? Math.min(f.n, f.written + RECV_AHEAD) : f.n;
+  if (ok - f.last >= 256 * 1024) { f.last = ok; send({ t: 'fa', fid, n: ok }); }
+}
+function recvFail(fid, f, msg) {
+  if (f.dead) return;
+  f.dead = true;
+  incoming.delete(fid);
+  send({ t: 'fx', fid, msg });
+  if (f.id) fetch('/api/files/recv/abort?id=' + f.id, { method: 'POST' }).catch(() => {});
+  xferShow(null);
+  toast(msg);
+}
+function recvFlush(fid, f) {
+  if (!f.bufN) return;
+  const parts = f.buf, n = f.bufN;
+  f.buf = []; f.bufN = 0;
+  f.chain = f.chain.then(async () => {
+    if (f.dead) return;
+    const r = await fetch('/api/files/recv/append?id=' + f.id, { method: 'POST', body: new Blob(parts) });
+    if (!r.ok) throw new Error((await r.text()).trim() || 'Dosya yazılamadı.');
+    f.written += n;
+    recvAck(fid, f);
+  }).catch((e) => recvFail(fid, f, e.message || 'Dosya yazılamadı.'));
+}
 async function saveIncoming(f) {
   const blob = new Blob(f.parts);
   if (!webMode) {
@@ -2394,7 +2423,15 @@ function onFileMsg(m) {
   switch (m.t) {
     // karşı bilgisayardan gelen dosya
     case 'fs':
-      incoming.set(m.fid, { name: m.name || 'dosya', size: m.size || 0, parts: [], n: 0, last: 0, meter: rateMeter() });
+      {
+        const f = { name: m.name || 'dosya', size: m.size || 0, parts: [], n: 0, last: 0, meter: rateMeter(), stream: !webMode, buf: [], bufN: 0, written: 0, id: '' };
+        incoming.set(m.fid, f);
+        if (f.stream) {
+          f.chain = fetch('/api/files/recv/start?name=' + encodeURIComponent(f.name) + '&size=' + f.size, { method: 'POST' })
+            .then(async (r) => { if (!r.ok) throw new Error((await r.text()).trim() || 'Dosya kaydedilemiyor.'); f.id = (await r.json()).id; })
+            .catch((e) => recvFail(m.fid, f, e.message || 'Dosya kaydedilemiyor.'));
+        }
+      }
       send({ t: 'fa', fid: m.fid, n: 0 });
       xferShow({ dir: 'in', name: m.name || 'dosya', done: 0, total: m.size || 0, rate: 0, cancel: () => cancelIncoming(m.fid) });
       break;
@@ -2402,17 +2439,37 @@ function onFileMsg(m) {
       const f = incoming.get(m.fid);
       if (!f) return;
       const u = unb64(m.data || '');
-      f.parts.push(u);
       f.n += u.length;
-      if (f.n - f.last >= 256 * 1024) { f.last = f.n; send({ t: 'fa', fid: m.fid, n: f.n }); }
+      if (f.stream) {
+        f.buf.push(u); f.bufN += u.length;
+        if (f.bufN >= RECV_FLUSH) recvFlush(m.fid, f);
+      } else f.parts.push(u);
+      recvAck(m.fid, f);
       xferShow({ dir: 'in', name: f.name, done: f.n, total: f.size, rate: f.meter(f.n), cancel: () => cancelIncoming(m.fid) });
       break;
     }
     case 'fe': {
       const f = incoming.get(m.fid);
-      incoming.delete(m.fid);
-      xferShow(null);
-      if (f) { send({ t: 'fa', fid: m.fid, n: f.n }); saveIncoming(f); }
+      if (!f) break;
+      if (!f.stream) {
+        incoming.delete(m.fid);
+        xferShow(null);
+        send({ t: 'fa', fid: m.fid, n: f.n });
+        saveIncoming(f);
+        break;
+      }
+      recvFlush(m.fid, f);
+      f.chain = f.chain.then(async () => {
+        if (f.dead) return;
+        if (f.written !== f.size) throw new Error('Dosya eksik geldi.');
+        const r = await fetch('/api/files/recv/end?id=' + f.id, { method: 'POST' });
+        if (!r.ok) throw new Error((await r.text()).trim() || 'Dosya kaydedilemedi.');
+        const j = await r.json();
+        incoming.delete(m.fid);
+        xferShow(null);
+        send({ t: 'fa', fid: m.fid, n: f.n });
+        toast(`Dosya alındı: ${j.name} (İndirilenler/Meetdesk)`);
+      }).catch((e) => recvFail(m.fid, f, e.message || 'Dosya kaydedilemedi.'));
       break;
     }
     // benim gönderdiğim dosyanın durumu
@@ -2429,16 +2486,26 @@ function onFileMsg(m) {
     case 'fx': {
       const o = outgoing.get(m.fid);
       if (o) { o.err = m.msg || 'Dosya gönderilemedi.'; if (o.wake) o.wake(); }
-      else if (incoming.has(m.fid)) { incoming.delete(m.fid); xferShow(null); toast('Dosya aktarımı iptal edildi.'); }
+      else if (incoming.has(m.fid)) {
+        const f = incoming.get(m.fid);
+        f.dead = true;
+        incoming.delete(m.fid);
+        if (f.id) fetch('/api/files/recv/abort?id=' + f.id, { method: 'POST' }).catch(() => {});
+        xferShow(null);
+        toast('Dosya aktarımı iptal edildi.');
+      }
       break;
     }
   }
 }
 
 function cancelIncoming(fid) {
-  if (!incoming.has(fid)) return;
+  const f = incoming.get(fid);
+  if (!f) return;
+  f.dead = true;
   incoming.delete(fid);
   send({ t: 'fx', fid });
+  if (f.id) fetch('/api/files/recv/abort?id=' + f.id, { method: 'POST' }).catch(() => {});
   xferShow(null);
   toast('Dosya alımı iptal edildi.');
 }

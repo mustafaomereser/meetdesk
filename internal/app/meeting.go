@@ -9,8 +9,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"remotedesk/internal/host"
@@ -59,6 +61,107 @@ func (a *App) onFile(sid int, from, path string, size int64) {
 			s.Received = s.Received[len(s.Received)-20:]
 		}
 	})
+}
+
+// onFileProgress: süren aktarımlar (ana pencerede Toplantı > Aktarımlar).
+func (a *App) onFileProgress(p host.FileProgress) {
+	a.update(func(s *State) {
+		i := slices.IndexFunc(s.Transfers, func(x host.FileProgress) bool { return x.Key == p.Key })
+		switch {
+		case p.End && i >= 0:
+			s.Transfers = slices.Delete(s.Transfers, i, i+1)
+		case p.End:
+		case i >= 0:
+			s.Transfers[i] = p
+		default:
+			s.Transfers = append(s.Transfers, p)
+		}
+	})
+}
+
+// İzleme penceresinin karşıdan aldığı dosya parça parça diske yazılır (bellekte biriktirilmez):
+// start → append (sırayla, birkaç MB'lık parçalar) → end (ya da abort).
+type recvFile struct {
+	f    *os.File
+	tmp  string
+	name string
+}
+
+var recvs = struct {
+	sync.Mutex
+	m map[string]*recvFile
+}{m: map[string]*recvFile{}}
+
+func (a *App) handleRecvStart(w http.ResponseWriter, r *http.Request) {
+	name := filepath.Base(strings.ReplaceAll(r.URL.Query().Get("name"), "\\", "/"))
+	if name == "" || name == "." || name == ".." {
+		http.Error(w, "dosya adı yok", 400)
+		return
+	}
+	dir := fileDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		http.Error(w, "klasör oluşturulamadı", 500)
+		return
+	}
+	f, err := os.CreateTemp(dir, ".meetdesk-*.part")
+	if err != nil {
+		http.Error(w, "dosya yazılamadı", 500)
+		return
+	}
+	id := randString(16, "abcdefghijklmnopqrstuvwxyz0123456789")
+	recvs.Lock()
+	recvs.m[id] = &recvFile{f: f, tmp: f.Name(), name: name}
+	recvs.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"id": id})
+}
+
+func takeRecv(id string, remove bool) *recvFile {
+	recvs.Lock()
+	defer recvs.Unlock()
+	rf := recvs.m[id]
+	if remove {
+		delete(recvs.m, id)
+	}
+	return rf
+}
+
+func (a *App) handleRecvAppend(w http.ResponseWriter, r *http.Request) {
+	rf := takeRecv(r.URL.Query().Get("id"), false)
+	if rf == nil {
+		http.Error(w, "aktarım yok", 404)
+		return
+	}
+	if _, err := io.Copy(rf.f, http.MaxBytesReader(w, r.Body, 64<<20)); err != nil {
+		http.Error(w, "dosya yazılamadı (disk dolu olabilir)", 500)
+		return
+	}
+	writeOK(w)
+}
+
+func (a *App) handleRecvEnd(w http.ResponseWriter, r *http.Request) {
+	rf := takeRecv(r.URL.Query().Get("id"), true)
+	if rf == nil {
+		http.Error(w, "aktarım yok", 404)
+		return
+	}
+	rf.f.Close()
+	p := host.UniquePath(filepath.Dir(rf.tmp), rf.name)
+	if err := os.Rename(rf.tmp, p); err != nil {
+		os.Remove(rf.tmp)
+		http.Error(w, "dosya kaydedilemedi", 500)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"path": p, "name": filepath.Base(p)})
+}
+
+func (a *App) handleRecvAbort(w http.ResponseWriter, r *http.Request) {
+	if rf := takeRecv(r.URL.Query().Get("id"), true); rf != nil {
+		rf.f.Close()
+		os.Remove(rf.tmp)
+	}
+	writeOK(w)
 }
 
 func (a *App) onPrivacy(on bool) { a.update(func(s *State) { s.Privacy = on }) }

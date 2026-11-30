@@ -329,8 +329,30 @@ type inFile struct {
 	name string
 	size int64
 	n    int64
-	last int64 // en son bildirilen
+	last int64     // en son bildirilen
+	rep  time.Time // ana pencereye en son ilerleme bildirimi
 }
+
+// FileProgress, süren bir dosya aktarımıdır (ana pencerede ilerleme çubuğu).
+type FileProgress struct {
+	Key  string `json:"key"`
+	In   bool   `json:"in"` // bu bilgisayara geliyor
+	Name string `json:"name"`
+	Peer string `json:"peer"` // gönderen ya da alan kişi
+	N    int64  `json:"n"`
+	Size int64  `json:"size"`
+	End  bool   `json:"-"` // bitti ya da iptal edildi: listeden düşer
+}
+
+const progressEvery = 300 * time.Millisecond
+
+func (s *Server) fileProgress(p FileProgress) {
+	if s != nil && s.OnFileProgress != nil {
+		s.OnFileProgress(p)
+	}
+}
+
+func fileKey(sid int, fid string) string { return fmt.Sprintf("%d/%s", sid, fid) }
 
 func (fs *fileState) ack(fid string, n int64) {
 	fs.mu.Lock()
@@ -425,9 +447,10 @@ func (s *Server) recvFile(ctx context.Context, sess *session, m *message) {
 			reject("Aynı anda çok fazla dosya.")
 			return
 		}
-		fs.in[m.FID] = &inFile{f: f, tmp: f.Name(), name: safeName(m.Name), size: m.Size}
+		fs.in[m.FID] = &inFile{f: f, tmp: f.Name(), name: safeName(m.Name), size: m.Size, rep: time.Now()}
 		fs.mu.Unlock()
 		reply(map[string]any{"t": "fa", "fid": m.FID, "n": 0})
+		s.fileProgress(FileProgress{Key: fileKey(sess.sid, m.FID), In: true, Name: safeName(m.Name), Peer: sess.name, Size: m.Size})
 	case "fc":
 		fs.mu.Lock()
 		in := fs.in[m.FID]
@@ -447,6 +470,10 @@ func (s *Server) recvFile(ctx context.Context, sess *session, m *message) {
 			return
 		}
 		in.n += int64(len(b))
+		if time.Since(in.rep) >= progressEvery {
+			in.rep = time.Now()
+			s.fileProgress(FileProgress{Key: fileKey(sess.sid, m.FID), In: true, Name: in.name, Peer: sess.name, N: in.n, Size: in.size})
+		}
 		if in.n-in.last >= 256<<10 {
 			in.last = in.n
 			reply(map[string]any{"t": "fa", "fid": m.FID, "n": in.n})
@@ -459,6 +486,7 @@ func (s *Server) recvFile(ctx context.Context, sess *session, m *message) {
 		if in == nil {
 			return
 		}
+		s.fileProgress(FileProgress{Key: fileKey(sess.sid, m.FID), End: true})
 		in.f.Close()
 		if in.n != in.size {
 			os.Remove(in.tmp)
@@ -491,6 +519,7 @@ func (s *Server) dropFile(sess *session, fid string) {
 	delete(fs.in, fid)
 	fs.mu.Unlock()
 	if in != nil {
+		s.fileProgress(FileProgress{Key: fileKey(sess.sid, fid), End: true})
 		in.f.Close()
 		os.Remove(in.tmp)
 	}
@@ -558,6 +587,13 @@ func (sess *session) sendFile(name string, size int64, open func() (io.ReadClose
 	if err := sess.c.WriteJSON(ctx, map[string]any{"t": "fs", "fid": fid, "name": name, "size": size}); err != nil {
 		return err
 	}
+	key := fileKey(sess.sid, fid)
+	prog := func(n int64) {
+		sess.srv.fileProgress(FileProgress{Key: key, Name: name, Peer: sess.name, N: n, Size: size})
+	}
+	prog(0)
+	defer sess.srv.fileProgress(FileProgress{Key: key, End: true})
+	rep := time.Now()
 	buf := make([]byte, fileChunk)
 	var sent, acked int64
 	errCanceled := errors.New("Karşı taraf dosyayı iptal etti.")
@@ -590,6 +626,10 @@ func (sess *session) sendFile(name string, size int64, open func() (io.ReadClose
 			return err
 		}
 		sent += int64(n)
+		if time.Since(rep) >= progressEvery {
+			rep = time.Now()
+			prog(acked) // karşı tarafın aldığı (onayladığı) kadar
+		}
 	}
 	return sess.c.WriteJSON(ctx, map[string]any{"t": "fe", "fid": fid})
 }

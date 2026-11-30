@@ -86,26 +86,27 @@ type Perms struct {
 
 // State, arayüze SSE ile gönderilen anlık durumdur.
 type State struct {
-	Tunnel      string         `json:"tunnel"` // starting | downloading | on | error
-	TunnelMsg   string         `json:"tunnelMsg"`
-	ID          string         `json:"id"`
-	Password    string         `json:"password"`
-	AutoAccept  bool           `json:"autoAccept"`
-	Concurrent  bool           `json:"concurrent"` // aynı anda kullanım (simülasyon modu)
-	Sessions    []Session      `json:"sessions"`
-	Chat        []host.ChatMsg `json:"chat"`
-	Received    []RecvFile     `json:"received"` // bağlananlardan alınan dosyalar
-	Privacy     bool           `json:"privacy"`  // gizlilik modu (ekran karartıldı)
-	Stage       string         `json:"stage"`    // toplantıda ekranını paylaşan kişi (boş: yok)
-	Speaking    []int          `json:"speaking"` // sesli görüşmede o an konuşanlar (0: bu bilgisayar)
-	AllowFiles  bool           `json:"allowFiles"`
-	QuitOnClose bool           `json:"quitOnClose"` // ana pencere kapanınca uygulamadan çık
-	Tray        bool           `json:"tray"`        // bildirim alanı simgesi var (Windows)
-	MaxViewers  int            `json:"maxViewers"`
-	Pending     *Pending       `json:"pending"`
-	Perms       Perms          `json:"perms"`
-	Video       string         `json:"video"` // starting | downloading | on | error
-	VideoMsg    string         `json:"videoMsg"`
+	Tunnel      string              `json:"tunnel"` // starting | downloading | on | error
+	TunnelMsg   string              `json:"tunnelMsg"`
+	ID          string              `json:"id"`
+	Password    string              `json:"password"`
+	AutoAccept  bool                `json:"autoAccept"`
+	Concurrent  bool                `json:"concurrent"` // aynı anda kullanım (simülasyon modu)
+	Sessions    []Session           `json:"sessions"`
+	Chat        []host.ChatMsg      `json:"chat"`
+	Received    []RecvFile          `json:"received"`  // bağlananlardan alınan dosyalar
+	Transfers   []host.FileProgress `json:"transfers"` // süren dosya aktarımları
+	Privacy     bool                `json:"privacy"`   // gizlilik modu (ekran karartıldı)
+	Stage       string              `json:"stage"`     // toplantıda ekranını paylaşan kişi (boş: yok)
+	Speaking    []int               `json:"speaking"`  // sesli görüşmede o an konuşanlar (0: bu bilgisayar)
+	AllowFiles  bool                `json:"allowFiles"`
+	QuitOnClose bool                `json:"quitOnClose"` // ana pencere kapanınca uygulamadan çık
+	Tray        bool                `json:"tray"`        // bildirim alanı simgesi var (Windows)
+	MaxViewers  int                 `json:"maxViewers"`
+	Pending     *Pending            `json:"pending"`
+	Perms       Perms               `json:"perms"`
+	Video       string              `json:"video"` // starting | downloading | on | error
+	VideoMsg    string              `json:"videoMsg"`
 
 	// Buluşma sunucusu: kalıcı cihaz ID'si ve bağlantı durumu.
 	DeviceID string `json:"deviceId"`
@@ -226,7 +227,7 @@ func New(o Options) *App {
 		Auth: a.checkPassword, Confirm: a.confirm, OnSession: a.onSession,
 		Video: a.videoInfo, Concurrent: a.concurrent, Perms: a.permissions,
 		Browser: a.browserAllowed, WebFS: web.FS, OnRTC: a.pushRTC, MaxViewers: a.maxViewers,
-		OnChat: a.onChat, OnAsk: a.onAsk, OnFile: a.onFile, OnPrivacy: a.onPrivacy, FileDir: fileDir,
+		OnChat: a.onChat, OnAsk: a.onAsk, OnFile: a.onFile, OnFileProgress: a.onFileProgress, OnPrivacy: a.onPrivacy, FileDir: fileDir,
 		Guest: a.isMeetingKey, OnStage: a.onStage, GameMode: a.gameMode, OnPad: a.onPad,
 	}
 	a.peers.load(o.DataDir)
@@ -761,6 +762,10 @@ func (a *App) uiHandler() http.Handler {
 	mux.HandleFunc("POST /api/hide", a.handleHide)
 	mux.HandleFunc("POST /api/files/send", a.handleFileSend)
 	mux.HandleFunc("POST /api/files/save", a.handleFileSave)
+	mux.HandleFunc("POST /api/files/recv/start", a.handleRecvStart)
+	mux.HandleFunc("POST /api/files/recv/append", a.handleRecvAppend)
+	mux.HandleFunc("POST /api/files/recv/end", a.handleRecvEnd)
+	mux.HandleFunc("POST /api/files/recv/abort", a.handleRecvAbort)
 	mux.HandleFunc("POST /api/files/reveal", a.handleFileReveal)
 	mux.HandleFunc("POST /api/host/inkclear", func(w http.ResponseWriter, r *http.Request) {
 		a.host.ClearInk()

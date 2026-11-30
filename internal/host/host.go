@@ -58,6 +58,9 @@ type Server struct {
 	OnAsk func(sid int, name, kind string)
 	// OnFile, bağlanan kişiden bir dosya alınıp kaydedilince çağrılır.
 	OnFile func(sid int, from, path string, size int64)
+	// OnFileProgress, süren dosya aktarımlarının durumunu bildirir (saniyede birkaç kez;
+	// bitince ya da iptal edilince End ile bir kez daha).
+	OnFileProgress func(p FileProgress)
 	// OnPrivacy, gizlilik modu açılıp kapanınca çağrılır.
 	OnPrivacy func(on bool)
 	// FileDir, alınan dosyaların kaydedileceği klasör (nil: dosya alınmaz).
