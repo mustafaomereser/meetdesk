@@ -43,6 +43,8 @@ type Server struct {
 	// Confirm, şifresiz gelen bağlantı isteği için kullanıcıdan onay ister
 	// (nil ise şifresiz istek kabul edilmez).
 	Confirm func(ctx context.Context, remote, name string) bool
+	// PasswordOnly true dönerse şifresiz bağlantı isteği (onay) kabul edilmez.
+	PasswordOnly func() bool
 	// OnSession, oturum başladığında/bittiğinde çağrılır (sid: oturum numarası).
 	OnSession func(sid int, remote, name string, active bool)
 	// MaxViewers, aynı anda bağlı olabilecek kişi sayısıdır (nil: 1). Toplantıda herkes
@@ -564,6 +566,10 @@ func (s *Server) serve(c Conn, remote string) {
 	if request {
 		if s.Confirm == nil {
 			sendErr(ctx, c, "Bu bilgisayar şifresiz bağlantı isteği kabul etmiyor. Şifreyle bağlan.")
+			return
+		}
+		if s.PasswordOnly != nil && s.PasswordOnly() {
+			sendErr(ctx, c, "Bu bilgisayar yalnızca şifreyle bağlantı kabul ediyor. Şifreyi sor.")
 			return
 		}
 		if !s.allowRequest() {

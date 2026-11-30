@@ -631,7 +631,7 @@ $('inkClear').onclick = () => api('host/inkclear').then(() => toast('Çizimler s
 
 // ---- ayarlar ----
 
-const SWITCHES = ['online', 'autoStart', 'onlineAtStart', 'allowBrowser', 'allowControl', 'allowClipboard', 'allowFiles', 'allowDraw', 'concurrent', 'gameMode'];
+const SWITCHES = ['online', 'passwordOnly', 'autoStart', 'onlineAtStart', 'allowBrowser', 'allowControl', 'allowClipboard', 'allowFiles', 'allowDraw', 'concurrent', 'gameMode'];
 for (const k of SWITCHES) {
   $(k).onchange = (e) => api('settings', { [k]: e.target.checked }).catch((err) => { toast(err.message); if (state) render(state); });
 }
@@ -700,6 +700,14 @@ function renderSettings(s) {
 
   const link = s.server && id ? s.server + '/c/' + id : '';
   $('browserLink').textContent = link;
+  // Bağlan sayfası: tarayıcı adresi (tarayıcıdan erişim açıksa); bağlantılar kapalıyken kart
+  // yalnızca anahtardan ibaret.
+  $('homeLink').textContent = link;
+  $('homeLinkBox').classList.toggle('hidden', !s.allowBrowser || !link);
+  $('thisPc').classList.toggle('pc-off', !s.online);
+  $('thisPcLead').textContent = s.online
+    ? (s.passwordOnly ? 'Bağlanacak kişiye ID\'ni ve şifreni ver; şifresiz istek kabul edilmez.' : 'Bağlanacak kişiye ID\'ni ver. Şifreyi de verirsen onay beklemeden bağlanır.')
+    : 'Gelen bağlantılar kapalı: kimse bu bilgisayara bağlanamaz. Açınca ID ve şifre burada görünür.';
   $('browserLinkRow').classList.toggle('hidden', !s.allowBrowser || !link);
   $('browserHint').textContent = s.allowBrowser
     ? (link ? 'Aşağıdaki adresi açan kişi şifreyle bağlanabilir.' : 'Tünel adresini tarayıcıda açan kişi şifreyle bağlanabilir.')
@@ -799,6 +807,7 @@ $('renameRandom').onclick = async () => {
   } catch (err) { toast(err.message); }
 };
 $('browserCopy').onclick = () => copy($('browserLink').textContent, 'Adres');
+$('homeLinkCopy').onclick = () => copy($('homeLink').textContent, 'Adres');
 
 $('fixedForm').onsubmit = async (e) => {
   e.preventDefault();

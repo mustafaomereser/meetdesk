@@ -32,6 +32,7 @@ type Settings struct {
 	QuitOnClose    bool `json:"quitOnClose"`    // ana pencere kapanınca uygulamadan çık (varsayılan: arka planda çalış)
 	AllowDraw      bool `json:"allowDraw"`      // bağlananlar izin istemeden çizebilir (varsayılan: kapalı)
 	GameMode       bool `json:"gameMode"`       // oyun modu: düşük gecikmeli, yüksek bit hızlı görüntü
+	PasswordOnly   bool `json:"passwordOnly"`   // yalnızca şifreyle bağlanılır (şifresiz istek reddedilir)
 	ShowSelf       bool `json:"showSelf"`       // Meetdesk'in kendi pencereleri bağlananlara görünür (varsayılan: karartılır)
 
 	HiddenApps []HiddenApp `json:"hiddenApps,omitempty"` // bağlananlara karartılarak gösterilen programlar
@@ -78,6 +79,7 @@ func (a *App) syncStateLocked() {
 	a.st.AllowFiles = a.set.AllowFiles
 	a.st.QuitOnClose = a.set.QuitOnClose
 	a.st.AllowDraw = a.set.AllowDraw
+	a.st.PasswordOnly = a.set.PasswordOnly
 	a.st.GameMode = a.set.GameMode
 	a.st.ShowSelf = a.set.ShowSelf
 	a.st.MaxViewers = a.maxViewersLocked()
@@ -179,6 +181,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		AllowFiles     *bool `json:"allowFiles"`
 		QuitOnClose    *bool `json:"quitOnClose"`
 		AllowDraw      *bool `json:"allowDraw"`
+		PasswordOnly   *bool `json:"passwordOnly"`
 		GameMode       *bool `json:"gameMode"`
 		ShowSelf       *bool `json:"showSelf"`
 		MaxViewers     *int  `json:"maxViewers"`
@@ -211,6 +214,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	set(&a.set.AllowFiles, body.AllowFiles)
 	set(&a.set.QuitOnClose, body.QuitOnClose)
 	set(&a.set.AllowDraw, body.AllowDraw)
+	set(&a.set.PasswordOnly, body.PasswordOnly)
 	set(&a.set.GameMode, body.GameMode)
 	set(&a.set.ShowSelf, body.ShowSelf)
 	if body.MaxViewers != nil {
@@ -312,6 +316,12 @@ func (a *App) handleElevate(w http.ResponseWriter, r *http.Request) {
 	}
 	writeOK(w)
 	go func() { time.Sleep(300 * time.Millisecond); a.Quit() }()
+}
+
+func (a *App) passwordOnly() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.set.PasswordOnly
 }
 
 func (a *App) gameMode() bool {

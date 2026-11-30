@@ -952,6 +952,10 @@ body.panel .meet-grid { align-items: stretch; }
 .xi-bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width .3s linear; }
 .xi-sub { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
+/* Bağlan sayfası: gelen bağlantılar kapalıyken kartta yalnızca anahtar kalır */
+#thisPc.pc-off .on-only { display: none !important; }
+.link-value { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
 /* Bağlan sayfası: şu an bağlı olanlar şeridi */
 .live-strip {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;

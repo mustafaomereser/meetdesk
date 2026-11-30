@@ -130,6 +130,7 @@ type State struct {
 
 	HiddenApps    []HiddenApp `json:"hiddenApps"`    // bağlananlara karartılan programlar
 	AllowDraw     bool        `json:"allowDraw"`     // bağlananlar varsayılan olarak çizebilir
+	PasswordOnly  bool        `json:"passwordOnly"`  // şifresiz bağlantı isteği kabul edilmez
 	Asks          []Ask       `json:"asks"`          // bekleyen izin istekleri (ör. çizim)
 	HideSupported bool        `json:"hideSupported"` // program gizleme bu sistemde var mı
 
@@ -228,7 +229,7 @@ func New(o Options) *App {
 		Video: a.videoInfo, Concurrent: a.concurrent, Perms: a.permissions,
 		Browser: a.browserAllowed, WebFS: web.FS, OnRTC: a.pushRTC, MaxViewers: a.maxViewers,
 		OnChat: a.onChat, OnAsk: a.onAsk, OnFile: a.onFile, OnFileProgress: a.onFileProgress, OnPrivacy: a.onPrivacy, FileDir: fileDir,
-		Guest: a.isMeetingKey, OnStage: a.onStage, GameMode: a.gameMode, OnPad: a.onPad,
+		Guest: a.isMeetingKey, PasswordOnly: a.passwordOnly, OnStage: a.onStage, GameMode: a.gameMode, OnPad: a.onPad,
 	}
 	a.peers.load(o.DataDir)
 	if sysutil.PermissionsNeeded() {

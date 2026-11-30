@@ -72,14 +72,14 @@
           </span>
         </div>
         <div class="cols">
-          <section class="card">
+          <section class="card" id="thisPc">
             <div class="card-head">
               <div>
                 <h2>Bu bilgisayar</h2>
-                <p>Bağlanacak kişiye ID'ni ver. Şifreyi de verirsen onay beklemeden bağlanır.</p>
+                <p id="thisPcLead">Bağlanacak kişiye ID'ni ver. Şifreyi de verirsen onay beklemeden bağlanır.</p>
               </div>
             </div>
-            <div class="cred">
+            <div class="cred on-only">
               <div class="cred-label">ID</div>
               <div class="cred-row big">
                 <span id="myId" class="cred-value mono">—</span>
@@ -90,7 +90,7 @@
               </div>
               <div id="idHint" class="hint"></div>
             </div>
-            <div class="cred">
+            <div class="cred on-only">
               <div class="cred-label">Şifre</div>
               <div class="cred-row">
                 <span id="myPw" class="cred-value mono">—</span>
@@ -107,7 +107,17 @@
                 <button class="ghost small" type="button" id="pwCancel">Vazgeç</button>
               </form>
             </div>
-            <div id="warnings"></div>
+            <div class="cred on-only hidden" id="homeLinkBox">
+              <div class="cred-label">Tarayıcı adresi</div>
+              <div class="cred-row">
+                <span id="homeLink" class="cred-value mono link-value"></span>
+                <div class="cred-actions">
+                  <button class="small" id="homeLinkCopy" type="button" title="Adresi kopyala"><svg class="ic"><use href="#i-copy"/></svg>Kopyala</button>
+                </div>
+              </div>
+              <div class="hint">Uygulaması olmayan biri bu adresi tarayıcıda açıp şifreyle bağlanabilir.</div>
+            </div>
+            <div id="warnings" class="on-only"></div>
             <div class="rows">
               <label class="row">
                 <span class="row-text">
@@ -115,6 +125,13 @@
                   <span class="row-hint" id="onlineHint">Kapalıyken kimse bu bilgisayara bağlanamaz.</span>
                 </span>
                 <input type="checkbox" class="switch" id="online">
+              </label>
+              <label class="row on-only">
+                <span class="row-text">
+                  <span class="row-title">Yalnızca şifreyle bağlanılsın</span>
+                  <span class="row-hint">Açıkken şifresiz bağlantı isteği gelmez; bağlanmak isteyen şifreyi bilmeli.</span>
+                </span>
+                <input type="checkbox" class="switch" id="passwordOnly">
               </label>
             </div>
           </section>
