@@ -1229,7 +1229,8 @@ body.rs-swipe .gp-rs { display: none; }
 .snd-off { display: none; }
 body.snd-muted .snd-on { display: none; }
 body.snd-muted .snd-off { display: inline; }
-body.snd-muted #sndBtn, body.snd-muted .gp-snd { color: #ff9a9e; }
+body.snd-muted #sndBtn, body.snd-muted .gp-snd, body.snd-muted #sndBar { color: #ff9a9e; }
+body:not(.rtp-on) #sndBar, body.touch #sndBar { display: none; } /* ses yalnızca doğrudan bağlantıda; dokunmatikte yuvarlak düğme var */
 .gp-snd svg, .gp-menu svg { width: 55%; height: 55%; }
 body:not(.rtp-on) .gp-snd { display: none; }
 

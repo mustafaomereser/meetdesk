@@ -1007,7 +1007,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1796058187';
+const VIEW_VER = '1796059020';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -1079,6 +1079,7 @@ function setSound(on, announce) {
 }
 $('sndSw').onchange = (e) => setSound(e.target.checked, false);
 $('sndBtn').onclick = () => setSound(!soundOn, true);
+$('sndBar').onclick = () => setSound(!soundOn, true);
 document.body.classList.toggle('snd-muted', !soundOn);
 document.addEventListener('pointerdown', playSound, true);
 document.addEventListener('keydown', playSound, true);
