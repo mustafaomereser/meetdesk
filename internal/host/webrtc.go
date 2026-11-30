@@ -53,15 +53,16 @@ var rtcAPI = sync.OnceValue(func() *webrtc.API {
 	tuneSCTP(&se)
 	m := &webrtc.MediaEngine{}
 	ir := &interceptor.Registry{}
+	// Test işleyicileri önce: zincirde ağa en yakın olan (yeniden gönderim belleğinden sonra).
+	for _, f := range testInterceptors {
+		ir.Add(f)
+	}
 	if err := m.RegisterDefaultCodecs(); err != nil {
 		log.Printf("WebRTC kodekleri: %v", err)
 	} else if err := registerRED(m); err != nil {
 		log.Printf("WebRTC RED: %v", err)
 	} else if err := webrtc.RegisterDefaultInterceptors(m, ir); err != nil {
 		log.Printf("WebRTC işleyicileri: %v", err)
-	}
-	for _, f := range testInterceptors {
-		ir.Add(f)
 	}
 	return webrtc.NewAPI(webrtc.WithSettingEngine(se), webrtc.WithMediaEngine(m), webrtc.WithInterceptorRegistry(ir))
 })
