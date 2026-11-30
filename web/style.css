@@ -1082,7 +1082,7 @@ body.pad-open .fabs { display: none; }
 }
 .gp-stick.on .gp-knob { transition: none; background: rgba(255, 255, 255, .34); }
 /* Kol açıkken üst çubuk gizlenir: tetik/omuz düğmeleriyle çakışmasın, görüntü tam ekran olsun. */
-body.pad-open .vbar { display: none; }
+body.pad-open:not(.menu-open) .vbar { display: none; } /* kol açıkken üst çubuk gizli; menü açılınca (kolun menü düğmesi) görünür */
 
 /* ---- dokunmatik: basılı tutma, yakınlaştırma, tam ekran menüsü ---- */
 /* Basılı tutunca metin seçimi / büyüteç / "Kopyala-Paylaş" menüsü çıkmasın (yazı alanları ve sohbet hariç). */
@@ -1154,7 +1154,7 @@ body.rs-swipe .gp-rs { display: none; }
 body.snd-muted .snd-on { display: none; }
 body.snd-muted .snd-off { display: inline; }
 body.snd-muted #sndBtn, body.snd-muted .gp-snd { color: #ff9a9e; }
-.gp-snd svg { width: 55%; height: 55%; }
+.gp-snd svg, .gp-menu svg { width: 55%; height: 55%; }
 body:not(.rtp-on) .gp-snd { display: none; }
 
 /* Kaydırma hassasiyeti: menüde tam genişlik kaydırma çubuğu */

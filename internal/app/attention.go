@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"net/http"
 	"slices"
 	"sync"
@@ -57,8 +56,8 @@ func (a *App) onAsk(sid int, name, kind string) {
 		s.Asks = slices.DeleteFunc(s.Asks, func(x Ask) bool { return x.ID == sid && x.Kind == kind })
 		s.Asks = append(s.Asks, Ask{ID: sid, Name: name, Kind: kind, TS: time.Now().UnixMilli()})
 	})
-	a.attention("ask", AppName, fmt.Sprintf("%s ekrana çizmek istiyor.", name), false)
-	// İzin isteği sağ alttaki oturum panelinde düğmesiyle görünür (bağlantı isteği gibi).
+	// İzin isteği sağ alttaki oturum panelinde düğmesiyle görünür (bağlantı isteği gibi);
+	// ayrıca Windows bildirimi gönderilmez.
 	if a.trayOn {
 		go a.showPanel()
 	}

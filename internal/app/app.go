@@ -436,10 +436,9 @@ func (a *App) confirm(ctx context.Context, remote, name string) bool {
 	a.mu.Unlock()
 
 	go sysutil.Attention(WindowTitle)
-	go a.attention("conn", AppName, name+" bağlanmak istiyor.", true)
 	// İstek sağ alttaki küçük pencerede (oturum paneli) Kabul et / Reddet ile görünür: ana
-	// pencere kapalı ya da arkada olsa da kaçmaz. Panel yalnızca istek için açıldıysa ve kimse
-	// bağlanmadıysa istek bitince kapanır.
+	// pencere kapalı ya da arkada olsa da kaçmaz; ayrıca Windows bildirimi gönderilmez. Panel
+	// yalnızca istek için açıldıysa ve kimse bağlanmadıysa istek bitince kapanır.
 	openedForReq := a.trayOn && !panelOpen()
 	if a.trayOn {
 		go a.showPanel()

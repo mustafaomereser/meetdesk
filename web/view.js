@@ -947,7 +947,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '2026-11-30.ui';
+const VIEW_VER = '2026-11-30.ui2';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -1396,6 +1396,7 @@ const PAD_LAYOUT = [
   { k: 'hide', side: 'c', x: 0, y: 91, s: 9, hide: true, title: 'Kolu gizle' },
   { k: 'start', side: 'c', x: 14, y: 91, s: 9, t: '▶', bit: XB.start, title: 'Start' },
   { k: 'snd', side: 'c', x: 28, y: 91, s: 9, snd: true, title: 'Bilgisayarın sesi (aç/kapat)' },
+  { k: 'menu', side: 'c', x: 42, y: 91, s: 9, menu: true, title: 'Menü ve ayarlar' },
 ];
 
 function buildPad() {
@@ -1420,6 +1421,8 @@ function buildPad() {
       el.innerHTML = $('fillBtn').innerHTML;
     } else if (c.snd) {
       el.innerHTML = $('sndBtn').innerHTML;
+    } else if (c.menu) {
+      el.innerHTML = $('menuBtn2').innerHTML;
     } else {
       el.textContent = c.t;
     }
@@ -1535,6 +1538,7 @@ function padDown(e) {
   if (c.hide) { setPad(false); return; }
   if (c.fill) { cycleFill(); return; }
   if (c.snd) { setSound(!soundOn, true); return; }
+  if (c.menu) { setMenu(true); return; } // kol açık kalır; menü üstünde açılır
   try { el.setPointerCapture(e.pointerId); } catch {}
   el.classList.add('on');
   if (c.stick) {
