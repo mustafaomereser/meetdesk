@@ -7,6 +7,7 @@ let showPw = false;
 
 // Viewer penceresi açıldığında bağlantı bilgisini buradan alır (şifre URL'ye yazılmaz).
 const pendingConnections = [];
+let updChecked = false; // bu oturumda güncelleme denetlendi (sürüm satırında "Güncel" yazar)
 window.takePendingConnection = () => pendingConnections.shift() || null;
 
 async function api(path, body) {
@@ -256,7 +257,40 @@ function renderSessions(list) {
     ul.appendChild(li);
   }
   conf.syncSessions(list);
+  renderLive(list);
 }
+
+// Bağlan sayfasının üstünde: şu an bağlı olanlar (AnyDesk/TeamViewer'daki oturum şeridi gibi).
+function renderLive(list) {
+  const n = list.length;
+  $('liveStrip').classList.toggle('hidden', n === 0);
+  if (!n) return;
+  const names = list.map((p) => p.name || 'Uzak kullanıcı');
+  $('liveWho').textContent = n === 1 ? `${names[0]} bağlı` : n === 2 ? `${names[0]} ve ${names[1]} bağlı` : `${names[0]} ve ${n - 1} kişi daha bağlı`;
+  const ctl = list.filter((p) => p.control && state && state.allowControl).length;
+  $('liveMeta').textContent = ctl ? (n === 1 ? ' · fare ve klavyeyi kullanabiliyor' : ` · ${ctl} kişi fare ve klavyeyi kullanabiliyor`) : ' · yalnızca izliyor';
+  $('liveMeta').dataset.since = n === 1 ? list[0].since : '';
+  const av = $('liveAv');
+  av.innerHTML = '';
+  for (const p of list.slice(0, 3)) av.appendChild(avatar(p.name, p.color));
+  $('liveKick').textContent = n > 1 ? 'Hepsini çıkar' : 'Bağlantıyı kes';
+}
+$('liveKick').onclick = () => api('host/kick', {}).catch((e) => toast(e.message));
+// Ayarlar sekmeli: her sekme kendi kartlarını gösterir (uzun kaydırma yok). Son açılan hatırlanır.
+const SET_TABS = ['general', 'security', 'perms', 'privacy', 'about'];
+function setTab(t) {
+  if (!SET_TABS.includes(t)) t = 'general';
+  for (const b of document.querySelectorAll('.set-nav [data-tab]')) {
+    b.classList.toggle('on', b.dataset.tab === t);
+    b.setAttribute('aria-selected', b.dataset.tab === t);
+  }
+  for (const c of document.querySelectorAll('#page-settings [data-set]')) c.classList.toggle('tab-off', c.dataset.set !== t);
+  try { localStorage.setItem('setTab', t); } catch {}
+}
+for (const b of document.querySelectorAll('.set-nav [data-tab]')) b.onclick = () => setTab(b.dataset.tab);
+let savedTab = 'general';
+try { savedTab = localStorage.getItem('setTab') || 'general'; } catch {}
+setTab(savedTab);
 
 // ---- toplantı: sohbet, dosyalar, gizlilik, paylaşılan ekran ----
 
@@ -626,9 +660,21 @@ function renderSettings(s) {
   $('elevate').classList.toggle('hidden', !s.canElevate);
 
   $('appVersion').textContent = s.version || '';
+  $('sideVer').textContent = s.version || '';
   const u = s.update;
+  // Güncelle düğmesi üç yerde: üstteki şerit, Ayarlar > Hakkında ve sol alttaki sürüm satırı.
+  const canInstall = !!u && (u.status === 'available' && !u.msg || u.status === 'error');
+  for (const id of ['updInstall2', 'sideUpd']) {
+    $(id).classList.toggle('hidden', !canInstall);
+    $(id).textContent = u && u.status === 'error' ? 'Tekrar dene' : u ? `Güncelle (${u.version})` : 'Güncelle';
+  }
+  $('sideUpdState').textContent = !u ? (updChecked ? 'Güncel' : '')
+    : u.status === 'available' ? 'Yeni sürüm var'
+      : u.status === 'downloading' ? 'İndiriliyor…' : u.status === 'installing' ? 'Kuruluyor…' : u.status === 'error' ? 'Güncellenemedi' : '';
+  $('sideUpdState').className = 'side-ver-state' + (u && u.status === 'available' ? ' new' : u && u.status === 'error' ? ' bad' : '');
   $('updateBar').classList.toggle('hidden', !u);
   $('navUpd').classList.toggle('hidden', !u || u.status !== 'available');
+  $('tabUpd').classList.toggle('hidden', !u || u.status !== 'available');
   if (u) {
     $('updText').textContent = u.status === 'available'
       ? `Yeni sürüm var: ${u.version}` + (u.msg ? ' · ' + u.msg : '')
@@ -724,17 +770,30 @@ $('elevate').onclick = async () => {
   } catch (err) { toast(err.message); }
 };
 
-$('updCheck').onclick = async () => {
+async function checkUpdates() {
   $('updCheck').disabled = true;
+  $('sideCheck').disabled = true;
+  $('sideCheck').classList.add('spin');
+  $('sideUpdState').textContent = 'Denetleniyor…';
   try {
     const r = await fetch('/api/update/check', { method: 'POST' });
     if (!r.ok) throw new Error((await r.text()).trim());
     const j = await r.json();
-    if (!j.update) { $('updState').textContent = 'Güncel: en son sürümü kullanıyorsun.'; toast('Güncel'); }
+    updChecked = true;
+    if (!j.update) { $('updState').textContent = 'Güncel: en son sürümü kullanıyorsun.'; toast('Güncel: en son sürümü kullanıyorsun'); }
+    else toast(`Yeni sürüm var: ${j.update.version || ''}`.trim());
   } catch (err) { toast(err.message || 'Denetlenemedi'); }
   $('updCheck').disabled = false;
-};
-$('updInstall').onclick = () => api('update/install').catch((err) => toast(err.message));
+  $('sideCheck').disabled = false;
+  $('sideCheck').classList.remove('spin');
+  if (state) render(state);
+}
+$('updCheck').onclick = checkUpdates;
+$('sideCheck').onclick = checkUpdates;
+const installUpdate = () => api('update/install').catch((err) => toast(err.message));
+$('updInstall').onclick = installUpdate;
+$('updInstall2').onclick = installUpdate;
+$('sideUpd').onclick = installUpdate;
 
 // Ad: bir kez girilir, sonraki açılışlarda hatırlanır. Boşsa işletim sistemindeki ad.
 (function initName() {

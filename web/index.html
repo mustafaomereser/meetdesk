@@ -37,6 +37,11 @@
       <a href="#game" class="nav" data-page="game"><svg><use href="#i-game"/></svg><span>Oyun</span><b id="navPadCount" class="count hidden"></b></a>
       <a href="#settings" class="nav" data-page="settings"><svg><use href="#i-gear"/></svg><span>Ayarlar</span><b id="navUpd" class="count dot-count hidden"></b></a>
       <div class="side-foot">
+        <div class="side-ver">
+          <span class="side-ver-text"><span>Meetdesk <b id="sideVer" class="mono"></b></span><span id="sideUpdState" class="side-ver-state"></span></span>
+          <button id="sideCheck" class="icon-btn" type="button" title="Güncellemeleri denetle" aria-label="Güncellemeleri denetle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+        </div>
+        <button id="sideUpd" class="primary small hidden" type="button">Güncelle</button>
         <button id="quit" class="ghost small" type="button">Uygulamadan çık</button>
       </div>
     </nav>
@@ -56,6 +61,15 @@
             <h1>Bağlan</h1>
             <p class="lead">ID'ni paylaşarak bu bilgisayara bağlantı al ya da başka bir bilgisayara bağlan.</p>
           </div>
+        </div>
+        <div id="liveStrip" class="live-strip hidden" role="status">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span class="live-av" id="liveAv"></span>
+          <span class="live-text"><b id="liveWho"></b><span class="muted" id="liveMeta"></span></span>
+          <span class="live-acts">
+            <a href="#meeting" class="btn-like small" id="liveOpen">Oturumu aç</a>
+            <button class="small danger-ghost" type="button" id="liveKick">Bağlantıyı kes</button>
+          </span>
         </div>
         <div class="cols">
           <section class="card">
@@ -345,8 +359,15 @@
             <p class="lead">Bu bilgisayarın kimliği, erişimi ve bağlananların izinleri.</p>
           </div>
         </div>
+        <nav class="set-nav" role="tablist" aria-label="Ayar bölümleri">
+          <button type="button" role="tab" data-tab="general">Genel</button>
+          <button type="button" role="tab" data-tab="security">Güvenlik</button>
+          <button type="button" role="tab" data-tab="perms">İzinler</button>
+          <button type="button" role="tab" data-tab="privacy" class="hide-only">Gizlilik</button>
+          <button type="button" role="tab" data-tab="about">Hakkında<b id="tabUpd" class="tab-dot hidden" title="Yeni sürüm var"></b></button>
+        </nav>
         <div class="settings">
-          <section class="card">
+          <section data-set="general" class="card">
             <div class="card-head"><div><h2>Kimlik</h2><p>Başkalarının bu bilgisayara bağlanmak için kullandığı ID.</p></div></div>
             <div class="rows">
               <div class="row static">
@@ -370,7 +391,7 @@
             </div>
           </section>
 
-          <section class="card">
+          <section data-set="general" class="card" id="setAccess">
             <div class="card-head"><div><h2>Erişim</h2><p>Bu bilgisayara ne zaman ve nasıl bağlanılabileceği.</p></div></div>
             <div class="rows">
               <label class="row">
@@ -414,7 +435,7 @@
             </div>
           </section>
 
-          <section class="card">
+          <section data-set="security" class="card" id="setFixed">
             <div class="card-head"><div><h2>Sabit şifre</h2><p>Gözetimsiz erişim: bilgisayarın başında olmasan da bağlanılabilir.</p></div></div>
             <div class="rows">
               <form class="row static col" id="fixedForm">
@@ -431,7 +452,7 @@
             </div>
           </section>
 
-          <section class="card">
+          <section data-set="perms" class="card" id="setPerms">
             <div class="card-head"><div><h2>Bağlananların izinleri</h2><p>Bağlı kişiler başına fare/klavye izni Toplantı sayfasından da değiştirilebilir.</p></div></div>
             <div class="rows">
               <label class="row">
@@ -494,7 +515,7 @@
             </details>
           </section>
 
-          <section class="card hide-only">
+          <section data-set="privacy" class="card hide-only" id="setHide">
             <div class="card-head">
               <div><h2>Bağlananlardan gizlenenler</h2><p>Bu programlar ve pencereler bağlananlara giden görüntüde karartılır; bu bilgisayarda normal görünür. Üstüne başka bir pencere gelirse o kısım görünür.</p></div>
               <button class="small" id="hidePick2" type="button">Seç</button>
@@ -512,7 +533,7 @@
             <p class="muted small-note hidden" id="hideEmpty">Başka gizlenen program yok.</p>
           </section>
 
-          <section class="card" id="adminSection">
+          <section data-set="security" class="card" id="adminSection">
             <div class="card-head"><div><h2>Yönetici (UAC)</h2></div></div>
             <div class="rows">
               <div class="row static">
@@ -525,17 +546,47 @@
             </div>
           </section>
 
-          <section class="card">
-            <div class="card-head"><div><h2>Hakkında</h2></div></div>
+          <section data-set="about" class="card" id="setAbout">
+            <div class="card-head"><div><h2>Meetdesk</h2><p>Uzaktan erişim, toplantı ve oyun. Bir bilgisayara ID'siyle bağlanıp ekranını görebilir, fare ve klavyesini kullanabilirsin. Birden fazla kişi aynı ekranı izleyip sohbet edebilir, ekrana çizebilir.</p></div></div>
             <div class="rows">
               <div class="row static">
                 <span class="row-text">
-                  <span class="row-title">Meetdesk <span id="appVersion"></span></span>
-                  <span class="row-hint" id="updState">Güncellemeler GitHub'dan denetlenir.</span>
+                  <span class="row-title">Sürüm <span id="appVersion" class="mono"></span></span>
+                  <span class="row-hint" id="updState">Güncellemeler GitHub'dan denetlenir. Yeni sürüm çıkınca burada ve sol altta "Güncelle" düğmesi belirir.</span>
                 </span>
-                <button class="small" id="updCheck" type="button">Güncellemeleri denetle</button>
+                <span class="row-acts">
+                  <button class="small" id="updCheck" type="button">Güncellemeleri denetle</button>
+                  <button class="primary small hidden" id="updInstall2" type="button">Güncelle</button>
+                </span>
+              </div>
+              <div class="row static">
+                <span class="row-text">
+                  <span class="row-title">Sürüm notları</span>
+                  <span class="row-hint">Her sürümde neyin değiştiği.</span>
+                </span>
+                <a class="btn-like" href="https://github.com/mustafaomereser/meetdesk/releases" target="_blank" rel="noopener">GitHub'da aç</a>
               </div>
             </div>
+          </section>
+
+          <section data-set="about" class="card">
+            <div class="card-head"><div><h2>Bağlantı ve gizlilik</h2></div></div>
+            <ul class="about-list">
+              <li><b>Doğrudan bağlantı:</b> Görüntü, ses ve kontrol iki bilgisayar arasında doğrudan ve şifreli (WebRTC) akar. Buluşma sunucusu yalnızca iki tarafın birbirini bulmasını sağlar.</li>
+              <li><b>Tünel:</b> Ağ doğrudan bağlantıya izin vermezse bağlantı Cloudflare tüneli üzerinden (HTTPS) kurulur. İzleme ekranının üstünde hangisinin kullanıldığı yazar.</li>
+              <li><b>Kim bağlanabilir:</b> Yalnızca ID'yi ve şifreyi bilen ya da isteğini senin onayladığın kişi. Bağlı olan herkes Bağlan sayfasının üstünde görünür; tek tıkla çıkarabilirsin.</li>
+              <li><b>Ne görünmez:</b> Meetdesk'in kendi pencereleri ve Gizlilik sekmesinde seçtiğin programlar bağlananlara karartılmış gider.</li>
+            </ul>
+          </section>
+
+          <section data-set="about" class="card">
+            <div class="card-head"><div><h2>Kullanılan açık kaynak bileşenler</h2></div></div>
+            <ul class="about-list">
+              <li><b>FFmpeg</b> (LGPL/GPL): görüntü ve ses kodlama. Bilgisayarda yoksa ilk açılışta indirilir.</li>
+              <li><b>Pion WebRTC</b> (MIT): doğrudan bağlantı.</li>
+              <li><b>cloudflared</b> (Apache 2.0): yedek tünel.</li>
+              <li><b>ViGEmClient</b> (MIT): sanal oyun kolu; ayrıntısı Oyun sayfasında.</li>
+            </ul>
           </section>
         </div>
       </section>

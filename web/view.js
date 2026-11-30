@@ -947,7 +947,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '2026-11-30.snd';
+const VIEW_VER = '2026-11-30.ui';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
