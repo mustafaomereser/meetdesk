@@ -537,11 +537,29 @@ function renderHide(s) {
   const box = $('hideList');
   box.innerHTML = '';
   for (const h of list) {
-    const row = el('div', 'row static');
+    const row = el('div', 'row static hide-row');
     const tx = el('span', 'row-text');
     const what = !h.exe ? `Başlığında “${h.title}” geçen bütün pencereler` : h.title ? `${exeLabel(h.exe)} · bu pencere` : `${exeLabel(h.exe)} · programın tüm pencereleri`;
     tx.append(el('span', 'row-title', h.exe ? h.name : `“${h.title}”`), el('span', 'row-hint', what));
-    row.append(tx, smallBtn('Kaldır', 'Bağlananlara yeniden görünsün', () => api('hide', { exe: h.exe, title: h.title || '', on: false }).catch((e) => toast(e.message)), 'ghost'));
+    const rule = { exe: h.exe, title: h.title || '' };
+    const set = (body) => api('hide', Object.assign({}, rule, body)).catch((e) => { toast(e.message); hideKey = ''; if (state) renderHide(state); });
+    // Görünmesin: karartılır (karartılan tıklanamaz da). Kaldırılırsa görünür, yalnızca tıklanamaz.
+    const chk = (label, title, checked, disabled, onChange) => {
+      const l = el('label', 'chk');
+      l.title = title;
+      const c = document.createElement('input');
+      c.type = 'checkbox'; c.checked = checked; c.disabled = disabled;
+      c.onchange = () => onChange(c.checked);
+      l.append(c, el('span', '', label));
+      return l;
+    };
+    const checks = el('span', 'hide-checks');
+    checks.append(
+      chk('Görünmesin', 'Bağlananlara karartılmış gider', !h.show, false, (v) => set({ on: true, show: !v })),
+      chk('Tıklanamasın', h.show ? 'Bağlanan kişi görür ama tıklayamaz, yazamaz. Kaldırırsan program listeden çıkar.' : 'Görünmeyen programa tıklanamaz', true, !h.show,
+        (v) => { if (!v) set({ on: false }).then(() => toast('Listeden çıkarıldı: bağlananlar görür ve kullanabilir')); }),
+    );
+    row.append(tx, checks, smallBtn('Kaldır', 'Listeden çıkar: bağlananlar görür ve kullanabilir', () => api('hide', { exe: h.exe, title: h.title || '', on: false }).catch((e) => toast(e.message)), 'ghost'));
     box.appendChild(row);
   }
   box.classList.toggle('hidden', !list.length);

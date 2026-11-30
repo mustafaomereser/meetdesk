@@ -393,20 +393,25 @@ func (s *session) ownWindowInput(m *message) bool {
 			return false
 		}
 		dx, dy := s.in.Desktop(m.X, m.Y)
-		if !sysutil.OwnWindowAt(dx, dy) {
+		own := sysutil.OwnWindowAt(dx, dy)
+		if !own && !capture.BlockedAt(dx, dy) {
 			return false
 		}
 		if m.T == "mb" {
 			desktop.ClickBlocked(dx, dy)
 			if s.ownLog.allow(1, 10*time.Second) {
-				log.Printf("%s: Meetdesk penceresine uzaktan tıklama engellendi", s.name)
+				if own {
+					log.Printf("%s: Meetdesk penceresine uzaktan tıklama engellendi", s.name)
+				} else {
+					log.Printf("%s: tıklanamayan programa uzaktan tıklama engellendi", s.name)
+				}
 			}
 		}
 		return true
 	case "k":
-		return m.D && sysutil.OwnForeground()
+		return m.D && (sysutil.OwnForeground() || capture.BlockedForeground())
 	case "txt":
-		return sysutil.OwnForeground()
+		return sysutil.OwnForeground() || capture.BlockedForeground()
 	}
 	return false
 }

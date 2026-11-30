@@ -20,17 +20,25 @@ type HiddenApp struct {
 	Exe   string `json:"exe"`
 	Title string `json:"title,omitempty"`
 	Name  string `json:"name"` // gösterilecek ad
+	// Show: bağlananlar görür ama tıklayamaz/yazamaz (false: karartılır; karartılan da
+	// tıklanamaz).
+	Show bool `json:"show,omitempty"`
 }
 
 func (h HiddenApp) key() string { return h.Exe + "|" + strings.ToLower(h.Title) }
 
 // applyHiddenLocked, listeyi yakalamaya ve arayüze yansıtır. a.mu tutulurken çağrılır.
 func (a *App) applyHiddenLocked() {
-	rules := make([]capture.HideRule, len(a.set.HiddenApps))
-	for i, h := range a.set.HiddenApps {
-		rules[i] = capture.HideRule{Exe: h.Exe, Title: h.Title}
+	var hide, block []capture.HideRule
+	for _, h := range a.set.HiddenApps {
+		r := capture.HideRule{Exe: h.Exe, Title: h.Title}
+		block = append(block, r)
+		if !h.Show {
+			hide = append(hide, r)
+		}
 	}
-	capture.SetHidden(rules)
+	capture.SetHidden(hide)
+	capture.SetBlocked(block)
 	capture.SetHideOwn(!a.set.ShowSelf) // Meetdesk'in kendi pencereleri (şifre, ayarlar): varsayılan karartılır
 	a.st.HiddenApps = append([]HiddenApp{}, a.set.HiddenApps...)
 	a.st.HideSupported = capture.HideSupported
@@ -56,6 +64,7 @@ func (a *App) handleHide(w http.ResponseWriter, r *http.Request) {
 		Title string `json:"title"`
 		Name  string `json:"name"`
 		On    bool   `json:"on"`
+		Show  bool   `json:"show"` // görünsün, yalnızca tıklanamasın
 	}
 	if err := readJSON(r, &body); err != nil {
 		http.Error(w, err.Error(), 400)
@@ -81,16 +90,24 @@ func (a *App) handleHide(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = exe
 	}
-	rule := HiddenApp{Exe: exe, Title: title, Name: name}
+	rule := HiddenApp{Exe: exe, Title: title, Name: name, Show: body.Show}
 	a.mu.Lock()
-	a.set.HiddenApps = slices.DeleteFunc(a.set.HiddenApps, func(h HiddenApp) bool { return h.key() == rule.key() })
-	if body.On {
+	i := slices.IndexFunc(a.set.HiddenApps, func(h HiddenApp) bool { return h.key() == rule.key() })
+	switch {
+	case body.On && i >= 0:
+		if strings.TrimSpace(body.Name) == "" {
+			rule.Name = a.set.HiddenApps[i].Name // yalnızca görünürlük değişti: ad kalsın
+		}
+		a.set.HiddenApps[i] = rule // sırası değişmesin
+	case body.On:
 		if len(a.set.HiddenApps) >= 50 {
 			a.mu.Unlock()
 			http.Error(w, "En çok 50 program gizlenebilir.", 400)
 			return
 		}
 		a.set.HiddenApps = append(a.set.HiddenApps, rule)
+	case i >= 0:
+		a.set.HiddenApps = slices.Delete(a.set.HiddenApps, i, i+1)
 	}
 	a.saveSettingsLocked()
 	a.applyHiddenLocked()

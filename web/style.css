@@ -989,6 +989,13 @@ body.panel .live-strip { display: none; }
 .tab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); display: inline-block; }
 .tab-dot.hidden { display: none; }
 body.no-hide .set-nav .hide-only { display: none; }
+/* Gizlenenler: satırda Görünmesin / Tıklanamasın kutuları */
+.hide-row { flex-wrap: wrap; }
+.hide-row .row-text { flex: 1 1 260px; }
+.hide-checks { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); cursor: pointer; white-space: nowrap; }
+.chk input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.chk input:disabled, .chk input:disabled + span { cursor: default; opacity: .6; }
 #page-settings .card.tab-off { display: none; }
 .about-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; color: var(--muted); font-size: 13.5px; line-height: 1.55; }
 .about-list b { color: var(--text); font-weight: 500; }

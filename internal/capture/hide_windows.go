@@ -35,6 +35,8 @@ var (
 	procGetWindowTextW           = user32.NewProc("GetWindowTextW")
 	procGetWindow                = user32.NewProc("GetWindow")
 	procGetAncestor              = user32.NewProc("GetAncestor")
+	procWindowFromPointCap       = user32.NewProc("WindowFromPoint")
+	procGetForegroundWindowCap   = user32.NewProc("GetForegroundWindow")
 	procDwmGetWindowAttribute    = dwmapi.NewProc("DwmGetWindowAttribute")
 )
 
@@ -55,10 +57,14 @@ var (
 	hideMu    sync.Mutex
 	hideRules []HideRule
 	hideAny   atomic.Bool
-	hideOwn   atomic.Bool // bu uygulamanın kendi pencereleri (şifre, ayarlar) her zaman gizli
-	ownPID    = windows.GetCurrentProcessId()
-	exeCache  = map[uint32]string{}
-	exeAt     time.Time
+	// blockRules: uzaktan tıklanamayan / yazılamayan programlar (karartılanlar ve yalnızca
+	// "tıklanamasın" denenler).
+	blockRules []HideRule
+	blockAny   atomic.Bool
+	hideOwn    atomic.Bool // bu uygulamanın kendi pencereleri (şifre, ayarlar) her zaman gizli
+	ownPID     = windows.GetCurrentProcessId()
+	exeCache   = map[uint32]string{}
+	exeAt      time.Time
 )
 
 // SetHideOwn, bu uygulamanın kendi pencerelerinin (ana pencere, oturum paneli) bağlananlara
@@ -87,6 +93,51 @@ func SetHidden(rules []HideRule) {
 	hideAny.Store(len(hideRules) > 0)
 }
 
+// SetBlocked, uzaktan tıklanamayan (ve öndeyken yazılamayan) programları ayarlar.
+func SetBlocked(rules []HideRule) {
+	hideMu.Lock()
+	defer hideMu.Unlock()
+	blockRules = blockRules[:0:0]
+	for _, r := range rules {
+		r.Exe = strings.ToLower(strings.TrimSpace(r.Exe))
+		r.Title = strings.ToLower(strings.TrimSpace(r.Title))
+		if r.Exe != "" || r.Title != "" {
+			blockRules = append(blockRules, r)
+		}
+	}
+	blockAny.Store(len(blockRules) > 0)
+}
+
+func blockedWindow(h uintptr) bool {
+	if h == 0 || !blockAny.Load() {
+		return false
+	}
+	if root, _, _ := procGetAncestor.Call(h, 2 /* GA_ROOT */); root != 0 {
+		h = root
+	}
+	hideMu.Lock()
+	defer hideMu.Unlock()
+	return matchRules(h, blockRules)
+}
+
+// BlockedAt, masaüstündeki noktadaki pencere uzaktan tıklanamayan bir programın mı.
+func BlockedAt(x, y int) bool {
+	if !blockAny.Load() {
+		return false
+	}
+	h, _, _ := procWindowFromPointCap.Call(uintptr(uint32(int32(x))) | uintptr(uint32(int32(y)))<<32)
+	return blockedWindow(h)
+}
+
+// BlockedForeground, öndeki (klavyenin gittiği) pencere uzaktan yazılamayan bir programın mı.
+func BlockedForeground() bool {
+	if !blockAny.Load() {
+		return false
+	}
+	h, _, _ := procGetForegroundWindowCap.Call()
+	return blockedWindow(h)
+}
+
 // ownWindow, pencere bu uygulamanın normal (bindirme olmayan) penceresi mi.
 func ownWindow(hwnd uintptr) bool {
 	var pid uint32
@@ -100,14 +151,16 @@ func windowTitle(hwnd uintptr) string {
 	return windows.UTF16ToString(buf[:n])
 }
 
-// matchLocked, pencere bir kurala uyuyor mu. hideMu tutulurken çağrılır.
-func matchLocked(hwnd uintptr) bool {
+// matchLocked, pencere bir gizleme kuralına uyuyor mu. hideMu tutulurken çağrılır.
+func matchLocked(hwnd uintptr) bool { return matchRules(hwnd, hideRules) }
+
+func matchRules(hwnd uintptr, rules []HideRule) bool {
 	e, pid := appExe(hwnd)
 	if pid == ownPID {
 		return false
 	}
 	title, loaded := "", false
-	for _, r := range hideRules {
+	for _, r := range rules {
 		if r.Exe != "" && r.Exe != e {
 			continue
 		}
