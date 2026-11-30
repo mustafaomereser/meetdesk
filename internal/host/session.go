@@ -496,10 +496,11 @@ func (s *session) sendDisplays(ctx context.Context) error {
 
 // rtpVideo, bu bağlantıda RTP görüntü kullanılacaksa video izini döner: oyun modu açık,
 // bağlantı doğrudan ve izleyici video alıcısı açmış.
+// rtpVideo: izleyici video alıcısı açtıysa (doğrudan bağlantı, yeni sayfa) görüntü her
+// zaman video kanalından gider. İyi ağda veri kanalı kadar iyidir; kayıplı/dalgalı ağda
+// (mobil veri) tek kayıp paket görüntüyü bekletmez, bu yüzden ayrıca "kötü bağlantıyı
+// algılayıp geçme" gerekmez.
 func (s *session) rtpVideo() *rtpVideo {
-	if !s.srv.gameMode() {
-		return nil
-	}
 	if c, ok := s.c.(interface{ rtp() *rtpVideo }); ok {
 		return c.rtp()
 	}
@@ -884,7 +885,7 @@ func (s *session) h264Loop(ctx context.Context) error {
 	hub, sub := s.srv.videoSub(hubKey{d: d, q: q, game: game}, bin, enc)
 	defer hub.unsubscribe(sub)
 	if rv := s.rtpVideo(); rv != nil {
-		return s.rtpLoop(ctx, rv, hub, sub, d, q)
+		return s.rtpLoop(ctx, rv, hub, sub, d, q, game)
 	}
 	s.keyframe.Store(false)
 	clearChan(s.vack)
@@ -999,10 +1000,10 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// rtpLoop, oyun modunda kodlanan kareleri RTP video izinden gönderir (bkz. rtpvideo.go).
+// rtpLoop, kodlanan kareleri RTP video izinden gönderir (bkz. rtpvideo.go).
 // Akış penceresi yoktur: kayıp paketleri tarayıcı yeniden ister, kareler bekletilmez.
 // Bit hızı, izleyicinin gösterdiği karelerin gecikmesine (gönderim → ekranda) göre ayarlanır.
-func (s *session) rtpLoop(ctx context.Context, rv *rtpVideo, hub *videoHub, sub *hubSub, d capture.Display, q int32) error {
+func (s *session) rtpLoop(ctx context.Context, rv *rtpVideo, hub *videoHub, sub *hubSub, d capture.Display, q int32, game bool) error {
 	s.rtpOn.Store(true)
 	defer s.rtpOn.Store(false)
 	s.keyframe.Store(false)
@@ -1028,9 +1029,14 @@ func (s *session) rtpLoop(ctx context.Context, rv *rtpVideo, hub *videoHub, sub 
 		case <-s.poke:
 		case <-tick.C:
 		case <-rv.pli:
-			// Kurtarılamayan kayıp: anahtar kare (oyun modunda kodlayıcı saniyede bir üretir).
+			// Kurtarılamayan kayıp: anahtar kare. Oyun modunda kodlayıcı saniyede bir üretir;
+			// normalde anahtar kare seyrek olduğundan hemen istenir (görüntü donmasın).
 			dPLI++
-			hub.requestKey()
+			if game {
+				hub.requestKey()
+			} else {
+				hub.joinReq.Store(true)
+			}
 		case a := <-s.rack:
 			if a.has {
 				if at, ok := sent.take(a.ts); ok {
@@ -1070,7 +1076,7 @@ func (s *session) rtpLoop(ctx context.Context, rv *rtpVideo, hub *videoHub, sub 
 		hub.poke()
 		if restart, err := s.applyRequests(ctx); err != nil {
 			return err
-		} else if restart || s.quality.Load() != q || !s.srv.gameMode() {
+		} else if restart || s.quality.Load() != q || s.srv.gameMode() != game {
 			return errRestart
 		}
 		if s.keyframe.Swap(false) {
@@ -1082,8 +1088,8 @@ func (s *session) rtpLoop(ctx context.Context, rv *rtpVideo, hub *videoHub, sub 
 		}
 		if time.Since(dAt) >= 10*time.Second {
 			el := time.Since(dAt).Seconds()
-			log.Printf("%s: oyun akışı (RTP) %dx%d, %.0f kare/sn gönderildi, %d anahtar kare isteği, gecikme %v (en düşük %v), %.1f Mbps",
-				s.name, w, h, float64(dSent)/el, dPLI, fl.rtt.Round(time.Millisecond), fl.floor.Round(time.Millisecond), float64(rate)/1e6)
+			log.Printf("%s: %s (RTP) %dx%d, %.0f kare/sn gönderildi, %d anahtar kare isteği, gecikme %v (en düşük %v), %.1f Mbps",
+				s.name, map[bool]string{true: "oyun akışı", false: "görüntü"}[game], w, h, float64(dSent)/el, dPLI, fl.rtt.Round(time.Millisecond), fl.floor.Round(time.Millisecond), float64(rate)/1e6)
 			dSent, dPLI, dAt = 0, 0, time.Now()
 		}
 	}
