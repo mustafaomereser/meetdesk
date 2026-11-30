@@ -637,25 +637,31 @@ function toast(msg, ms) {
 // ---- monitörler ----
 
 function renderDisplays(list, cur) {
-  const sel = $('display');
-  sel.innerHTML = '';
+  // Monitörler düğme olarak: [ekran simgesi] 1  1920×1080; seçili olan dolu.
+  const box = $('display');
+  box.innerHTML = '';
   list.forEach((d, i) => {
-    const o = document.createElement('option');
-    o.value = i;
-    o.textContent = `Ekran ${i + 1} · ${d.w}×${d.h}${d.primary ? ' · ana' : ''}`;
-    sel.appendChild(o);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'vdisp-b' + (i === (cur | 0) ? ' on' : '');
+    b.title = `${i + 1}. monitör · ${d.w}×${d.h}${d.primary ? ' · ana monitör' : ''}`;
+    b.setAttribute('aria-pressed', i === (cur | 0) ? 'true' : 'false');
+    b.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1.5"/><path d="M6 14h4M8 11v3"/></svg>' +
+      `<b>${i + 1}.</b><small class="mono">${d.w}×${d.h}</small>`;
+    b.onclick = () => {
+      if (b.classList.contains('on')) return;
+      for (const x of box.children) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }
+      send({ t: 'disp', i });
+      b.blur();
+      canvas.focus();
+    };
+    box.appendChild(b);
   });
-  sel.value = String(cur);
-  sel.classList.toggle('hidden', list.length < 2);
+  box.classList.toggle('hidden', list.length < 2);
   inkDisp = cur | 0;
   inkDirty = true;
 }
 
-$('display').onchange = (e) => {
-  send({ t: 'disp', i: +e.target.value });
-  e.target.blur();
-  canvas.focus();
-};
 
 // ---- pano ----
 // Bu bilgisayarın panosu yerel uygulama üzerinden okunur/yazılır (tarayıcı izni gerekmez).
@@ -1007,7 +1013,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1796059020';
+const VIEW_VER = '1796059261';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;

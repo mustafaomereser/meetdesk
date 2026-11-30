@@ -336,11 +336,25 @@ body.viewer { display: flex; flex-direction: column; height: 100vh; height: 100d
 .vbar .vctl { display: flex; align-items: center; gap: 8px; flex: none; }
 
 .vdisp {
-  height: 30px; max-width: 230px; padding: 0 30px 0 12px;
-  background-color: var(--surface-2); border: 1px solid var(--line); border-radius: 9999px;
-  font-size: 12.5px; font-weight: 500; cursor: pointer;
+  display: flex; gap: 2px; padding: 2px; flex: none;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
 }
-.vdisp:hover { border-color: var(--line-2); background-color: #2e3236; }
+.vdisp.hidden { display: none; }
+.vdisp-b {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+  background: transparent; border: 1px solid transparent; border-radius: 8px;
+  color: var(--muted); font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.vdisp-b svg { width: 15px; height: 15px; flex: none; }
+.vdisp-b b { font-weight: 600; }
+.vdisp-b small { font-size: 11px; color: var(--faint); }
+.vdisp-b:hover { background: var(--surface-2); color: var(--text); }
+.vdisp-b.on { background: var(--surface-2); border-color: var(--line-2); color: var(--text); }
+.vdisp-b.on svg { color: var(--accent); }
+.vdisp-b.on small { color: var(--muted); }
+/* Menü (telefon/dar ekran): monitörler tam genişlikte, eşit bölünmüş */
+body.menu-open .vctl > .vdisp { width: 100%; }
+body.menu-open .vctl > .vdisp .vdisp-b { flex: 1; justify-content: center; height: 40px; font-size: 14px; }
 
 .vset { position: relative; }
 .vset summary {
