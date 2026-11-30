@@ -133,6 +133,7 @@ type State struct {
 	HideSupported bool        `json:"hideSupported"` // program gizleme bu sistemde var mı
 
 	GameMode bool      `json:"gameMode"` // oyun modu (düşük gecikmeli görüntü)
+	ShowSelf bool      `json:"showSelf"` // Meetdesk pencereleri bağlananlara görünüyor
 	Pad      PadInfo   `json:"pad"`      // sanal oyun kolu (ViGEmBus) durumu
 	Pads     []PadUser `json:"pads"`     // şu an sanal kol kullanan bağlı kişiler
 }
@@ -436,6 +437,13 @@ func (a *App) confirm(ctx context.Context, remote, name string) bool {
 
 	go sysutil.Attention(WindowTitle)
 	go a.attention("conn", AppName, name+" bağlanmak istiyor.", true)
+	// İstek sağ alttaki küçük pencerede (oturum paneli) Kabul et / Reddet ile görünür: ana
+	// pencere kapalı ya da arkada olsa da kaçmaz. Panel yalnızca istek için açıldıysa ve kimse
+	// bağlanmadıysa istek bitince kapanır.
+	openedForReq := a.trayOn && !panelOpen()
+	if a.trayOn {
+		go a.showPanel()
+	}
 
 	var ok bool
 	select {
@@ -450,7 +458,11 @@ func (a *App) confirm(ctx context.Context, remote, name string) bool {
 		a.st.Pending = nil
 	}
 	a.broadcastLocked()
+	nobody := len(a.st.Sessions) == 0
 	a.mu.Unlock()
+	if openedForReq && !ok && nobody {
+		closePanel()
+	}
 	return ok
 }
 

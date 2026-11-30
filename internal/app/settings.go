@@ -32,6 +32,7 @@ type Settings struct {
 	QuitOnClose    bool `json:"quitOnClose"`    // ana pencere kapanınca uygulamadan çık (varsayılan: arka planda çalış)
 	AllowDraw      bool `json:"allowDraw"`      // bağlananlar izin istemeden çizebilir (varsayılan: kapalı)
 	GameMode       bool `json:"gameMode"`       // oyun modu: düşük gecikmeli, yüksek bit hızlı görüntü
+	ShowSelf       bool `json:"showSelf"`       // Meetdesk'in kendi pencereleri bağlananlara görünür (varsayılan: karartılır)
 
 	HiddenApps []HiddenApp `json:"hiddenApps,omitempty"` // bağlananlara karartılarak gösterilen programlar
 
@@ -78,6 +79,7 @@ func (a *App) syncStateLocked() {
 	a.st.QuitOnClose = a.set.QuitOnClose
 	a.st.AllowDraw = a.set.AllowDraw
 	a.st.GameMode = a.set.GameMode
+	a.st.ShowSelf = a.set.ShowSelf
 	a.st.MaxViewers = a.maxViewersLocked()
 	a.applyHiddenLocked()
 }
@@ -178,6 +180,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		QuitOnClose    *bool `json:"quitOnClose"`
 		AllowDraw      *bool `json:"allowDraw"`
 		GameMode       *bool `json:"gameMode"`
+		ShowSelf       *bool `json:"showSelf"`
 		MaxViewers     *int  `json:"maxViewers"`
 		AutoStart      *bool `json:"autoStart"`
 	}
@@ -209,6 +212,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	set(&a.set.QuitOnClose, body.QuitOnClose)
 	set(&a.set.AllowDraw, body.AllowDraw)
 	set(&a.set.GameMode, body.GameMode)
+	set(&a.set.ShowSelf, body.ShowSelf)
 	if body.MaxViewers != nil {
 		a.set.MaxViewers = min(max(*body.MaxViewers, 1), 30)
 	}

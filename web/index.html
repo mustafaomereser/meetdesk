@@ -499,8 +499,17 @@
               <div><h2>Bağlananlardan gizlenenler</h2><p>Bu programlar ve pencereler bağlananlara giden görüntüde karartılır; bu bilgisayarda normal görünür. Üstüne başka bir pencere gelirse o kısım görünür.</p></div>
               <button class="small" id="hidePick2" type="button">Seç</button>
             </div>
+            <div class="rows">
+              <label class="row" for="hideSelf">
+                <span class="row-text">
+                  <span class="row-title">Meetdesk</span>
+                  <span class="row-hint">Bu programın pencereleri (şifre, ayarlar, sohbet). Kapatırsan bağlananlar Meetdesk'i de görür; ekranı gösterip anlatırken işe yarar.</span>
+                </span>
+                <input type="checkbox" class="switch" id="hideSelf" checked>
+              </label>
+            </div>
             <div class="rows" id="hideList"></div>
-            <p class="muted small-note hidden" id="hideEmpty">Henüz gizlenen bir şey yok.</p>
+            <p class="muted small-note hidden" id="hideEmpty">Başka gizlenen program yok.</p>
           </section>
 
           <section class="card" id="adminSection">

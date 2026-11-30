@@ -453,6 +453,7 @@ $('hideModal').onclick = (e) => { if (e.target === $('hideModal')) closeHide(); 
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && hideOpen) closeHide(); });
 let hideKey = '';
 function renderHide(s) {
+  if (document.activeElement !== $('hideSelf')) $('hideSelf').checked = !s.showSelf;
   document.body.classList.toggle('no-hide', !s.hideSupported);
   const list = s.hiddenApps || [];
   const nm = (h) => h.exe ? h.name : `“${h.title}”`;
@@ -477,6 +478,7 @@ function renderHide(s) {
   $('hideEmpty').classList.toggle('hidden', !!list.length);
 }
 
+$('hideSelf').onchange = (e) => api('settings', { showSelf: !e.target.checked }).catch((err) => { toast(err.message); e.target.checked = !e.target.checked; });
 $('privacySw').onchange = (e) => api('host/privacy', { on: e.target.checked }).catch((err) => { toast(err.message); e.target.checked = !e.target.checked; });
 $('stageStop').onclick = () => api('host/stagestop').catch((e) => toast(e.message));
 $('recvFolder').onclick = (e) => { e.preventDefault(); api('files/reveal', {}).catch((err) => toast(err.message)); };

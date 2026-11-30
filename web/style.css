@@ -908,6 +908,10 @@ body.touch.side-open .fabs { display: none; }
 .avatar.host::before { content: ""; width: 12px; height: 8px; border: 2px solid var(--muted); border-radius: 2px; }
 #voiceRow.me-speaking .row-title::after { content: "konuşuyorsun"; margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--ok); }
 body.panel .meet-grid { align-items: stretch; }
+/* Bağlantı isteği sağ alttaki pencerede: alta yaslı, büyük düğmeler */
+body.panel .modal { align-items: flex-end; padding: 10px; }
+body.panel .dialog { padding: 18px; }
+body.panel .dialog-actions button { flex: 1; min-height: 40px; }
 
 /* ---- sağ alttaki oturum paneli: sekmeli, sayfa kaymaz ---- */
 .ptabs { display: none; }
