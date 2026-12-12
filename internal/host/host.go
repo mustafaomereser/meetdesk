@@ -64,6 +64,11 @@ type Server struct {
 	OnAsk func(sid int, name, kind string)
 	// OnFile, bağlanan kişiden bir dosya alınıp kaydedilince çağrılır.
 	OnFile func(sid int, from, path string, size int64)
+	// OnFiles, dosya listeleri değişince çağrılır: bağlananların sunduğu (indirilmeyi bekleyen)
+	// dosyalar ve bu bilgisayarın paylaştıkları. fresh, yeni sunulan dosyadır (yoksa nil).
+	OnFiles func(in []FileOffer, out []SharedFile, fresh *FileOffer)
+	// AutoFiles true dönerse sunulan dosyalar sorulmadan indirilir (nil: sorulur).
+	AutoFiles func() bool
 	// OnFileProgress, süren dosya aktarımlarının durumunu bildirir (saniyede birkaç kez;
 	// bitince ya da iptal edilince End ile bir kez daha).
 	OnFileProgress func(p FileProgress)
@@ -84,11 +89,12 @@ type Server struct {
 	mu         sync.Mutex
 	sessions   map[int]*member // bağlı kişiler (sid -> oturum)
 	nextSID    int
-	ink        inkStore // ekrana çizimler (sonradan katılana da gönderilir)
-	privacy    bool     // gizlilik modu açık
-	privacyBy  int      // açan kişi (ayrılınca kapanır)
-	presenter  int      // monitörünü herkesin takip ettiği kişi (0: yok)
-	stageBy    int      // ekranını toplantıya açan kişi (0: yok)
+	board      fileBoard // dosya listesi
+	ink        inkStore  // ekrana çizimler (sonradan katılana da gönderilir)
+	privacy    bool      // gizlilik modu açık
+	privacyBy  int       // açan kişi (ayrılınca kapanır)
+	presenter  int       // monitörünü herkesin takip ettiği kişi (0: yok)
+	stageBy    int       // ekranını toplantıya açan kişi (0: yok)
 	stageID    string
 	stageKey   string
 	chatLog    []ChatMsg // toplantının sohbet geçmişi (herkes çıkınca silinir)
@@ -189,6 +195,7 @@ type message struct {
 	// Toplantı
 	On   bool   `json:"on,omitempty"`
 	FID  string `json:"fid,omitempty"`
+	OID  string `json:"oid,omitempty"` // dosya listesindeki numara
 	Size int64  `json:"size,omitempty"`
 	N    int64  `json:"n,omitempty"`
 	Data string `json:"data,omitempty"`
@@ -643,7 +650,7 @@ func (s *Server) serve(c Conn, remote string) {
 			mb.sess = nil
 		}
 		s.mu.Unlock()
-		sess.files.closeAll()
+		s.filesGone(sess)
 		s.sessionGone(sid)
 		s.sendPeople()
 	}()

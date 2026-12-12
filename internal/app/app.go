@@ -102,7 +102,10 @@ type State struct {
 	Concurrent  bool                `json:"concurrent"` // aynı anda kullanım (simülasyon modu)
 	Sessions    []Session           `json:"sessions"`
 	Chat        []host.ChatMsg      `json:"chat"`
-	Received    []RecvFile          `json:"received"`  // bağlananlardan alınan dosyalar
+	Received    []RecvFile          `json:"received"` // bağlananlardan alınan dosyalar
+	Offers      []host.FileOffer    `json:"offers"`   // bağlananların sunduğu, indirilmeyi bekleyen dosyalar
+	Shared      []host.SharedFile   `json:"shared"`   // bu bilgisayarın paylaştığı dosyalar
+	AutoFiles   bool                `json:"autoFiles"`
 	Transfers   []host.FileProgress `json:"transfers"` // süren dosya aktarımları
 	Privacy     bool                `json:"privacy"`   // gizlilik modu (ekran karartıldı)
 	Stage       string              `json:"stage"`     // toplantıda ekranını paylaşan kişi (boş: yok)
@@ -244,7 +247,7 @@ func New(o Options) *App {
 		Auth: a.checkPassword, Confirm: a.confirm, OnSession: a.onSession,
 		Video: a.videoInfo, Concurrent: a.concurrent, Perms: a.permissions,
 		Browser: a.browserAllowed, WebFS: web.FS, OnRTC: a.pushRTC, MaxViewers: a.maxViewers,
-		OnChat: a.onChat, OnAsk: a.onAsk, OnFile: a.onFile, OnFileProgress: a.onFileProgress, OnPrivacy: a.onPrivacy, FileDir: fileDir,
+		OnChat: a.onChat, OnAsk: a.onAsk, OnFile: a.onFile, OnFileProgress: a.onFileProgress, OnFiles: a.onFiles, AutoFiles: a.autoFiles, OnPrivacy: a.onPrivacy, FileDir: fileDir,
 		Guest: a.isMeetingKey, PasswordOnly: a.passwordOnly, OnStage: a.onStage, GameMode: a.gameMode, OnPad: a.onPad, Displays: a.filterDisplays,
 	}
 	a.peers.load(o.DataDir)
@@ -323,6 +326,7 @@ func (a *App) Run() error {
 		a.uiAddr = ul.Addr().String()
 		go (&http.Server{Handler: a.uiHandler(), ReadHeaderTimeout: 10 * time.Second}).Serve(ul)
 		log.Printf("arayüz: http://%s/", a.uiAddr)
+		go cleanSendTemp()
 		a.startTray()
 		// Sistemle başlatıldıysa ve tepsi simgesi varsa pencere açılmaz; simgeden açılır.
 		if !(a.opts.AutoStart && a.trayOn) {
@@ -343,6 +347,7 @@ func (a *App) Run() error {
 		closeBrowser(a.browser)
 	}
 	a.host.Kick()
+	a.host.UnshareFile("") // paylaşılan dosyaların geçici kopyaları silinsin
 	cancel()
 	select {
 	case <-tunDone:
@@ -783,6 +788,9 @@ func (a *App) uiHandler() http.Handler {
 	mux.HandleFunc("POST /api/displays", a.handleDisplaySet)
 	mux.HandleFunc("POST /api/sharewin", a.handleShareWin)
 	mux.HandleFunc("POST /api/files/send", a.handleFileSend)
+	mux.HandleFunc("POST /api/files/accept", a.handleFileAccept)
+	mux.HandleFunc("POST /api/files/decline", a.handleFileDecline)
+	mux.HandleFunc("POST /api/files/unshare", a.handleFileUnshare)
 	mux.HandleFunc("POST /api/files/save", a.handleFileSave)
 	mux.HandleFunc("POST /api/share", a.handleShare)
 	mux.HandleFunc("POST /api/call/state", a.handleCallState)

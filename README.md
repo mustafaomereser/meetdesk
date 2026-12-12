@@ -74,9 +74,11 @@ Go ile yazılmış uzaktan erişim ve toplantı aracı (Windows ve macOS); eski 
   - Yalnızca gizlenen pencere karartılır, ekranın geri kalanına dokunulmaz. Gizlenen pencerenin küçültme/büyütme animasyonları kapatılır (anında küçülür/açılır), görev çubuğu önizlemesinde ve Alt+Tab'da içeriği yerine simgesi görünür; gizleme kalkınca hepsi eski hâline döner.
   - Toplantı > Araçlar > Pencere gizle ya da Ayarlar > Bağlananlardan gizlenenler. Liste kalıcıdır.
 - **Dosya aktarımı:**
-  - İki yönlü, sürükle-bırakla.
-  - Alınan dosyalar İndirilenler/Meetdesk klasörüne kaydedilir.
-  - Dosya alma Ayarlar'dan kapatılabilir.
+  - İki yönlü, sürükle-bırakla. Seçilen dosya karşının listesine düşer; içeriği ancak karşı taraf **İndir**'e basınca gider. İstenmemiş dosya diske yazılmaz (alan tarafta denetlenir, eski sürümle bağlanan için de geçerlidir).
+  - Bu bilgisayarın paylaştığı dosyaları sonradan bağlananlar da listede görür; istenen dosya listeden kaldırılabilir.
+  - İndirilenler, İndirilenler/Meetdesk klasörüne kaydedilir.
+  - Bilgisayarın başında kimse yokken dosya atabilmek için Ayarlar > **Gelen dosyaları sormadan indir** (varsayılan kapalı). Dosya alma tamamen de kapatılabilir.
+  - İzleme penceresinde Ctrl+V ile yapıştırılan dosyalar listeye düşmez, doğrudan yapıştırılır; fare/klavye izni ister.
 - **Sesli görüşme:**
   - WebRTC ile, mikrofon izni ister.
   - Toplantıda bağlanılan bilgisayar herkesin sesini birleştirir, herkes herkesi duyar.

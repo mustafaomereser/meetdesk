@@ -118,6 +118,8 @@ func (s *Server) handleMeeting(ctx context.Context, sess *session, m *message) b
 		s.setPresenter(sess, m.On)
 	case "fs", "fc", "fe", "fx":
 		s.recvFile(ctx, sess, m)
+	case "fo", "fg", "fox", "fcap":
+		s.offerMessage(ctx, sess, m)
 	case "fa":
 		sess.files.ack(m.FID, m.N)
 	case "present":
@@ -337,6 +339,7 @@ type inFile struct {
 	// değil geçici klasöre yazılır ve hepsi gelince panoya konup yapıştırılır.
 	paste string
 	pn    int
+	offer *FileOffer // listeden indirilen dosya (yapıştırmada nil)
 }
 
 // pasteDir, yapıştırılacak dosyaların geçici klasörü (grup başına ayrı). Bir günden eski gruplar
@@ -416,14 +419,16 @@ func (fs *fileState) ack(fid string, n int64) {
 	}
 }
 
-func (fs *fileState) closeAll() {
+func (fs *fileState) closeAll() (fids []string) {
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
-	for _, f := range fs.in {
+	for fid, f := range fs.in {
 		f.f.Close()
 		os.Remove(f.tmp)
+		fids = append(fids, fid)
 	}
 	fs.in = nil
+	return fids
 }
 
 // safeName, dosya adını klasör ayıracı ve tehlikeli karakterlerden arındırır.
@@ -476,38 +481,32 @@ func (s *Server) recvFile(ctx context.Context, sess *session, m *message) {
 			reject("Dosya çok büyük (en fazla 8 GB).")
 			return
 		}
-		dir := s.FileDir()
-		if m.Paste != "" {
+		var offer *FileOffer
+		switch {
+		case m.Paste != "":
+			// Ctrl+V ile yapıştırma listeye düşmez, hemen iner; bu yüzden fare/klavye izni ister
+			// (yoksa izni olmayan biri listeyi bu yolla atlardı).
+			if !sess.allowed().Control {
+				reject("Dosya yapıştırmak için fare/klavye izni gerekir.")
+				return
+			}
 			if m.PN <= 0 || m.PN > 500 {
 				reject("Geçersiz yapıştırma.")
 				return
 			}
-			dir = pasteDir(sess.sid, m.Paste)
-		}
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			reject("Dosya kaydedilemiyor.")
+		case m.OID == "":
+			// Eski izleyici doğrudan gönderiyor: listeye düşer, "İndir"e kadar onay verilmez.
+			c := *m
+			s.addOffer(ctx, sess, &FileOffer{Name: safeName(m.Name), Size: m.Size, legacy: &c})
 			return
+		default:
+			offer = s.findOffer(func(o *FileOffer) bool { return o.sess == sess && o.oid == m.OID && o.Get })
+			if offer == nil || offer.Size != m.Size {
+				reject("Bu dosya istenmedi.")
+				return
+			}
 		}
-		f, err := os.CreateTemp(dir, ".meetdesk-*.part")
-		if err != nil {
-			reject("Dosya kaydedilemiyor.")
-			return
-		}
-		fs.mu.Lock()
-		if fs.in == nil {
-			fs.in = map[string]*inFile{}
-		}
-		if len(fs.in) >= 8 {
-			fs.mu.Unlock()
-			f.Close()
-			os.Remove(f.Name())
-			reject("Aynı anda çok fazla dosya.")
-			return
-		}
-		fs.in[m.FID] = &inFile{f: f, tmp: f.Name(), name: safeName(m.Name), size: m.Size, rep: time.Now(), paste: m.Paste, pn: m.PN}
-		fs.mu.Unlock()
-		reply(map[string]any{"t": "fa", "fid": m.FID, "n": 0})
-		s.fileProgress(FileProgress{Key: fileKey(sess.sid, m.FID), In: true, Name: safeName(m.Name), Peer: sess.name, Size: m.Size})
+		s.startRecv(ctx, sess, m, offer)
 	case "fc":
 		fs.mu.Lock()
 		in := fs.in[m.FID]
@@ -547,17 +546,22 @@ func (s *Server) recvFile(ctx context.Context, sess *session, m *message) {
 		in.f.Close()
 		if in.n != in.size {
 			os.Remove(in.tmp)
+			s.offerBack(in.offer)
 			reject("Dosya eksik geldi.")
 			return
 		}
 		final := UniquePath(filepath.Dir(in.tmp), in.name)
 		if err := os.Rename(in.tmp, final); err != nil {
 			os.Remove(in.tmp)
+			s.offerBack(in.offer)
 			reject("Dosya kaydedilemedi.")
 			return
 		}
 		log.Printf("dosya alındı: %s (%d bayt, %s)", final, in.size, sess.name)
 		reply(map[string]any{"t": "fd", "fid": m.FID, "name": filepath.Base(final)})
+		if in.offer != nil {
+			s.dropOffers(func(o *FileOffer) bool { return o == in.offer })
+		}
 		if in.paste != "" {
 			fs.mu.Lock()
 			if fs.pastes == nil {
@@ -584,7 +588,45 @@ func (s *Server) recvFile(ctx context.Context, sess *session, m *message) {
 		// bilgisayardan gidense gönderim durur (n = -1).
 		sess.files.ack(m.FID, -1)
 		s.dropFile(sess, m.FID)
+		s.dropOffers(func(o *FileOffer) bool { return o.sess == sess && o.legacy != nil && o.legacy.FID == m.FID })
 	}
+}
+
+// startRecv, dosyanın yazılacağı geçici dosyayı açar ve gönderene "hazırım" der.
+func (s *Server) startRecv(ctx context.Context, sess *session, m *message, offer *FileOffer) {
+	fs := &sess.files
+	fail := func(msg string) {
+		sess.c.WriteJSON(ctx, map[string]any{"t": "fx", "fid": m.FID, "msg": msg})
+		s.offerBack(offer)
+	}
+	dir := s.FileDir()
+	if m.Paste != "" {
+		dir = pasteDir(sess.sid, m.Paste)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		fail("Dosya kaydedilemiyor.")
+		return
+	}
+	f, err := os.CreateTemp(dir, ".meetdesk-*.part")
+	if err != nil {
+		fail("Dosya kaydedilemiyor.")
+		return
+	}
+	fs.mu.Lock()
+	if fs.in == nil {
+		fs.in = map[string]*inFile{}
+	}
+	if len(fs.in) >= 8 || fs.in[m.FID] != nil {
+		fs.mu.Unlock()
+		f.Close()
+		os.Remove(f.Name())
+		fail("Aynı anda çok fazla dosya.")
+		return
+	}
+	fs.in[m.FID] = &inFile{offer: offer, f: f, tmp: f.Name(), name: safeName(m.Name), size: m.Size, rep: time.Now(), paste: m.Paste, pn: m.PN}
+	fs.mu.Unlock()
+	sess.c.WriteJSON(ctx, map[string]any{"t": "fa", "fid": m.FID, "n": 0})
+	s.fileProgress(FileProgress{Key: fileKey(sess.sid, m.FID), In: true, Name: safeName(m.Name), Peer: sess.name, Size: m.Size})
 }
 
 func (s *Server) dropFile(sess *session, fid string) {
@@ -597,36 +639,8 @@ func (s *Server) dropFile(sess *session, fid string) {
 		s.fileProgress(FileProgress{Key: fileKey(sess.sid, fid), End: true})
 		in.f.Close()
 		os.Remove(in.tmp)
+		s.offerBack(in.offer)
 	}
-}
-
-// SendFile, bu bilgisayardan bir dosyayı bağlı kişilere gönderir (sid 0: herkese).
-// open her alıcı için dosyayı baştan açar.
-func (s *Server) SendFile(sid int, name string, size int64, open func() (io.ReadCloser, error)) error {
-	var targets []*session
-	for id, sess := range s.live() {
-		if sid == 0 || id == sid {
-			targets = append(targets, sess)
-		}
-	}
-	if len(targets) == 0 {
-		return errors.New("Bağlı kimse yok.")
-	}
-	name = safeName(name)
-	var wg sync.WaitGroup
-	errs := make(chan error, len(targets))
-	for _, t := range targets {
-		wg.Add(1)
-		go func(t *session) {
-			defer wg.Done()
-			if err := t.sendFile(name, size, open); err != nil {
-				errs <- err
-			}
-		}(t)
-	}
-	wg.Wait()
-	close(errs)
-	return <-errs
 }
 
 var fileSeq struct {
@@ -634,7 +648,7 @@ var fileSeq struct {
 	n  int
 }
 
-func (sess *session) sendFile(name string, size int64, open func() (io.ReadCloser, error)) error {
+func (sess *session) sendFile(name string, size int64, open func() (io.ReadCloser, error), oid string) error {
 	r, err := open()
 	if err != nil {
 		return err
@@ -659,7 +673,7 @@ func (sess *session) sendFile(name string, size int64, open func() (io.ReadClose
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Hour)
 	defer cancel()
-	if err := sess.c.WriteJSON(ctx, map[string]any{"t": "fs", "fid": fid, "name": name, "size": size}); err != nil {
+	if err := sess.c.WriteJSON(ctx, map[string]any{"t": "fs", "fid": fid, "oid": oid, "name": name, "size": size}); err != nil {
 		return err
 	}
 	key := fileKey(sess.sid, fid)

@@ -31,6 +31,7 @@ type Settings struct {
 	MaxViewers     int  `json:"maxViewers"`     // aynı anda bağlanabilecek kişi (0: varsayılan)
 	AllowFiles     bool `json:"allowFiles"`     // bağlanan kişi dosya gönderebilir
 	QuitOnClose    bool `json:"quitOnClose"`    // ana pencere kapanınca uygulamadan çık (varsayılan: arka planda çalış)
+	AutoFiles      bool `json:"autoFiles"`      // gelen dosyalar sorulmadan indirilir (varsayılan: kapalı)
 	AllowDraw      bool `json:"allowDraw"`      // bağlananlar izin istemeden çizebilir (varsayılan: kapalı)
 	GameMode       bool `json:"gameMode"`       // oyun modu: düşük gecikmeli, yüksek bit hızlı görüntü
 	PasswordOnly   bool `json:"passwordOnly"`   // yalnızca şifreyle bağlanılır (şifresiz istek reddedilir)
@@ -81,6 +82,7 @@ func (a *App) syncStateLocked() {
 	a.st.AllowBrowser = a.set.AllowBrowser
 	a.st.AllowFiles = a.set.AllowFiles
 	a.st.QuitOnClose = a.set.QuitOnClose
+	a.st.AutoFiles = a.set.AutoFiles
 	a.st.AllowDraw = a.set.AllowDraw
 	a.st.PasswordOnly = a.set.PasswordOnly
 	a.st.GameMode = a.set.GameMode
@@ -184,6 +186,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		AllowBrowser   *bool `json:"allowBrowser"`
 		AllowFiles     *bool `json:"allowFiles"`
 		QuitOnClose    *bool `json:"quitOnClose"`
+		AutoFiles      *bool `json:"autoFiles"`
 		AllowDraw      *bool `json:"allowDraw"`
 		PasswordOnly   *bool `json:"passwordOnly"`
 		GameMode       *bool `json:"gameMode"`
@@ -217,6 +220,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	set(&a.set.AllowBrowser, body.AllowBrowser)
 	set(&a.set.AllowFiles, body.AllowFiles)
 	set(&a.set.QuitOnClose, body.QuitOnClose)
+	set(&a.set.AutoFiles, body.AutoFiles)
 	set(&a.set.AllowDraw, body.AllowDraw)
 	set(&a.set.PasswordOnly, body.PasswordOnly)
 	set(&a.set.GameMode, body.GameMode)

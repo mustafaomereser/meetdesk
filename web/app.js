@@ -367,6 +367,8 @@ function renderMeeting(s) {
     }
   }
 
+  renderOffers(s.offers || []);
+  renderShared(s.shared || []);
   renderTransfers(s.transfers || []);
   renderPanelCall(s);
 
@@ -375,7 +377,7 @@ function renderMeeting(s) {
   const rk = JSON.stringify(recv.map((f) => f.path));
   if ($('recvList').dataset.k !== rk) {
     const newest = recv[recv.length - 1];
-    if ($('recvList').dataset.k && newest) toast(`${newest.from} bir dosya gönderdi: ${newest.name}`);
+    if ($('recvList').dataset.k && newest) toast(`İndirildi: ${newest.name}`);
     $('recvList').dataset.k = rk;
     $('recvList').innerHTML = '';
     for (const f of recv.slice().reverse()) {
@@ -385,6 +387,55 @@ function renderMeeting(s) {
       $('recvList').appendChild(li);
     }
   }
+}
+
+// Gelen dosyalar: bağlananların sunduğu, "İndir"e basılmadan inmeyen dosyalar.
+let offerSeen = null; // daha önce görülen anahtarlar (yeni düşen dosya bir kez bildirilir)
+function renderOffers(list) {
+  $('offerBox').classList.toggle('hidden', !list.length);
+  const keys = new Set(list.map((f) => f.key));
+  const fresh = offerSeen ? list.filter((f) => !offerSeen.has(f.key) && !f.get) : [];
+  offerSeen = keys;
+  if (fresh.length) toast(fresh.length === 1 ? `${fresh[0].peer} bir dosya gönderiyor: ${fresh[0].name}` : `${fresh.length} yeni dosya listede`);
+  $('offerAll').classList.toggle('hidden', list.filter((f) => !f.get).length < 2);
+  const k = JSON.stringify(list.map((f) => [f.key, f.get]));
+  if ($('offerList').dataset.k === k) return;
+  $('offerList').dataset.k = k;
+  $('offerList').replaceChildren(...list.map((f) => {
+    const li = el('li', 'recv-item');
+    li.append(fileText(f.name, `${f.peer} · ${fmtSize(f.size)}`));
+    if (f.get) li.append(el('span', 'recv-meta', 'İndiriliyor…'));
+    else li.append(smallBtn('İndir', `${f.name} dosyasını indir`, () => api('files/accept', { key: f.key }).catch((e) => toast(e.message))));
+    li.append(dropBtn(f.get ? 'İndirmeyi iptal et' : 'İndirmeden listeden kaldır', () => api('files/decline', { key: f.key }).catch((e) => toast(e.message))));
+    return li;
+  }));
+}
+
+function renderShared(list) {
+  $('sharedBox').classList.toggle('hidden', !list.length);
+  const k = JSON.stringify(list.map((f) => [f.id, f.got]));
+  if ($('sharedList').dataset.k === k) return;
+  $('sharedList').dataset.k = k;
+  $('sharedList').replaceChildren(...list.map((f) => {
+    const li = el('li', 'recv-item');
+    li.append(fileText(f.name, `${fmtSize(f.size)} · ${f.got ? f.got + ' kez indirildi' : 'henüz indirilmedi'}`));
+    li.append(dropBtn('Paylaşmayı bırak', () => api('files/unshare', { key: f.id }).catch((e) => toast(e.message))));
+    return li;
+  }));
+}
+
+function fileText(name, meta) {
+  const t = el('span', 'recv-text');
+  const n = el('span', 'recv-name', name);
+  n.title = name;
+  t.append(n, el('span', 'recv-meta', meta));
+  return t;
+}
+function dropBtn(title, fn) {
+  const b = smallBtn('✕', title, fn, 'ghost');
+  b.classList.add('recv-x');
+  b.setAttribute('aria-label', title);
+  return b;
 }
 
 // Süren dosya aktarımları: her biri için ilerleme çubuğu, MB ve hız (iki durum arasından).
@@ -639,17 +690,19 @@ function renderHide(s) {
 $('hideSelf').onchange = (e) => api('settings', { showSelf: !e.target.checked }).catch((err) => { toast(err.message); e.target.checked = !e.target.checked; });
 $('privacySw').onchange = (e) => api('host/privacy', { on: e.target.checked }).catch((err) => { toast(err.message); e.target.checked = !e.target.checked; });
 $('stageStop').onclick = () => api('host/stagestop').catch((e) => toast(e.message));
+$('offerAll').onclick = (e) => { e.preventDefault(); api('files/accept', { key: '' }).catch((err) => toast(err.message)); };
 $('recvFolder').onclick = (e) => { e.preventDefault(); api('files/reveal', {}).catch((err) => toast(err.message)); };
 
 async function sendFiles(files) {
+  let ok = 0;
   for (const f of files) {
-    toast(`Gönderiliyor: ${f.name}`);
     try {
-      const r = await fetch('/api/files/send?sid=0&name=' + encodeURIComponent(f.name), { method: 'POST', body: f });
+      const r = await fetch('/api/files/send?name=' + encodeURIComponent(f.name), { method: 'POST', body: f });
       if (!r.ok) throw new Error((await r.text()).trim());
-      toast(`Gönderildi: ${f.name}`);
-    } catch (err) { toast(err.message || 'Dosya gönderilemedi'); }
+      ok++;
+    } catch (err) { toast(err.message || 'Dosya paylaşılamadı'); }
   }
+  if (ok) toast(ok === 1 ? 'Dosya bağlananların listesinde.' : `${ok} dosya bağlananların listesinde.`);
 }
 $('fileBtn').onclick = () => $('fileInput').click();
 $('fileInput').onchange = (e) => { sendFiles([...e.target.files]); e.target.value = ''; };
@@ -704,7 +757,7 @@ $('inkClear').onclick = () => api('host/inkclear').then(() => toast('Çizimler s
 
 // ---- ayarlar ----
 
-const SWITCHES = ['online', 'passwordOnly', 'autoStart', 'onlineAtStart', 'allowBrowser', 'allowControl', 'allowClipboard', 'allowFiles', 'allowDraw', 'concurrent', 'gameMode'];
+const SWITCHES = ['online', 'passwordOnly', 'autoStart', 'onlineAtStart', 'allowBrowser', 'allowControl', 'allowClipboard', 'allowFiles', 'autoFiles', 'allowDraw', 'concurrent', 'gameMode'];
 for (const k of SWITCHES) {
   $(k).onchange = (e) => api('settings', { [k]: e.target.checked }).catch((err) => { toast(err.message); if (state) render(state); });
 }

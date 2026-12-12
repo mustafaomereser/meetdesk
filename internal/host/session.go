@@ -59,7 +59,10 @@ type session struct {
 	ptRate     rate                        // işaret etme hız sınırı
 	chatRate   rate
 	files      fileState
-	gp         padSlot // sanal oyun kolu
+	fileCap    atomic.Bool  // izleyici dosya listesini biliyor
+	serving    atomic.Int32 // istenen, gönderilmeyi bekleyen dosya sayısı
+	serveMu    sync.Mutex   // dosyalar sırayla gider
+	gp         padSlot      // sanal oyun kolu
 	statSent   bool
 	lastPerms  Perms
 	lastSecure bool

@@ -258,6 +258,11 @@
                   <button id="kick" class="danger small" type="button">Hepsini çıkar</button>
                 </div>
                 <ul id="sessList" class="people"></ul>
+                <!-- Bağlananların gönderdiği dosyalar: "İndir"e basılmadan inmez -->
+                <div id="offerBox" class="recv hidden">
+                  <div class="sub-head"><span>Gelen dosyalar</span><a href="#" class="link hidden" id="offerAll">Hepsini indir</a></div>
+                  <ul id="offerList" class="recv-list"></ul>
+                </div>
                 <!-- Süren dosya aktarımları: kişilerin hemen altında (sağ alttaki pencerede ilk sekmede) -->
                 <div id="xferBox" class="recv hidden">
                   <div class="sub-head"><span>Dosya aktarımları</span></div>
@@ -301,15 +306,19 @@
                   </div>
                   <div class="row static">
                     <span class="row-text">
-                      <span class="row-title">Dosya gönder</span>
-                      <span class="row-hint">Bağlı herkese gider. Buraya sürükleyip de bırakabilirsin.</span>
+                      <span class="row-title">Dosya paylaş</span>
+                      <span class="row-hint">Bağlananların listesine düşer, isteyen indirir. Buraya sürükleyip de bırakabilirsin.</span>
                     </span>
                     <button id="fileBtn" class="small" type="button"><svg class="ic"><use href="#i-file"/></svg>Dosya seç</button>
                     <input type="file" id="fileInput" multiple hidden>
                   </div>
                 </div>
+                <div id="sharedBox" class="recv hidden">
+                  <div class="sub-head"><span>Paylaştıkların</span></div>
+                  <ul id="sharedList" class="recv-list"></ul>
+                </div>
                 <div id="recvBox" class="recv hidden">
-                  <div class="sub-head"><span>Alınan dosyalar</span><a href="#" class="link" id="recvFolder">Klasörü aç</a></div>
+                  <div class="sub-head"><span>İndirilenler</span><a href="#" class="link" id="recvFolder">Klasörü aç</a></div>
                   <ul id="recvList" class="recv-list"></ul>
                 </div>
               </section>
@@ -517,9 +526,16 @@
               <label class="row">
                 <span class="row-text">
                   <span class="row-title">Dosya alma</span>
-                  <span class="row-hint">İndirilenler/Meetdesk klasörüne kaydedilir.</span>
+                  <span class="row-hint">Bağlananlar sana dosya gönderebilir; sen İndir'e basınca İndirilenler/Meetdesk klasörüne iner.</span>
                 </span>
                 <input type="checkbox" class="switch" id="allowFiles">
+              </label>
+              <label class="row">
+                <span class="row-text">
+                  <span class="row-title">Gelen dosyaları sormadan indir</span>
+                  <span class="row-hint">Bilgisayarın başında kimse yokken dosya atabilmek için. Bağlanan herkes için geçerlidir.</span>
+                </span>
+                <input type="checkbox" class="switch" id="autoFiles">
               </label>
               <label class="row">
                 <span class="row-text">

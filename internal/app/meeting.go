@@ -3,7 +3,6 @@ package app
 import (
 	"encoding/json"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -11,7 +10,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -54,8 +52,58 @@ func (a *App) onChat(m host.ChatMsg) {
 	}
 }
 
+// onFiles: dosya listeleri değişti (Toplantı > Dosyalar).
+func (a *App) onFiles(in []host.FileOffer, out []host.SharedFile, fresh *host.FileOffer) {
+	a.update(func(s *State) { s.Offers, s.Shared = in, out })
+	if fresh != nil {
+		a.attention("file", AppName, fresh.Peer+" bir dosya gönderiyor: "+fresh.Name, false)
+	}
+}
+
+func (a *App) autoFiles() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.set.AutoFiles
+}
+
+func (a *App) fileKeyBody(w http.ResponseWriter, r *http.Request) (string, bool) {
+	var body struct {
+		Key string `json:"key"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		http.Error(w, err.Error(), 400)
+		return "", false
+	}
+	return body.Key, true
+}
+
+// handleFileAccept: listedeki dosyayı indir (key boş: hepsi).
+func (a *App) handleFileAccept(w http.ResponseWriter, r *http.Request) {
+	if key, ok := a.fileKeyBody(w, r); ok {
+		if err := a.host.AcceptFile(key); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		writeOK(w)
+	}
+}
+
+func (a *App) handleFileDecline(w http.ResponseWriter, r *http.Request) {
+	if key, ok := a.fileKeyBody(w, r); ok {
+		a.host.DeclineFile(key)
+		writeOK(w)
+	}
+}
+
+func (a *App) handleFileUnshare(w http.ResponseWriter, r *http.Request) {
+	if key, ok := a.fileKeyBody(w, r); ok && key != "" {
+		a.host.UnshareFile(key)
+		writeOK(w)
+	}
+}
+
 func (a *App) onFile(sid int, from, path string, size int64) {
-	a.attention("file", AppName, from+" bir dosya gönderdi: "+filepath.Base(path), false)
+	a.attention("file", AppName, from+" kişisinden indirildi: "+filepath.Base(path), false)
 	a.update(func(s *State) {
 		s.Received = append(s.Received, RecvFile{Name: filepath.Base(path), Path: path, From: from, Size: size, TS: time.Now().UnixMilli()})
 		if len(s.Received) > 20 {
@@ -226,11 +274,20 @@ func (a *App) handlePrivacy(w http.ResponseWriter, r *http.Request) {
 	writeOK(w)
 }
 
-// handleFileSend: bu bilgisayardan bağlı kişilere dosya gönder. Gövde dosyanın kendisidir;
-// önce geçici dosyaya yazılır, gönderim arka planda sürer.
+// cleanSendTemp: program çökünce geride kalmış paylaşım kopyalarını siler (bir günden eski).
+func cleanSendTemp() {
+	old, _ := filepath.Glob(filepath.Join(os.TempDir(), "meetdesk-send-*"))
+	for _, p := range old {
+		if st, err := os.Stat(p); err == nil && time.Since(st.ModTime()) > 24*time.Hour {
+			os.Remove(p)
+		}
+	}
+}
+
+// handleFileSend: dosyayı bağlı kişilerin listesine koyar. Gövde dosyanın kendisidir; geçici
+// dosyada durur, isteyen indirdikçe oradan gönderilir (bkz. host.ShareFile).
 func (a *App) handleFileSend(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("name")
-	sid, _ := strconv.Atoi(r.URL.Query().Get("sid"))
 	if name == "" {
 		http.Error(w, "dosya adı yok", 400)
 		return
@@ -247,13 +304,11 @@ func (a *App) handleFileSend(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "dosya okunamadı", 400)
 		return
 	}
-	go func() {
-		defer os.Remove(tmp.Name())
-		err := a.host.SendFile(sid, name, size, func() (io.ReadCloser, error) { return os.Open(tmp.Name()) })
-		if err != nil {
-			log.Printf("dosya gönderilemedi: %v", err)
-		}
-	}()
+	if err := a.host.ShareFile(name, size, tmp.Name()); err != nil {
+		os.Remove(tmp.Name())
+		http.Error(w, err.Error(), 400)
+		return
+	}
 	writeOK(w)
 }
 

@@ -403,6 +403,7 @@ function onMessage(ev) {
         $('permBadge').title = 'Karşı taraf fare ve klavye iznini kapattı; ekranı yalnızca izleyebilirsin.';
         clipAllowed = !!m.clipboard;
         filesAllowed = m.files !== false;
+        fileHello();
         setDrawAllowed(m.draw !== false); // eski sürümler alanı göndermez: serbest
         setGameAllowed(m.game !== false); // eski sürümler alanı göndermez: serbest
         break;
@@ -461,6 +462,9 @@ function onMessage(ev) {
         break;
       case 'fs': case 'fc': case 'fe': case 'fa': case 'fd': case 'fx':
         onFileMsg(m);
+        break;
+      case 'fo': case 'fg': case 'fox': case 'fcap':
+        onOffer(m);
         break;
       case 'dr':
       case 'drc':
@@ -1033,7 +1037,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1797102029';
+const VIEW_VER = '1797103287';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -2573,9 +2577,10 @@ function unb64(s) {
   return u;
 }
 
+// Dosyanın içeriğini gönderir; tamamlandıysa true döner.
 async function sendFile(file, extra) {
-  if (!connected) return;
-  if (!filesAllowed) { toast('Karşı taraf dosya almayı kapatmış.'); return; }
+  if (!connected) return false;
+  if (!filesAllowed) { toast('Karşı taraf dosya almayı kapatmış.'); return false; }
   const fid = 'v' + (++fseq);
   const o = { file, sent: 0, acked: -1, err: null, wake: null };
   outgoing.set(fid, o);
@@ -2607,9 +2612,11 @@ async function sendFile(file, extra) {
     for (let i = 0; i < 60 && !o.done && !o.err; i++) await wait();
     if (o.err) throw new Error(o.err);
     toast(`Gönderildi: ${file.name}`);
+    return true;
   } catch (err) {
     send({ t: 'fx', fid });
     toast(err.message || 'Dosya gönderilemedi');
+    return false;
   } finally {
     outgoing.delete(fid);
     xferShow(null);
@@ -2628,6 +2635,7 @@ function recvFail(fid, f, msg) {
   if (f.dead) return;
   f.dead = true;
   incoming.delete(fid);
+  inDone(f, false);
   send({ t: 'fx', fid, msg });
   if (f.id) fetch('/api/files/recv/abort?id=' + f.id, { method: 'POST' }).catch(() => {});
   xferShow(null);
@@ -2670,22 +2678,35 @@ function onFileMsg(m) {
     // karşı bilgisayardan gelen dosya
     case 'fs':
       {
-        const f = { name: m.name || 'dosya', size: m.size || 0, parts: [], n: 0, last: 0, meter: rateMeter(), stream: !webMode, buf: [], bufN: 0, written: 0, id: '' };
-        incoming.set(m.fid, f);
-        if (f.stream) {
-          f.chain = fetch('/api/files/recv/start?name=' + encodeURIComponent(f.name) + '&size=' + f.size, { method: 'POST' })
-            .then(async (r) => { if (!r.ok) throw new Error((await r.text()).trim() || 'Dosya kaydedilemiyor.'); f.id = (await r.json()).id; })
-            .catch((e) => recvFail(m.fid, f, e.message || 'Dosya kaydedilemiyor.'));
+        const f = { name: m.name || 'dosya', size: m.size || 0, parts: [], n: 0, last: 0, meter: rateMeter(), stream: !webMode, buf: [], bufN: 0, written: 0, id: '', oid: m.oid || '' };
+        const o = f.oid && theirs.get(f.oid);
+        if (f.oid) {
+          // İstemediğim bir dosya: alınmaz.
+          if (!o || o.state !== 'get' || o.size !== f.size) { send({ t: 'fx', fid: m.fid }); break; }
+        } else {
+          // Eski sürüm doğrudan gönderiyor: "İndir"e basılana kadar onay verilmez (karşı taraf en çok
+          // 4 MB gönderip bekler, 60 sn sonra vazgeçer) ve hiçbir şey kaydedilmez.
+          f.oid = 'eski-' + m.fid;
+          f.hold = [];
+          f.at = Date.now();
+          theirs.set(f.oid, { name: f.name, size: f.size, state: 'wait', fid: m.fid });
+          filesNews(f.name);
         }
+        incoming.set(m.fid, f);
+        if (!f.hold) startIncoming(m.fid, f);
       }
-      send({ t: 'fa', fid: m.fid, n: 0 });
-      xferShow({ dir: 'in', name: m.name || 'dosya', done: 0, total: m.size || 0, rate: 0, cancel: () => cancelIncoming(m.fid) });
       break;
     case 'fc': {
       const f = incoming.get(m.fid);
       if (!f) return;
+      if (f.hold) {
+        f.hold.push(m);
+        if (f.hold.length * FILE_CHUNK > 2 * FILE_WINDOW) cancelIncoming(m.fid);
+        return;
+      }
       const u = unb64(m.data || '');
       f.n += u.length;
+      if (f.n > f.size) { recvFail(m.fid, f, 'Dosya bozuk geldi.'); return; }
       if (f.stream) {
         f.buf.push(u); f.bufN += u.length;
         if (f.bufN >= RECV_FLUSH) recvFlush(m.fid, f);
@@ -2697,8 +2718,11 @@ function onFileMsg(m) {
     case 'fe': {
       const f = incoming.get(m.fid);
       if (!f) break;
+      if (f.hold) { f.hold.push(m); break; }
       if (!f.stream) {
+        if (f.n !== f.size) { recvFail(m.fid, f, 'Dosya eksik geldi.'); break; }
         incoming.delete(m.fid);
+        inDone(f, true);
         xferShow(null);
         send({ t: 'fa', fid: m.fid, n: f.n });
         saveIncoming(f);
@@ -2712,6 +2736,7 @@ function onFileMsg(m) {
         if (!r.ok) throw new Error((await r.text()).trim() || 'Dosya kaydedilemedi.');
         const j = await r.json();
         incoming.delete(m.fid);
+        inDone(f, true);
         xferShow(null);
         send({ t: 'fa', fid: m.fid, n: f.n });
         toast(`Dosya alındı: ${j.name} (İndirilenler/Meetdesk)`);
@@ -2736,6 +2761,7 @@ function onFileMsg(m) {
         const f = incoming.get(m.fid);
         f.dead = true;
         incoming.delete(m.fid);
+        inDone(f, false);
         if (f.id) fetch('/api/files/recv/abort?id=' + f.id, { method: 'POST' }).catch(() => {});
         xferShow(null);
         toast('Dosya aktarımı iptal edildi.');
@@ -2750,6 +2776,7 @@ function cancelIncoming(fid) {
   if (!f) return;
   f.dead = true;
   incoming.delete(fid);
+  inDone(f, false);
   send({ t: 'fx', fid });
   if (f.id) fetch('/api/files/recv/abort?id=' + f.id, { method: 'POST' }).catch(() => {});
   xferShow(null);
@@ -2762,8 +2789,183 @@ async function sendFiles(list) {
   }
   xferQueued = 0;
 }
-$('fileBtnV').onclick = (e) => { e.currentTarget.blur(); $('fileInputV').click(); };
-$('fileInputV').onchange = (e) => { sendFiles([...e.target.files]); e.target.value = ''; };
+
+// ---- dosya listesi ----
+// Dosya seçilince içeriği gitmez: adı ve boyutu karşının listesine düşer, karşı taraf
+// "İndir"e basınca gönderilir. Bana sunulanlar da listede bekler (bkz. internal/host/files.go).
+const mine = new Map();   // oid -> { file, state: 'wait' | 'send' | 'done' | 'no', msg }
+const theirs = new Map(); // oid -> { name, size, state: 'wait' | 'get' | 'done', fid? (eski sürüm) }
+let helloWs = null, hostOffers = false, oseq = 0, sendChain = Promise.resolve();
+
+// Her yeni bağlantıda bir kez: liste sıfırlanır, karşı taraf listeyi biliyorsa 'fcap' ile yanıtlar.
+function fileHello() {
+  if (helloWs === ws) return;
+  helloWs = ws;
+  hostOffers = false;
+  theirs.clear();
+  incoming.clear();
+  send({ t: 'fcap' });
+  renderFiles();
+}
+function offer(oid, o) { send({ t: 'fo', oid, name: o.file.name, size: o.file.size }); }
+
+function onOffer(m) {
+  const o = mine.get(m.oid);
+  switch (m.t) {
+    case 'fcap':
+      hostOffers = true;
+      for (const [oid, x] of mine) if (x.state === 'wait' || x.state === 'send') { x.state = 'wait'; offer(oid, x); } // kopup geri geldi
+      break;
+    case 'fo':
+      if (!m.oid || theirs.has(m.oid) || theirs.size >= 300) return;
+      theirs.set(m.oid, { name: String(m.name || 'dosya'), size: m.size || 0, state: 'wait' });
+      filesNews(m.name);
+      break;
+    case 'fg':
+      if (!o || o.state === 'send') return;
+      o.state = 'send';
+      sendChain = sendChain.then(async () => {
+        if (mine.get(m.oid) !== o || o.state !== 'send') return;
+        const at = ws;
+        xferQueued = [...mine.values()].filter((x) => x.state === 'send').length - 1;
+        const ok = await sendFile(o.file, { oid: m.oid }).catch(() => false);
+        if (ok) o.state = 'done';
+        else if (at === ws && o.state === 'send') o.state = 'wait';
+        renderFiles();
+      });
+      break;
+    case 'fox':
+      if (o) {
+        if (o.state !== 'done') { o.state = 'no'; o.msg = m.msg || 'Karşı taraf almadı.'; toast(`${o.file.name}: ${o.msg}`); }
+      } else if (theirs.has(m.oid)) {
+        if (m.msg) toast(m.msg);
+        if (theirs.get(m.oid).state !== 'get' || m.msg) theirs.delete(m.oid);
+        else theirs.get(m.oid).gone = true; // inen tamamlanır, sonra listeden düşer
+      }
+      break;
+  }
+  renderFiles();
+}
+
+function startIncoming(fid, f) {
+  if (f.stream) {
+    f.chain = fetch('/api/files/recv/start?name=' + encodeURIComponent(f.name) + '&size=' + f.size, { method: 'POST' })
+      .then(async (r) => { if (!r.ok) throw new Error((await r.text()).trim() || 'Dosya kaydedilemiyor.'); f.id = (await r.json()).id; })
+      .catch((e) => recvFail(fid, f, e.message || 'Dosya kaydedilemiyor.'));
+  }
+  send({ t: 'fa', fid, n: 0 });
+  xferShow({ dir: 'in', name: f.name, done: 0, total: f.size, rate: 0, cancel: () => cancelIncoming(fid) });
+}
+
+// inDone: gelen dosya bitti ya da yarıda kaldı (kalırsa yeniden indirilebilir; eski sürümde düşer).
+function inDone(f, ok) {
+  const o = theirs.get(f.oid);
+  if (!o) return;
+  if (ok) o.state = 'done';
+  else if (o.fid || o.gone) theirs.delete(f.oid);
+  else o.state = 'wait';
+  renderFiles();
+}
+
+function getFile(oid) {
+  const o = theirs.get(oid);
+  if (!o || o.state === 'get' || !connected) return;
+  if (o.fid) {
+    const f = incoming.get(o.fid);
+    if (!f || !f.hold) { theirs.delete(oid); renderFiles(); return; }
+    const held = f.hold;
+    if (Date.now() - f.at > 55000 && !held.some((m) => m.t === 'fe')) { // karşı taraf vazgeçti
+      dropTheirs(oid);
+      toast('Dosyanın süresi doldu; karşı taraf yeniden göndersin.');
+      return;
+    }
+    f.hold = null;
+    o.state = 'get';
+    startIncoming(o.fid, f);
+    for (const m of held) onFileMsg(m);
+  } else {
+    o.state = 'get';
+    send({ t: 'fg', oid });
+  }
+  renderFiles();
+}
+function dropTheirs(oid) {
+  const o = theirs.get(oid);
+  if (!o) return;
+  for (const [fid, f] of [...incoming]) if (f.oid === oid) cancelIncoming(fid);
+  theirs.delete(oid);
+  renderFiles();
+}
+function dropMine(oid) {
+  const o = mine.get(oid);
+  if (!o) return;
+  mine.delete(oid);
+  if (o.state === 'send') for (const x of outgoing.values()) if (x.file === o.file) { x.err = 'İptal edildi.'; if (x.wake) x.wake(); }
+  if (o.state === 'wait' || o.state === 'send') send({ t: 'fox', oid });
+  renderFiles();
+}
+
+function offerFiles(list) {
+  if (!connected || !list.length) return;
+  if (!filesAllowed) { toast('Karşı taraf dosya almayı kapatmış.'); return; }
+  if (!hostOffers) { sendFiles(list); return; } // karşıdaki eski sürüm listeyi bilmiyor
+  for (const file of list.slice(0, 100)) {
+    const oid = 'v' + (++oseq), o = { file, state: 'wait' };
+    mine.set(oid, o);
+    offer(oid, o);
+  }
+  if (list.length > 100) toast('Bir seferde en çok 100 dosya eklenir.');
+  renderFiles();
+  setFiles(true);
+}
+
+function filesNews(name) {
+  if (!filesOpen()) toast(`Yeni dosya listede: ${name} (Dosya düğmesinden indir)`, 5000);
+}
+const filesOpen = () => !$('filePanel').classList.contains('hidden');
+function setFiles(open) {
+  $('filePanel').classList.toggle('hidden', !open);
+  document.body.classList.toggle('files-open', open);
+  $('fileBtnV').classList.toggle('on', open);
+  if (open) setMenu(false);
+}
+function renderFiles() {
+  const item = (name, meta, ...acts) => {
+    const li = document.createElement('li');
+    li.className = 'recv-item';
+    const t = document.createElement('span'), n = document.createElement('span'), s = document.createElement('span');
+    t.className = 'recv-text'; n.className = 'recv-name'; s.className = 'recv-meta';
+    n.textContent = n.title = name;
+    s.textContent = meta;
+    t.append(n, s);
+    li.append(t, ...acts);
+    return li;
+  };
+  const btn = (text, title, fn, cls) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'small ' + (cls || ''); b.textContent = text; b.title = title;
+    b.setAttribute('aria-label', title);
+    b.onclick = fn;
+    return b;
+  };
+  $('fpIn').replaceChildren(...[...theirs].map(([oid, o]) => item(o.name,
+    fmtBytes(o.size) + (o.state === 'get' ? ' · indiriliyor' : o.state === 'done' ? ' · indirildi' : ''),
+    ...(o.state === 'get' ? [] : [btn(o.state === 'done' ? 'Yine indir' : 'İndir', `${o.name} dosyasını indir`, () => getFile(oid), o.state === 'done' ? 'ghost' : '')].filter(() => !(o.fid && o.state === 'done'))),
+    btn('✕', 'Listeden kaldır', () => dropTheirs(oid), 'ghost recv-x'))));
+  const st = { wait: 'karşının indirmesi bekleniyor', send: 'gönderiliyor', done: 'indirildi' };
+  $('fpOut').replaceChildren(...[...mine].map(([oid, o]) => item(o.file.name,
+    `${fmtBytes(o.file.size)} · ${o.state === 'no' ? o.msg : st[o.state]}`, btn('✕', 'Listeden kaldır', () => dropMine(oid), 'ghost recv-x'))));
+  $('fpInBox').classList.toggle('hidden', !theirs.size);
+  $('fpOutBox').classList.toggle('hidden', !mine.size);
+  $('fpEmpty').classList.toggle('hidden', theirs.size + mine.size > 0);
+  const n = [...theirs.values()].filter((o) => o.state === 'wait').length;
+  $('fileBadge').textContent = n > 9 ? '9+' : String(n);
+  $('fileBadge').classList.toggle('hidden', !n);
+}
+$('fileBtnV').onclick = (e) => { e.currentTarget.blur(); setFiles(!filesOpen()); };
+$('fileClose').onclick = () => setFiles(false);
+$('fileAdd').onclick = () => $('fileInputV').click();
+$('fileInputV').onchange = (e) => { offerFiles([...e.target.files]); e.target.value = ''; };
 (function viewerDrop() {
   let depth = 0;
   const zone = $('vdrop');
@@ -2776,7 +2978,7 @@ $('fileInputV').onchange = (e) => { sendFiles([...e.target.files]); e.target.val
     zone.classList.add('hidden');
     if (!hasFiles(e)) return;
     e.preventDefault();
-    if (connected) sendFiles([...e.dataTransfer.files]);
+    if (connected) offerFiles([...e.dataTransfer.files]);
   });
 })();
 

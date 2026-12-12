@@ -48,7 +48,7 @@
       <div id="display" class="vdisp hidden" role="group" aria-label="Görüntülenen monitör"></div>
       <button id="drawBtn" class="vbtn" type="button" title="Çiz ve işaret et: bağlı herkes ve karşı taraf görür"><svg><use href="#v-pen"/></svg><span class="lbl">Çiz</span></button>
       <button id="chatBtn" class="vbtn" type="button" title="Katılımcılar ve sohbet"><svg><use href="#v-chat"/></svg><span class="lbl">Sohbet</span><b id="chatBadge" class="vbadge hidden"></b></button>
-      <button id="fileBtnV" class="vbtn" type="button" title="Karşı bilgisayara dosya gönder (sürükleyip bırakabilirsin)"><svg><use href="#v-file"/></svg><span class="lbl">Dosya</span></button>
+      <button id="fileBtnV" class="vbtn" type="button" title="Dosyalar: gönder, gelenleri indir (sürükleyip bırakabilirsin)"><svg><use href="#v-file"/></svg><span class="lbl">Dosya</span><b id="fileBadge" class="vbadge hidden"></b></button>
       <input type="file" id="fileInputV" multiple hidden>
       <button id="callBtn" class="vbtn" type="button" title="Sesli görüşme"><svg><use href="#v-mic"/></svg><span class="lbl">Sesli görüşme</span></button>
       <button id="muteBtn" class="vbtn hidden" type="button"><span class="lbl">Sessize al</span></button>
@@ -199,7 +199,19 @@
   </aside>
   </div>
   <div id="xfer" class="xfer hidden"></div>
-  <div id="vdrop" class="dropzone hidden"><div>Bırak, karşı bilgisayara gönderilsin</div></div>
+  <section id="filePanel" class="fpanel hidden" aria-label="Dosyalar">
+    <div class="vside-head">
+      <b>Dosyalar</b><span class="spacer"></span>
+      <button id="fileClose" class="icon" type="button" title="Kapat" aria-label="Kapat">✕</button>
+    </div>
+    <div class="fp-body">
+      <div id="fpInBox"><div class="vside-sub">Gelen</div><ul id="fpIn" class="recv-list"></ul></div>
+      <div id="fpOutBox"><div class="vside-sub">Gönderdiklerin</div><ul id="fpOut" class="recv-list"></ul></div>
+      <p id="fpEmpty" class="hint">Seçtiğin dosya karşının listesine düşer; karşı taraf İndir'e basınca gider. Sana gönderilenler de burada görünür.</p>
+    </div>
+    <button id="fileAdd" class="primary block" type="button">Dosya seç</button>
+  </section>
+  <div id="vdrop" class="dropzone hidden"><div>Bırak, karşının dosya listesine eklensin</div></div>
   <!-- Dokunmatik ekran: sağ altta yüzen düğmeler ve telefon klavyesi için gizli giriş kutusu -->
   <div id="mbar" class="fabs">
     <button id="zoomReset" type="button" class="fab hidden" aria-label="Sığdır" title="Sığdır">

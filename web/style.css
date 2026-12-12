@@ -1375,3 +1375,22 @@ label.row:has(> .switch) > .row-text { flex: 1 1 0; min-width: 0; }
 .touch-help dd { margin: 0; color: var(--muted); text-align: right; }
 /* Yakınlaştırılmış görüntü sahneyi kaydırılabilir yapmasın (gezdirme view.js'te, sınırlı). */
 body.touch .stage:not(.native) { overflow: hidden; }
+
+/* Dosya listesi: izleyicide sol altta açılan kutu, uygulamada Toplantı kartlarında satırlar */
+.recv-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.recv-text .recv-meta { overflow: hidden; text-overflow: ellipsis; }
+.recv-item > button, .recv-item > .recv-meta { flex: none; }
+.recv-x { width: 32px; padding: 0; }
+.fpanel {
+  position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 66;
+  width: 360px; max-width: calc(100vw - 32px); max-height: min(480px, calc(100vh - 90px));
+  display: flex; flex-direction: column; gap: 10px; padding: 12px; font-size: 13px;
+  border-radius: 14px; background: var(--frame); border: 1px solid var(--line-2); box-shadow: 0 16px 48px rgba(0, 0, 0, .55);
+}
+.fp-body { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.fp-body .hint { margin: 0; }
+body.files-open .xfer { left: auto; right: 16px; }
+body.files-open.touch .fabs { display: none; }
+body.touch .fpanel .recv-x { width: 40px; }
+body.touch .fpanel .recv-item button { min-height: 40px; }
+@media (max-width: 800px) { body.files-open .xfer { right: 16px; bottom: auto; top: calc(16px + env(safe-area-inset-top)); } }
