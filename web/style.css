@@ -395,6 +395,8 @@ body.menu-open .vctl > .vdisp .vdisp-b { flex: 1; justify-content: center; heigh
   display: flex; align-items: center; justify-content: center;
 }
 .stage.native { align-items: flex-start; justify-content: flex-start; }
+.stage.native canvas#screen { margin: auto; flex: none; } /* küçükse ortada, büyükse kaydırılır */
+.seg.off button.on { background: transparent; border-color: transparent; color: var(--muted); }
 canvas#screen { display: block; outline: none; background: #000; }
 canvas#screen.fit { max-width: 100%; max-height: 100%; }
 
@@ -1261,8 +1263,8 @@ body.rs-swipe .gp-rs { display: none; }
 .snd-off { display: none; }
 body.snd-muted .snd-on { display: none; }
 body.snd-muted .snd-off { display: inline; }
-body.snd-muted #sndBtn, body.snd-muted .gp-snd, body.snd-muted #sndBar { color: #ff9a9e; }
-body:not(.rtp-on) #sndBar, body.touch #sndBar { display: none; } /* ses yalnızca doğrudan bağlantıda; dokunmatikte yuvarlak düğme var */
+body.snd-muted .gp-snd, body.snd-muted #sndBar { color: #ff9a9e; }
+body:not(.rtp-on) #sndBar, body.touch .vrow:has(#sndSw) { display: none; } /* ses yalnızca doğrudan bağlantıda; dokunmatikte yuvarlak düğme var */
 .gp-snd svg, .gp-menu svg { width: 55%; height: 55%; }
 body:not(.rtp-on) .gp-snd { display: none; }
 
@@ -1294,7 +1296,7 @@ body.no-game #padBtn { display: none; } /* oyun kolu yalnızca karşıda oyun mo
    Sesli görüşme ve Ayrıl kaydırmadan görünür. */
 body.viewer.touch.menu-open .vbar .vctl { display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
 body.viewer.menu-open .vctl > :is(.menu-head, .vdisp, #installBtn) { grid-column: 1 / -1; }
-body.viewer.menu-open:not(.touch) #disc { grid-column: 1 / -1; }
+body.viewer.menu-open.rtp-on #fs:not(.hidden) ~ #disc { grid-column: 1 / -1; }
 body.viewer.menu-open .vctl > .vset { grid-column: 1 / -1; order: 2; }
 @media (max-width: 700px) {
   body.viewer.menu-open .vbar .vctl { display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
@@ -1302,6 +1304,7 @@ body.viewer.menu-open .vctl > .vset { grid-column: 1 / -1; order: 2; }
 @media (orientation: landscape) and (max-height: 520px) {
   body.viewer.touch.menu-open .vbar .vctl { grid-template-columns: repeat(4, 1fr); max-width: 680px; }
   body.viewer.touch.menu-open .vctl > #installBtn { grid-column: span 2; }
+  body.viewer.touch.menu-open.rtp-on #fs:not(.hidden) ~ #disc { grid-column: span 2; }
 }
 
 /* Dar pencerede monitör düğmeleri yalnızca numara (çözünürlük ipucunda): ad ve rozetler sığsın. */
@@ -1328,3 +1331,34 @@ body.touch .inkbar .iswatch { width: 34px; min-width: 34px; height: 34px; }
 
 /* Oturum paneli: satırlar ezilmesin, sığmayan kısım kartın içinde kayar. */
 body.panel #toolsCard > *, body.panel #peopleCard > * { flex-shrink: 0; }
+
+/* Telefonda yüzen düğmeler: az sayıda ve adı yazılı (Menü, Kol, Klavye). */
+.fabs .fab { width: 56px; height: 50px; border-radius: 14px; gap: 1px; align-content: center; }
+.fabs .fab svg { width: 20px; height: 20px; margin: 0 auto; }
+.fabs .fab span { font-size: 11px; line-height: 14px; font-weight: 500; }
+body.touch .fabs { opacity: .88; }
+
+/* Bağlan sayfası: asıl iş önde, gerisi "Diğer seçenekler"de. */
+.more { border-top: 1px solid var(--line); padding-top: 12px; }
+.more > summary {
+  cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px;
+  min-height: 32px; font-size: 13px; font-weight: 500; color: var(--muted); border-radius: 8px;
+}
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary::after { content: "▾"; margin-left: auto; font-size: 12px; transition: transform .15s; }
+.more[open] > summary::after { transform: rotate(180deg); }
+.more > summary:hover { color: var(--text); }
+.more-body { display: flex; flex-direction: column; gap: 16px; padding-top: 10px; }
+.as-name { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.as-name b { color: var(--text); font-weight: 500; overflow-wrap: anywhere; }
+.as-name button { margin-left: auto; flex: none; }
+.as-name.hidden, #nameField.hidden { display: none; }
+
+/* Güncelleme: geniş ekranda sol alttaki düğme yeter; şerit yalnızca dar ekranda ya da
+   indirme / hata sırasında. */
+a.side-ver-state { text-decoration: none; }
+a.side-ver-state[href]:hover { text-decoration: underline; }
+@media (min-width: 761px) { .updbar.avail { display: none; } }
+/* Anahtar her zaman satırın sağında kalsın (dar telefonda alta kaymasın). */
+label.row:has(> .switch) { flex-wrap: nowrap; }
+label.row:has(> .switch) > .row-text { flex: 1 1 0; min-width: 0; }

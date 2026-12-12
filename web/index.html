@@ -38,7 +38,7 @@
       <a href="#settings" class="nav" data-page="settings"><svg><use href="#i-gear"/></svg><span>Ayarlar</span><b id="navUpd" class="count dot-count hidden"></b></a>
       <div class="side-foot">
         <div class="side-ver">
-          <span class="side-ver-text"><span>Meetdesk <b id="sideVer" class="mono"></b></span><span id="sideUpdState" class="side-ver-state"></span></span>
+          <span class="side-ver-text"><span>Meetdesk <b id="sideVer" class="mono"></b></span><a id="sideUpdState" class="side-ver-state" target="_blank" rel="noopener"></a></span>
           <button id="sideCheck" class="icon-btn" type="button" title="Güncellemeleri denetle" aria-label="Güncellemeleri denetle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
         </div>
         <button id="sideUpd" class="primary small hidden" type="button">Güncelle</button>
@@ -59,7 +59,7 @@
         <div class="page-head">
           <div>
             <h1>Bağlan</h1>
-            <p class="lead">ID'ni paylaşarak bu bilgisayara bağlantı al ya da başka bir bilgisayara bağlan.</p>
+            <p class="lead">ID'ni ver ya da karşı tarafın ID'sini yaz.</p>
           </div>
         </div>
         <div id="liveStrip" class="live-strip hidden" role="status">
@@ -97,32 +97,8 @@
                 <div class="cred-actions">
                   <button class="small ghost" id="pwShow">Göster</button>
                   <button class="small" id="pwCopy">Kopyala</button>
-                  <button class="small ghost" id="pwNew" title="Yeni rastgele şifre üret">Yenile</button>
-                  <button class="small ghost" id="pwEdit" title="Kendi şifreni belirle">Değiştir</button>
                 </div>
               </div>
-              <form id="pwForm" class="pwform hidden">
-                <input id="pwInput" type="text" minlength="6" placeholder="En az 6 karakter" autocomplete="off">
-                <button class="primary small" type="submit">Kaydet</button>
-                <button class="ghost small" type="button" id="pwCancel">Vazgeç</button>
-              </form>
-            </div>
-            <div class="cred on-only hidden" id="homeLinkBox">
-              <div class="cred-label">Tarayıcı adresi</div>
-              <div class="link-acts">
-                <button class="small" id="homeLinkCopy" type="button" title="Adresi kopyala"><svg class="ic"><use href="#i-copy"/></svg>Adresi kopyala</button>
-                <div class="share-wrap">
-                  <button class="small" id="homeShare" type="button" aria-haspopup="menu" aria-expanded="false">Paylaş</button>
-                  <div class="share-menu hidden" id="shareMenu" role="menu">
-                    <button type="button" role="menuitem" data-to="native" class="hidden" id="shareNative">Windows ile paylaş…</button>
-                    <button type="button" role="menuitem" data-to="whatsapp">WhatsApp</button>
-                    <button type="button" role="menuitem" data-to="telegram">Telegram</button>
-                    <button type="button" role="menuitem" data-to="email">E-posta</button>
-                  </div>
-                </div>
-              </div>
-              <span id="homeLink" class="hidden"></span>
-              <div class="hint">Uygulaması olmayan biri bu adresi tarayıcıda açıp şifreyle bağlanabilir.</div>
             </div>
             <div id="warnings" class="on-only"></div>
             <div class="rows">
@@ -133,21 +109,60 @@
                 </span>
                 <input type="checkbox" class="switch" id="online">
               </label>
-              <label class="row on-only">
-                <span class="row-text">
-                  <span class="row-title">Yalnızca şifreyle bağlanılsın</span>
-                  <span class="row-hint">Açıkken şifresiz bağlantı isteği gelmez; bağlanmak isteyen şifreyi bilmeli.</span>
-                </span>
-                <input type="checkbox" class="switch" id="passwordOnly">
-              </label>
             </div>
+            <details class="more on-only" id="moreOpts">
+              <summary>Diğer seçenekler</summary>
+              <div class="more-body">
+                <div class="cred hidden" id="homeLinkBox">
+                  <div class="cred-label">Tarayıcı adresi</div>
+                  <div class="link-acts">
+                    <button class="small" id="homeLinkCopy" type="button" title="Adresi kopyala"><svg class="ic"><use href="#i-copy"/></svg>Adresi kopyala</button>
+                    <div class="share-wrap">
+                      <button class="small" id="homeShare" type="button" aria-haspopup="menu" aria-expanded="false">Paylaş</button>
+                      <div class="share-menu hidden" id="shareMenu" role="menu">
+                        <button type="button" role="menuitem" data-to="native" class="hidden" id="shareNative">Windows ile paylaş…</button>
+                        <button type="button" role="menuitem" data-to="whatsapp">WhatsApp</button>
+                        <button type="button" role="menuitem" data-to="telegram">Telegram</button>
+                        <button type="button" role="menuitem" data-to="email">E-posta</button>
+                      </div>
+                    </div>
+                  </div>
+                  <span id="homeLink" class="hidden"></span>
+                  <div class="hint">Uygulaması olmayan biri bu adresten şifreyle bağlanır.</div>
+                </div>
+                <div class="rows">
+                  <div class="row static">
+                    <span class="row-text">
+                      <span class="row-title">Şifreyi değiştir</span>
+                      <span class="row-hint">Rastgele yenile ya da kendin belirle.</span>
+                    </span>
+                    <span class="row-acts">
+                      <button class="small ghost" id="pwNew" type="button">Yenile</button>
+                      <button class="small" id="pwEdit" type="button">Belirle</button>
+                    </span>
+                  </div>
+                  <label class="row">
+                    <span class="row-text">
+                      <span class="row-title">Yalnızca şifreyle bağlanılsın</span>
+                      <span class="row-hint">Şifresiz bağlantı isteği gelmez.</span>
+                    </span>
+                    <input type="checkbox" class="switch" id="passwordOnly">
+                  </label>
+                </div>
+                  <form id="pwForm" class="pwform hidden">
+                    <input id="pwInput" type="text" minlength="6" placeholder="En az 6 karakter" autocomplete="off">
+                    <button class="primary small" type="submit">Kaydet</button>
+                    <button class="ghost small" type="button" id="pwCancel">Vazgeç</button>
+                  </form>
+              </div>
+            </details>
           </section>
 
           <section class="card">
             <div class="card-head">
               <div>
                 <h2>Uzak bilgisayara bağlan</h2>
-                <p>Şifreyi biliyorsan doğrudan bağlanırsın; boş bırakırsan karşı taraf isteğini onaylar.</p>
+                <p>Şifre yoksa boş bırak; karşı taraf isteğini onaylar.</p>
               </div>
             </div>
             <form id="connectForm" class="form" autocomplete="off">
@@ -159,10 +174,11 @@
                 <label for="remotePw">Şifre <span class="opt">isteğe bağlı</span></label>
                 <input id="remotePw" type="password" placeholder="Boş bırakırsan bağlantı isteği gider" autocomplete="off">
               </div>
-              <div class="field">
+              <div class="as-name hidden" id="asName"><span>Karşı tarafta <b id="asNameText"></b> olarak görünürsün</span><button class="small ghost" type="button" id="asNameEdit">Değiştir</button></div>
+              <div class="field" id="nameField">
                 <label for="myName">Adın</label>
                 <input id="myName" type="text" maxlength="32" spellcheck="false" placeholder="Adın">
-                <span class="hint">Toplantıda ve karşı tarafın ekranında bu adla görünürsün.</span>
+                <span class="hint">Karşı tarafta bu adla görünürsün.</span>
               </div>
               <button class="primary block" type="submit" id="connectBtn">Bağlantı isteği gönder</button>
               <div id="connectErr" class="error-text"></div>
@@ -409,7 +425,7 @@
               <form class="row static col" id="renameForm">
                 <span class="row-text">
                   <span class="row-title">ID'yi değiştir</span>
-                  <span class="row-hint">Kendi ID'ni seç (harfle başlar; küçük harf, rakam ve tire; 4-24 karakter) ya da rastgele yeni bir numara al. Eski ID ile artık bağlanılamaz.</span>
+                  <span class="row-hint">Küçük harf, rakam ve tire; 4-24 karakter, harfle başlar. Eski ID çalışmaz olur.</span>
                 </span>
                 <div class="inline">
                   <input id="renameInput" aria-label="Yeni ID" type="text" placeholder="ör. ofis-pc" spellcheck="false" autocomplete="off" maxlength="24">
@@ -426,14 +442,14 @@
               <label class="row">
                 <span class="row-text">
                   <span class="row-title">Bilgisayar açılınca başlat</span>
-                  <span class="row-hint">Oturum açınca Meetdesk arka planda başlar (saatin yanındaki simge); bilgisayarın başında olman gerekmez.</span>
+                  <span class="row-hint">Arka planda, saatin yanındaki simgede başlar.</span>
                 </span>
               <input type="checkbox" class="switch" id="autoStart">
               </label>
               <label class="row hidden" id="closeRow">
                 <span class="row-text">
                   <span class="row-title">Pencereyi kapatınca</span>
-                  <span class="row-hint">Arka planda çalışırsa bağlantı almaya devam eder; saatin yanındaki simgeden açılır.</span>
+                  <span class="row-hint">Arka planda bağlantı almaya devam eder.</span>
                 </span>
                 <select id="closeMode" class="compact">
                   <option value="bg">Arka planda çalışsın</option>
@@ -443,7 +459,7 @@
               <label class="row">
                 <span class="row-text">
                   <span class="row-title">Uygulama açılınca bağlantılara açık olsun</span>
-                  <span class="row-hint">Kapalıysa her açılışta "Gelen bağlantılara açık" anahtarını elle açman gerekir.</span>
+                  <span class="row-hint">Kapalıysa her açılışta elle açman gerekir.</span>
                 </span>
                 <input type="checkbox" class="switch" id="onlineAtStart">
               </label>
@@ -470,7 +486,7 @@
               <form class="row static col" id="fixedForm">
                 <span class="row-text">
                   <span class="row-title" id="fixedState">Ayarlı değil</span>
-                  <span class="row-hint">Bu şifreyi bilen kişi onay beklemeden bağlanır. Tek kullanımlık şifre de çalışmaya devam eder. En az 8 karakter; yalnızca özeti saklanır.</span>
+                  <span class="row-hint">Bilen kişi onay beklemeden bağlanır. En az 8 karakter; diğer şifre de çalışmaya devam eder.</span>
                 </span>
                 <div class="inline">
                   <input id="fixedInput" aria-label="Yeni sabit şifre" type="password" placeholder="Yeni sabit şifre" autocomplete="new-password" minlength="8">
@@ -482,40 +498,40 @@
           </section>
 
           <section data-set="perms" class="card" id="setPerms">
-            <div class="card-head"><div><h2>Bağlananların izinleri</h2><p>Bağlı kişiler başına fare/klavye izni Toplantı sayfasından da değiştirilebilir.</p></div></div>
+            <div class="card-head"><div><h2>Bağlananların izinleri</h2><p>Kişi bazında Toplantı sayfasından da değiştirebilirsin.</p></div></div>
             <div class="rows">
               <label class="row">
                 <span class="row-text">
                   <span class="row-title">Fare ve klavye</span>
-                  <span class="row-hint">Kapalıyken bağlananlar yalnızca izler, ekrana çizer ve işaret eder.</span>
+                  <span class="row-hint">Kapalıyken bağlananlar yalnızca izler ve çizer.</span>
                 </span>
                 <input type="checkbox" class="switch" id="allowControl">
               </label>
               <label class="row">
                 <span class="row-text">
                   <span class="row-title">Pano paylaşımı</span>
-                  <span class="row-hint">Kopyalanan metin iki bilgisayar arasında aktarılır.</span>
+                  <span class="row-hint">Kopyalanan metin iki tarafa da geçer.</span>
                 </span>
                 <input type="checkbox" class="switch" id="allowClipboard">
               </label>
               <label class="row">
                 <span class="row-text">
                   <span class="row-title">Dosya alma</span>
-                  <span class="row-hint">Bağlananlar bu bilgisayara dosya gönderebilir (İndirilenler/Meetdesk klasörüne kaydedilir).</span>
+                  <span class="row-hint">İndirilenler/Meetdesk klasörüne kaydedilir.</span>
                 </span>
                 <input type="checkbox" class="switch" id="allowFiles">
               </label>
               <label class="row">
                 <span class="row-text">
                   <span class="row-title">Ekrana çizim ve işaret etme</span>
-                  <span class="row-hint">Kapalıyken bağlananlar çizmek için izin ister; izni kişi bazında Toplantı'dan verebilirsin.</span>
+                  <span class="row-hint">Kapalıyken çizmek için izin isterler.</span>
                 </span>
                 <input type="checkbox" class="switch" id="allowDraw">
               </label>
               <label class="row">
                 <span class="row-text">
                   <span class="row-title">Aynı anda bağlanabilecek kişi</span>
-                  <span class="row-hint">Toplantı için: herkes aynı ekranı görür, sohbet eder, ekrana çizer.</span>
+                  <span class="row-hint">Herkes aynı ekranı görür.</span>
                 </span>
                 <select id="maxViewers" class="compact">
                   <option value="1">1 kişi</option>
@@ -546,13 +562,13 @@
 
           <section data-set="privacy" class="card" id="setScope">
             <div class="card-head">
-              <div><h2>Paylaşılan alan</h2><p>Bağlananların görebildiği ve kullanabildiği yer. Kapattığın monitöre geçemezler; yalnızca bir pencere paylaşırsan geri kalan her yer karartılır, tıklama ve klavye de yalnızca o pencereye gider.</p></div>
+              <div><h2>Paylaşılan alan</h2><p>Bağlananların görebildiği ve kullanabildiği yer.</p></div>
             </div>
             <div class="rows">
               <div class="row static">
                 <span class="row-text">
                   <span class="row-title">Paylaşılan monitörler</span>
-                  <span class="row-hint">İşaretsiz monitör bağlananlara hiç gösterilmez.</span>
+                  <span class="row-hint">İşaretsiz monitör gösterilmez, oraya geçemezler.</span>
                 </span>
                 <span class="hide-checks" id="dispChecks"></span>
               </div>
@@ -572,14 +588,14 @@
 
           <section data-set="privacy" class="card hide-only" id="setHide">
             <div class="card-head">
-              <div><h2>Bağlananlardan gizlenenler</h2><p>Bu programlar ve pencereler bağlananlara giden görüntüde karartılır ve uzaktan tıklanamaz; bu bilgisayarda normal görünür. Görünmesin'i kaldırırsan program görünür ama Tıklanamasın işaretliyse bağlanan kişi tıklayamaz, yazamaz.</p></div>
+              <div><h2>Bağlananlardan gizlenenler</h2><p>Seçtiğin programlar bağlananlara karartılır ve uzaktan tıklanamaz; sen normal görürsün.</p></div>
               <button class="small" id="hidePick2" type="button">Seç</button>
             </div>
             <div class="rows">
               <div class="row static hide-row">
                 <span class="row-text">
                   <span class="row-title">Meetdesk</span>
-                  <span class="row-hint">Bu programın pencereleri (şifre, ayarlar, sohbet). Görünmesin'i kaldırırsan bağlananlar Meetdesk'i de görür (ekranı gösterip anlatırken). Uzaktan tıklanamaz: şifre ve ayarlar korunur.</span>
+                  <span class="row-hint">Bu programın pencereleri. Uzaktan hiçbir zaman tıklanamaz.</span>
                 </span>
                 <span class="hide-checks">
                   <label class="chk"><input type="checkbox" id="hideSelf" checked><span>Görünmesin</span></label>
@@ -597,7 +613,7 @@
               <div class="row static">
                 <span class="row-text">
                   <span class="row-title" id="adminState">Normal kullanıcı olarak çalışıyor</span>
-                  <span class="row-hint">Yönetici olarak çalışırsa bağlanan kişi yönetici olarak açılmış pencereleri de kontrol edebilir. UAC onay ekranı ve kilit ekranı Windows tarafından korunur: bu ekranlar açıkken onayı bu bilgisayarın başındaki kişi vermelidir.</span>
+                  <span class="row-hint">Yönetici pencereleri de uzaktan kontrol edilebilir. UAC onayı ve kilit ekranı yine bu bilgisayarın başından açılır.</span>
                 </span>
                 <button class="small" id="elevate" type="button">Yönetici olarak yeniden başlat</button>
               </div>
@@ -610,7 +626,7 @@
               <div class="row static">
                 <span class="row-text">
                   <span class="row-title">Sürüm <span id="appVersion" class="mono"></span></span>
-                  <span class="row-hint" id="updState">Güncellemeler GitHub'dan denetlenir. Yeni sürüm çıkınca burada ve sol altta "Güncelle" düğmesi belirir.</span>
+                  <span class="row-hint" id="updState">Yeni sürüm çıkınca burada ve sol altta görünür.</span>
                 </span>
                 <span class="row-acts">
                   <button class="small" id="updCheck" type="button">Güncellemeleri denetle</button>

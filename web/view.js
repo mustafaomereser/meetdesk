@@ -911,11 +911,17 @@ $('quality').onchange = (e) => {
   canvas.focus();
 };
 
-$('scale').onchange = (e) => {
-  const fit = !e.target.checked;
-  canvas.classList.toggle('fit', fit);
-  $('stage').classList.toggle('native', !fit);
+// Gerçek boyut: görüntü ölçeklenmez. Açıkken ekran oranı seçimi geçersizdir (düğmeleri soluk).
+function setNative(on) {
+  $('scale').checked = on;
+  canvas.classList.toggle('fit', !on);
+  $('stage').classList.toggle('native', on);
+  const seg = $('fillMode').nextElementSibling;
+  if (seg) seg.classList.toggle('off', on);
   applyFill();
+}
+$('scale').onchange = (e) => {
+  setNative(e.target.checked);
   e.target.blur();
   canvas.focus();
 };
@@ -1021,7 +1027,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1797099057';
+const VIEW_VER = '1797099629';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -1092,7 +1098,6 @@ function setSound(on, announce) {
   if (announce) toast(soundOn ? 'Bilgisayarın sesi açık' : 'Bilgisayarın sesi kapalı');
 }
 $('sndSw').onchange = (e) => setSound(e.target.checked, false);
-$('sndBtn').onclick = () => setSound(!soundOn, true);
 $('sndBar').onclick = () => setSound(!soundOn, true);
 document.body.classList.toggle('snd-muted', !soundOn);
 document.addEventListener('pointerdown', playSound, true);
@@ -1100,8 +1105,7 @@ document.addEventListener('keydown', playSound, true);
 
 function setRTPView(on) {
   rv.classList.toggle('hidden', !on);
-  $('sndBtn').classList.toggle('hidden', !on); // ses yalnızca video kanalıyla (doğrudan bağlantı) gelir
-  document.body.classList.toggle('rtp-on', on);
+  document.body.classList.toggle('rtp-on', on); // ses düğmesi: ses yalnızca video kanalıyla (doğrudan bağlantı) gelir
   if (on) rv.play().catch(() => {});
 }
 let rvLast = 0;
@@ -1511,13 +1515,13 @@ function buildPad() {
       knob.className = 'gp-knob';
       el.appendChild(knob);
     } else if (c.hide) {
-      el.innerHTML = $('padBtn').innerHTML;
+      el.innerHTML = $('padBtn').querySelector('svg').outerHTML;
     } else if (c.fill) {
-      el.innerHTML = $('fillBtn').innerHTML;
+      el.innerHTML = $('icFill').innerHTML;
     } else if (c.snd) {
-      el.innerHTML = $('sndBtn').innerHTML;
+      el.innerHTML = $('icSnd').innerHTML;
     } else if (c.menu) {
-      el.innerHTML = $('menuBtn2').innerHTML;
+      el.innerHTML = $('menuBtn2').querySelector('svg').outerHTML;
     } else {
       el.textContent = c.t;
     }
@@ -1755,9 +1759,6 @@ function applyFill() {
   const W = st.clientWidth, H = st.clientHeight;
   const cw = canvas.width, ch = canvas.height;
   const fit = canvas.classList.contains('fit');
-  // Oran zaten tutuyorsa (boşluk %3'ten az) düğmeye gerek yok.
-  const bars = fit && cw > 0 && H > 0 && Math.abs(W / H - cw / ch) / (cw / ch) > 0.03;
-  $('fillBtn').classList.toggle('hidden', !connected || (!bars && fillMode === 'fit'));
   const on = fit && fillMode !== 'fit' && cw > 0 && W > 0;
   st.classList.toggle('filling', on);
   if (!on) {
@@ -1783,12 +1784,13 @@ function setFill(mode, announce) {
   fillMode = mode;
   $('fillMode').value = mode;
   try { localStorage.setItem('fill', mode); } catch {}
-  applyFill();
+  // Oran seçmek gerçek boyutu kapatır: yoksa Doldur / Sığdır hiçbir şey yapmıyor, küçük gelen
+  // görüntünün (Hızlı: 720p) çevresi siyah kalıyordu.
+  setNative(false);
   if (announce) toast('Ekran oranı: ' + FILL_NAMES[mode]);
 }
 function cycleFill() { setFill({ fit: 'cover', cover: 'stretch', stretch: 'fit' }[fillMode], true); }
 $('fillMode').onchange = (e) => { setFill(e.target.value, false); e.target.blur(); };
-$('fillBtn').onclick = cycleFill;
 if (window.ResizeObserver) new ResizeObserver(applyFill).observe($('stage'));
 window.addEventListener('resize', applyFill);
 
@@ -2679,7 +2681,7 @@ if (isStageWindow()) document.body.classList.add('stage-view');
       b.title = o.textContent;
       b.onclick = (e) => {
         e.preventDefault();
-        if (o.disabled || o.selected) return;
+        if (o.disabled || (o.selected && !box.classList.contains('off'))) return;
         desc.set.call(sel, o.value);
         sync();
         sel.dispatchEvent(new Event('change', { bubbles: true }));

@@ -79,7 +79,7 @@ function render(s) {
   if (hubOn && s.hub === 'offline') {
     hint = 'Bağlantılara kapalı. Bağlanılabilmesi için aşağıdaki anahtarı aç.';
   } else if (hubOn && s.deviceId && s.hub === 'online') {
-    hint = 'Bu ID kalıcıdır. Biri bağlanmak istediğinde bağlantı kendiliğinden açılır.';
+    hint = ''; // her şey yolunda: açıklamaya gerek yok
   } else if (hubOn && s.deviceId) {
     hint = 'Sunucuya ulaşılamıyor; ID ile bağlantı alınamaz. İstersen tüneli açıp geçici adresi ver' +
       (s.id ? ': ' + s.id : '.');
@@ -686,6 +686,9 @@ $('pwEdit').onclick = () => {
   $('pwInput').value = '';
   $('pwInput').focus();
 };
+// "Diğer seçenekler" açık bırakıldıysa açık gelir.
+try { $('moreOpts').open = localStorage.getItem('moreOpts') === '1'; } catch {}
+$('moreOpts').addEventListener('toggle', () => { try { localStorage.setItem('moreOpts', $('moreOpts').open ? '1' : '0'); } catch {} });
 $('pwCancel').onclick = () => $('pwForm').classList.add('hidden');
 $('pwForm').onsubmit = async (e) => {
   e.preventDefault();
@@ -777,8 +780,8 @@ function renderSettings(s) {
   $('homeLinkBox').classList.toggle('hidden', !s.allowBrowser || !link);
   $('thisPc').classList.toggle('pc-off', !s.online);
   $('thisPcLead').textContent = s.online
-    ? (s.passwordOnly ? 'Bağlanacak kişiye ID\'ni ve şifreni ver; şifresiz istek kabul edilmez.' : 'Bağlanacak kişiye ID\'ni ver. Şifreyi de verirsen onay beklemeden bağlanır.')
-    : 'Gelen bağlantılar kapalı: kimse bu bilgisayara bağlanamaz. Açınca ID ve şifre burada görünür.';
+    ? (s.passwordOnly ? 'Bağlanacak kişiye ID\'ni ve şifreni ver; şifresiz istek kabul edilmez.' : 'Şifreyi de verirsen onay beklemeden bağlanır.')
+    : 'Gelen bağlantılar kapalı. Açınca ID ve şifre burada görünür.';
   $('browserLinkRow').classList.toggle('hidden', !s.allowBrowser || !link);
   $('browserHint').textContent = s.allowBrowser
     ? (link ? 'Aşağıdaki adresi açan kişi şifreyle bağlanabilir.' : 'Tünel adresini tarayıcıda açan kişi şifreyle bağlanabilir.')
@@ -795,7 +798,7 @@ function renderSettings(s) {
   $('appVersion').textContent = s.version || '';
   $('sideVer').textContent = s.version || '';
   const u = s.update;
-  // Güncelle düğmesi üç yerde: üstteki şerit, Ayarlar > Hakkında ve sol alttaki sürüm satırı.
+  // Güncelle düğmesi: sol alttaki sürüm satırı, Ayarlar > Hakkında ve (dar ekranda) üstteki şerit.
   const canInstall = !!u && (u.status === 'available' && !u.msg || u.status === 'error');
   for (const id of ['updInstall2', 'sideUpd']) {
     $(id).classList.toggle('hidden', !canInstall);
@@ -806,6 +809,8 @@ function renderSettings(s) {
       : u.status === 'downloading' ? 'İndiriliyor…' : u.status === 'installing' ? 'Kuruluyor…' : u.status === 'error' ? 'Güncellenemedi' : '';
   $('sideUpdState').className = 'side-ver-state' + (u && u.status === 'available' ? ' new' : u && u.status === 'error' ? ' bad' : '');
   $('updateBar').classList.toggle('hidden', !u);
+  $('updateBar').classList.toggle('avail', !!u && u.status === 'available'); // geniş ekranda sol alttaki düğme yeter
+  if (u && u.status === 'available' && u.url) { $('sideUpdState').href = u.url; $('sideUpdState').title = 'Neler yeni?'; } else $('sideUpdState').removeAttribute('href');
   $('navUpd').classList.toggle('hidden', !u || u.status !== 'available');
   $('tabUpd').classList.toggle('hidden', !u || u.status !== 'available');
   if (u) {
@@ -957,9 +962,19 @@ $('sideUpd').onclick = installUpdate;
   if (saved) {
     $('myName').value = saved;
   } else {
-    fetch('/api/me').then((r) => r.json()).then((j) => { if (!$('myName').value) $('myName').value = j.name || ''; }).catch(() => {});
+    fetch('/api/me').then((r) => r.json()).then((j) => { if (!$('myName').value) $('myName').value = j.name || ''; showName(false); }).catch(() => {});
+  }
+  // Ad belliyse alan yerine tek satır yazı; Değiştir'e basınca alan açılır.
+  function showName(edit) {
+    const n = $('myName').value.trim();
+    $('asNameText').textContent = n;
+    $('asName').classList.toggle('hidden', edit || !n);
+    $('nameField').classList.toggle('hidden', !edit && !!n);
   }
   $('myName').onchange = () => { try { localStorage.setItem('name', $('myName').value.trim()); } catch {} };
+  $('myName').onblur = () => showName(false);
+  $('asNameEdit').onclick = () => { showName(true); $('myName').focus(); $('myName').select(); };
+  showName(false);
 })();
 $('accept').onclick = () => state && state.pending && api('host/confirm', { id: state.pending.id, accept: true }).catch((e) => toast(e.message));
 $('reject').onclick = () => state && state.pending && api('host/confirm', { id: state.pending.id, accept: false }).catch((e) => toast(e.message));
