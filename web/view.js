@@ -1037,7 +1037,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1797103287';
+const VIEW_VER = '1797104491';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -1653,9 +1653,9 @@ function stickMove(ptr, e) {
 // ---- sağ çubuk yerine parmakla kaydırma ----
 // Ekranın sağ yarısında (düğmelerin dışında) kaydırılan parmak kamerayı döndürür. İki kip:
 // "mouse": kaydırma göreli fare hareketi olarak gider (PC oyunlarında fareyle bakma).
-// "swipe": kaydırılan MESAFE, sağ çubuğun itili kalacağı süreye çevrilir. Çubuğun sonu oyunun
-//   dönüş hızıyla sınırlıdır; yalnızca parmak hızına bakılsaydı hızlı bir kaydırma çubuk sonuna
-//   dayanıp hemen bırakılır, hassasiyet ne olursa olsun kamera az dönerdi.
+// "swipe": parmağın HIZI çubuğun itilme miktarına çevrilir (fareyi çubuğa çeviren araçların
+//   yöntemi): parmak durunca kamera durur. Çubuk sona dayanırsa (oyunun dönüş hızı sınırı)
+//   yetişmeyen kısım biriktirilir ve kısa bir süre daha döndürülür.
 // Hassasiyet 1-100 üsteldir: 50 = 3 kat, her 17 adımda iki katına çıkar (1'de ≈0,4, 100'de 24).
 let rsMode = 'stick', rsSens = 50;
 try {
@@ -1678,6 +1678,7 @@ $('rsMode').onchange = (e) => {
   rsMode = e.target.value;
   try { localStorage.setItem('rs', rsMode); } catch {}
   camStop();
+  padChanged();
   applyRsMode();
 };
 $('rsSens').oninput = (e) => {
@@ -1697,25 +1698,34 @@ function mrFlush() {
 }
 applyRsMode();
 
-// Çubuk kipi: cam.x/y = çubuğun tam itili kalması gereken süre (ms). Kaydırma ekler, her adımda
-// geçen süre kadar düşülür; azaldıkça çubuk yavaşça bırakılır. Ters yöne kaydırmak birikeni siler.
-const CAM_TAU = 30, CAM_MAX = 600; // yumuşatma; parmak kalktıktan sonra en çok bu kadar sürer (ms)
+// Çubuk kipi: cam.x/y = henüz döndürülmemiş kaydırma (çubuk tam itiliyken ms). Kaydırma ekler,
+// her adımda dönen kadarı düşülür; miktar CAM_TAU'nun altındaysa çubuk o oranda itilir (parmak hızı).
+const CAM_TAU = 30;     // yumuşatma (ms): dokunma olayları arasında çubuk titremesin
+const CAM_MOVE = 120;   // parmak hareket ederken en çok bu kadar geriden gelir
+const CAM_FLICK = 200;  // fırlatıp bırakınca en çok bu kadar daha döner
+const CAM_STILL = 40;   // parmak bu kadar süredir kıpırdamıyorsa duruyor sayılır: birikim atılır
 const cam = { x: 0, y: 0, at: 0, timer: 0 };
 function camStop() {
   clearInterval(cam.timer);
   cam.x = cam.y = cam.timer = 0;
   gp.v.rx = gp.v.ry = 0;
 }
+function camLimit(max) {
+  const d = Math.hypot(cam.x, cam.y);
+  if (d > max) { cam.x *= max / d; cam.y *= max / d; }
+}
 function camStep() {
   const now = performance.now(), dt = Math.min(50, now - cam.at);
   cam.at = now;
+  const finger = [...gp.ptrs.values()].find((p) => p.swipe);
+  camLimit(!finger ? CAM_FLICK : now - finger.at > CAM_STILL ? CAM_TAU : CAM_MOVE);
   const d = Math.hypot(cam.x, cam.y);
   const use = d * (1 - Math.exp(-dt / CAM_TAU)), m = Math.min(1, d / CAM_TAU);
   if (m < 0.02) {
     // Parmak hâlâ ekrandaysa küçük birikim silinmez: çok yavaş kaydırma da toplanıp sayılır.
     const { x, y } = cam;
     camStop();
-    if ([...gp.ptrs.values()].some((p) => p.swipe)) { cam.x = x; cam.y = y; }
+    if (finger) { cam.x = x; cam.y = y; }
     padChanged();
     return;
   }
@@ -1738,10 +1748,12 @@ function swipeMove(ptr, e) {
     if (!mrAcc.timer) mrAcc.timer = setTimeout(mrFlush, 8);
     return;
   }
+  ptr.at = performance.now();
+  // Ters yöne çekilince eski yönde birikeni bitirmesi beklenmez (1 px'lik titreme sayılmaz).
+  const len = Math.hypot(dx, dy), back = len ? (cam.x * dx + cam.y * dy) / len : 0;
+  if (back < 0 && len >= 1.5) { cam.x -= back * dx / len; cam.y -= back * dy / len; }
   cam.x += dx * g / 2.4;
   cam.y += dy * g / 2.4;
-  const d = Math.hypot(cam.x, cam.y);
-  if (d > CAM_MAX) { cam.x *= CAM_MAX / d; cam.y *= CAM_MAX / d; }
   if (!cam.timer) {
     cam.at = performance.now();
     cam.timer = setInterval(camStep, 10);
@@ -1757,9 +1769,10 @@ function padDown(e) {
     if (swiping() && e.clientX > window.innerWidth / 2 && ![...gp.ptrs.values()].some((p) => p.swipe)) {
       try { gpadEl.setPointerCapture(e.pointerId); } catch {}
       // Yeni dokunuş, önceki kaydırmadan kalan dönüşü durdurur (parmağı koyunca kamera sabit).
-      if (cam.timer) padChanged();
+      // Önce sıfırla, sonra gönder: tersi, çubuğun son itili hâlini gönderip orada bırakırdı.
       camStop();
-      gp.ptrs.set(e.pointerId, { swipe: true, x: e.clientX, y: e.clientY });
+      padChanged();
+      gp.ptrs.set(e.pointerId, { swipe: true, x: e.clientX, y: e.clientY, at: performance.now() });
     }
     return;
   }
