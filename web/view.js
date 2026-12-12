@@ -381,6 +381,12 @@ function onMessage(ev) {
         if (!soundOn || inCall) send({ t: 'snd', on: false });
         overlay.classList.add('hidden');
         canvas.focus();
+        try {
+          if (touchUI && !localStorage.getItem('touchTip')) {
+            localStorage.setItem('touchTip', '1');
+            toast('Basılı tut: sağ tık · İki kez dokun: çift tık · İki parmak: kaydır, yakınlaştır', 8000);
+          }
+        } catch {}
         break;
       case 'err':
         failed = true;
@@ -1027,7 +1033,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1797099629';
+const VIEW_VER = '1797100634';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -1121,8 +1127,9 @@ function onRVFrame(now, meta) {
 if (rv.requestVideoFrameCallback) rv.requestVideoFrameCallback(onRVFrame);
 
 // ---- dokunmatik ekran (telefon / tablet) ----
-//   dokun = sol tık · iki parmakla dokun = sağ tık · tek parmakla sürükle = sürükle-bırak
-//   iki parmakla kaydır = fare tekerleği (yakınlaştırılmışsa görüntüyü gezdirir)
+//   dokun = sol tık · iki kez hızlı dokun = çift tık · basılı tut ya da iki parmakla dokun = sağ tık
+//   tek parmakla sürükle = sürükle-bırak
+//   iki parmakla kaydır = fare tekerleği, yatay da (yakınlaştırılmışsa görüntüyü gezdirir)
 //   iki parmakla sıkıştır = yakınlaştır / uzaklaştır
 
 const touchUI = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -1140,8 +1147,32 @@ function applyZoom() {
   $('zoomReset').classList.toggle('hidden', zoom.s === 1);
 }
 
+// Çift tık: işletim sistemi iki tıkı ancak birkaç piksel yakınsa çift tık sayar; parmak ikinci
+// dokunuşta hep biraz kayar. Hızlı ve yakın ikinci dokunuş ilkinin tam noktasına gönderilir.
+const DBL_MS = 450, DBL_PX = 40, HOLD_MS = 500;
+let lastTap = null; // { t, x, y (ekran), p (karşı bilgisayardaki nokta) }
+const nearLastTap = (x, y) => !!lastTap && Date.now() - lastTap.t < DBL_MS && Math.hypot(x - lastTap.x, y - lastTap.y) < DBL_PX;
+
+// Basılı tutma = sağ tık. Parmak kalkmadan gönderilir; dokunulan yerde halka görünür.
+function holdFire() {
+  if (!gesture || gesture.mode !== 'pending' || !connected) return;
+  gesture.mode = 'done';
+  tap(gesture.startEv, 2);
+  if (navigator.vibrate) navigator.vibrate(18);
+  const r = document.createElement('i');
+  r.className = 'hold-ring';
+  r.style.left = gesture.sx + 'px';
+  r.style.top = gesture.sy + 'px';
+  r.onanimationend = () => r.remove();
+  document.body.appendChild(r);
+}
+
 function tap(e, button) {
-  const p = pos(e);
+  let p = { ...pos(e) };
+  if (button === 0) {
+    if (nearLastTap(e.clientX, e.clientY)) p = lastPos = lastTap.p;
+    lastTap = { t: Date.now(), x: e.clientX, y: e.clientY, p };
+  } else lastTap = null;
   send({ t: 'mm', ...p });
   send({ t: 'mb', b: button, d: true, ...p });
   send({ t: 'mb', b: button, d: false, caret: button === 0, ...p });
@@ -1157,13 +1188,18 @@ canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   tp.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (tp.size === 1) {
-    gesture = { mode: 'pending', sx: e.clientX, sy: e.clientY, startEv: { clientX: e.clientX, clientY: e.clientY } };
+    gesture = {
+      mode: 'pending', sx: e.clientX, sy: e.clientY, startEv: { clientX: e.clientX, clientY: e.clientY },
+      slop: nearLastTap(e.clientX, e.clientY) ? 20 : 10, // çift tıkın ikinci dokunuşu kolayca sürüklemeye dönmesin
+      hold: setTimeout(holdFire, HOLD_MS),
+    };
   } else if (tp.size === 2) {
+    if (gesture) clearTimeout(gesture.hold);
     if (gesture && gesture.mode === 'drag') send({ t: 'mb', b: 0, d: false, ...lastPos });
     const t = twoState();
     gesture = {
       mode: 'two', d0: t.d, mx: t.mx, my: t.my, s0: zoom.s, tx0: zoom.tx, ty0: zoom.ty, mx0: t.mx, my0: t.my,
-      pinching: false, wheelAcc: 0, t0: Date.now(), moved: false,
+      pinching: false, wheelAcc: 0, wheelX: 0, t0: Date.now(), moved: false,
       // İki parmakla dokunma = sağ tık: ilk parmağın değdiği yer
       tapEv: gesture && gesture.mode === 'pending' ? gesture.startEv : { clientX: t.mx, clientY: t.my },
     };
@@ -1175,7 +1211,8 @@ canvas.addEventListener('pointermove', (e) => {
   e.preventDefault();
   tp.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (!gesture || !connected) return;
-  if (gesture.mode === 'pending' && Math.hypot(e.clientX - gesture.sx, e.clientY - gesture.sy) > 10) {
+  if (gesture.mode === 'pending' && Math.hypot(e.clientX - gesture.sx, e.clientY - gesture.sy) > gesture.slop) {
+    clearTimeout(gesture.hold);
     gesture.mode = 'drag';
     const p = pos(gesture.startEv);
     send({ t: 'mm', ...p });
@@ -1190,7 +1227,9 @@ canvas.addEventListener('pointermove', (e) => {
     const t = twoState();
     if (!gesture.moved && Math.hypot(t.mx - gesture.mx0, t.my - gesture.my0) > 12) gesture.moved = true;
     const ratio = t.d / gesture.d0;
-    if (!gesture.pinching && Math.abs(ratio - 1) > 0.08) gesture.pinching = gesture.moved = true;
+    // Parmak olayları tek tek gelir: yakın duran iki parmakla yana kaydırmak bir an açılma gibi
+    // görünür. Yakınlaştırma için mesafe hem oranca hem en az 24 px değişmeli, yön kilitlenmemiş olmalı.
+    if (!gesture.pinching && !gesture.axis && Math.abs(ratio - 1) > 0.08 && Math.abs(t.d - gesture.d0) > 24) gesture.pinching = gesture.moved = true;
     const r = canvas.parentElement.getBoundingClientRect();
     if (gesture.pinching) {
       // Yakınlaştır: iki parmağın ortası ekranda aynı noktada kalsın.
@@ -1208,12 +1247,16 @@ canvas.addEventListener('pointermove', (e) => {
       applyZoom();
     } else {
       // Kaydır: parmaklar yukarı = içerik aşağı kayar (telefondaki gibi).
-      const dy = t.my - gesture.my;
+      const dy = t.my - gesture.my, dx = t.mx - gesture.mx;
       gesture.my = t.my;
-      gesture.wheelAcc += -dy * 3;
-      if (Math.abs(gesture.wheelAcc) >= 30) {
-        send({ t: 'wh', dx: 0, dy: Math.round(gesture.wheelAcc), ...pos({ clientX: t.mx, clientY: t.my }) });
-        gesture.wheelAcc = 0;
+      gesture.mx = t.mx;
+      // İlk belirgin yöne kilitlenir: aşağı kaydırırken sayfa yana oynamasın.
+      if (!gesture.axis && gesture.moved) gesture.axis = Math.abs(t.mx - gesture.mx0) > Math.abs(t.my - gesture.my0) * 1.5 ? 'x' : 'y';
+      if (gesture.axis === 'x') gesture.wheelX += -dx * 3;
+      else if (gesture.axis) gesture.wheelAcc += -dy * 3;
+      if (Math.abs(gesture.wheelAcc) >= 30 || Math.abs(gesture.wheelX) >= 30) {
+        send({ t: 'wh', dx: Math.round(gesture.wheelX), dy: Math.round(gesture.wheelAcc), ...pos({ clientX: t.mx, clientY: t.my }) });
+        gesture.wheelAcc = gesture.wheelX = 0;
       }
     }
   }
@@ -1224,6 +1267,7 @@ function touchEnd(e) {
   e.preventDefault();
   tp.delete(e.pointerId);
   if (!gesture) return;
+  clearTimeout(gesture.hold);
   if (gesture.mode === 'pending' && tp.size === 0 && connected && e.type === 'pointerup') {
     tap(e, 0);
     expectCaret();

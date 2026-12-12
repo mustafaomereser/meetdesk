@@ -1362,3 +1362,14 @@ a.side-ver-state[href]:hover { text-decoration: underline; }
 /* Anahtar her zaman satırın sağında kalsın (dar telefonda alta kaymasın). */
 label.row:has(> .switch) { flex-wrap: nowrap; }
 label.row:has(> .switch) > .row-text { flex: 1 1 0; min-width: 0; }
+
+/* Basılı tutunca (sağ tık) parmağın altında açılan halka */
+.hold-ring {
+  position: fixed; z-index: 50; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%;
+  border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, .45); pointer-events: none;
+  animation: hold-ring .38s ease-out forwards;
+}
+@keyframes hold-ring { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.15); opacity: 0; } }
+.touch-help { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; padding: 4px 14px 12px; font-size: 13px; }
+.touch-help dt { color: var(--text); }
+.touch-help dd { margin: 0; color: var(--muted); text-align: right; }
