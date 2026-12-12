@@ -1033,7 +1033,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1797100634';
+const VIEW_VER = '1797100816';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -1140,8 +1140,24 @@ const tp = new Map(); // dokunan parmaklar: pointerId -> {x, y}
 let gesture = null;   // {mode: 'pending'|'drag'|'two'|'done', ...}
 const zoom = { s: 1, tx: 0, ty: 0 };
 
+// zoomBase, tuvalin dönüşümsüz hâlde sahne içindeki yeri ve boyu.
+function zoomBase() {
+  const st = $('stage'), inner = canvas.offsetParent === st;
+  return {
+    x: canvas.offsetLeft - (inner ? 0 : st.offsetLeft), y: canvas.offsetTop - (inner ? 0 : st.offsetTop),
+    w: canvas.offsetWidth, h: canvas.offsetHeight, W: st.clientWidth, H: st.clientHeight,
+  };
+}
+// Görüntü kenarından öteye kaydırılamaz: sahneden büyükse kenarda boşluk kalmaz, küçükse ortalanır.
+function clampPan(v, base, size, room) {
+  return size <= room ? (room - size) / 2 - base : Math.max(room - size - base, Math.min(-base, v));
+}
 function applyZoom() {
-  if (zoom.s <= 1.01) { zoom.s = 1; zoom.tx = 0; zoom.ty = 0; }
+  if (zoom.s <= 1.01) { zoom.s = 1; zoom.tx = 0; zoom.ty = 0; } else {
+    const b = zoomBase();
+    zoom.tx = clampPan(zoom.tx, b.x, b.w * zoom.s, b.W);
+    zoom.ty = clampPan(zoom.ty, b.y, b.h * zoom.s, b.H);
+  }
   canvas.style.transformOrigin = '0 0';
   canvas.style.transform = zoom.s === 1 ? '' : `translate(${zoom.tx}px, ${zoom.ty}px) scale(${zoom.s})`;
   $('zoomReset').classList.toggle('hidden', zoom.s === 1);
@@ -1226,34 +1242,47 @@ canvas.addEventListener('pointermove', (e) => {
   if (gesture.mode === 'two' && tp.size === 2) {
     const t = twoState();
     if (!gesture.moved && Math.hypot(t.mx - gesture.mx0, t.my - gesture.my0) > 12) gesture.moved = true;
-    const ratio = t.d / gesture.d0;
-    // Parmak olayları tek tek gelir: yakın duran iki parmakla yana kaydırmak bir an açılma gibi
-    // görünür. Yakınlaştırma için mesafe hem oranca hem en az 24 px değişmeli, yön kilitlenmemiş olmalı.
-    if (!gesture.pinching && !gesture.axis && Math.abs(ratio - 1) > 0.08 && Math.abs(t.d - gesture.d0) > 24) gesture.pinching = gesture.moved = true;
-    const r = canvas.parentElement.getBoundingClientRect();
+    // Yakınlaştırma için mesafe hem oranca hem piksel olarak değişmeli: parmak olayları tek tek
+    // gelir, yan yana iki parmakla kaydırmak bir an açılma gibi görünür. Kaydırma başladıysa
+    // (yön kilitli) çok daha belirgin bir açılma gerekir.
+    const diff = Math.abs(t.d - gesture.d0), rel = diff / gesture.d0;
+    if (!gesture.pinching && (gesture.axis ? rel > 0.3 && diff > 70 : rel > 0.08 && diff > 24)) {
+      // Buradan başla: görüntü sıçramasın.
+      Object.assign(gesture, { pinching: true, moved: true, d0: t.d, mx0: t.mx, my0: t.my, s0: zoom.s, tx0: zoom.tx, ty0: zoom.ty });
+    }
+    const dx = t.mx - gesture.mx, dy = t.my - gesture.my;
+    gesture.mx = t.mx;
+    gesture.my = t.my;
     if (gesture.pinching) {
       // Yakınlaştır: iki parmağın ortası ekranda aynı noktada kalsın.
-      const s = Math.max(1, Math.min(5, gesture.s0 * ratio));
-      const cx = gesture.mx0 - r.left, cy = gesture.my0 - r.top;
-      const base = canvas.offsetLeft, baseY = canvas.offsetTop;
-      const ux = (cx - base - gesture.tx0) / gesture.s0, uy = (cy - baseY - gesture.ty0) / gesture.s0;
+      const r = $('stage').getBoundingClientRect(), b = zoomBase();
+      const s = Math.max(1, Math.min(5, gesture.s0 * t.d / gesture.d0));
+      const cx = gesture.mx0 - r.left - b.x, cy = gesture.my0 - r.top - b.y;
       zoom.s = s;
-      zoom.tx = cx - base - ux * s + (t.mx - gesture.mx0);
-      zoom.ty = cy - baseY - uy * s + (t.my - gesture.my0);
+      zoom.tx = cx - (cx - gesture.tx0) / gesture.s0 * s + (t.mx - gesture.mx0);
+      zoom.ty = cy - (cy - gesture.ty0) / gesture.s0 * s + (t.my - gesture.my0);
       applyZoom();
-    } else if (zoom.s > 1) {
-      zoom.tx = gesture.tx0 + (t.mx - gesture.mx0);
-      zoom.ty = gesture.ty0 + (t.my - gesture.my0);
-      applyZoom();
-    } else {
+    } else if (gesture.moved) {
+      // İlk belirgin yöne kilitlenir: aşağı kaydırırken görüntü ya da sayfa yana oynamasın.
+      // Yakınlaştırılmışken çapraz hareket serbest gezdirir.
+      if (!gesture.axis) {
+        const ax = Math.abs(t.mx - gesture.mx0), ay = Math.abs(t.my - gesture.my0);
+        gesture.axis = zoom.s > 1 && Math.max(ax, ay) < 2 * Math.min(ax, ay) ? 'xy' : ax > ay * 1.5 ? 'x' : 'y';
+      }
+      let mx = gesture.axis === 'y' ? 0 : dx, my = gesture.axis === 'x' ? 0 : dy;
+      if (zoom.s > 1) {
+        // Önce görüntü gezdirilir; kenara gelince kalan hareket karşıdaki sayfayı kaydırır.
+        const px = zoom.tx, py = zoom.ty;
+        zoom.tx += mx;
+        zoom.ty += my;
+        applyZoom();
+        mx -= zoom.tx - px;
+        my -= zoom.ty - py;
+        if (gesture.axis === 'xy') mx = my = 0;
+      }
       // Kaydır: parmaklar yukarı = içerik aşağı kayar (telefondaki gibi).
-      const dy = t.my - gesture.my, dx = t.mx - gesture.mx;
-      gesture.my = t.my;
-      gesture.mx = t.mx;
-      // İlk belirgin yöne kilitlenir: aşağı kaydırırken sayfa yana oynamasın.
-      if (!gesture.axis && gesture.moved) gesture.axis = Math.abs(t.mx - gesture.mx0) > Math.abs(t.my - gesture.my0) * 1.5 ? 'x' : 'y';
-      if (gesture.axis === 'x') gesture.wheelX += -dx * 3;
-      else if (gesture.axis) gesture.wheelAcc += -dy * 3;
+      gesture.wheelX -= mx * 3;
+      gesture.wheelAcc -= my * 3;
       if (Math.abs(gesture.wheelAcc) >= 30 || Math.abs(gesture.wheelX) >= 30) {
         send({ t: 'wh', dx: Math.round(gesture.wheelX), dy: Math.round(gesture.wheelAcc), ...pos({ clientX: t.mx, clientY: t.my }) });
         gesture.wheelAcc = gesture.wheelX = 0;
@@ -1278,6 +1307,7 @@ function touchEnd(e) {
     flushMove();
     send({ t: 'mb', b: 0, d: false, ...pos(e) });
   }
+  if (gesture.pinching && zoom.s > 1 && zoom.s < 1.1) { zoom.s = 1; applyZoom(); } // az kalmışsa tam sığdır
   if (tp.size === 0) gesture = null;
   else if (gesture.mode === 'two') gesture.mode = 'done'; // bir parmak kaldı: yeni hareket başlatma
 }
@@ -1837,6 +1867,12 @@ function cycleFill() { setFill({ fit: 'cover', cover: 'stretch', stretch: 'fit' 
 $('fillMode').onchange = (e) => { setFill(e.target.value, false); e.target.blur(); };
 if (window.ResizeObserver) new ResizeObserver(applyFill).observe($('stage'));
 window.addEventListener('resize', applyFill);
+// Telefon dönünce / boyut değişince yakınlaştırılmış görüntü yine sınırlar içinde kalsın.
+if (window.ResizeObserver) {
+  const zo = new ResizeObserver(() => { if (zoom.s > 1) applyZoom(); });
+  zo.observe(canvas);
+  zo.observe($('stage'));
+}
 
 // ---- iOS / dokunmatik: yakınlaştırma ve basılı tutma ----
 // iOS'ta sıkıştırma ve çift dokunma sayfanın kendisini büyütür (viewport ayarını yok sayar);

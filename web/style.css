@@ -1373,3 +1373,5 @@ label.row:has(> .switch) > .row-text { flex: 1 1 0; min-width: 0; }
 .touch-help { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; padding: 4px 14px 12px; font-size: 13px; }
 .touch-help dt { color: var(--text); }
 .touch-help dd { margin: 0; color: var(--muted); text-align: right; }
+/* Yakınlaştırılmış görüntü sahneyi kaydırılabilir yapmasın (gezdirme view.js'te, sınırlı). */
+body.touch .stage:not(.native) { overflow: hidden; }
