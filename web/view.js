@@ -1015,7 +1015,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1796060986';
+const VIEW_VER = '1797098501';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -1344,6 +1344,14 @@ function padFlush(force) {
     }
     return;
   }
+  if (!gameAllowed) {
+    // Karşı taraf zaten yok sayar; kolu kullanan neden çalışmadığını bilsin (bir kez).
+    if (key !== ZERO_KEY && !gp.gameWarn) {
+      gp.gameWarn = true;
+      toast('Oyun kolu yalnızca karşı bilgisayarda oyun modu açıkken çalışır.');
+    }
+    return;
+  }
   gp.last = key;
   gp.lastAt = performance.now();
   send({ t: 'pad', ...s });
@@ -1416,8 +1424,20 @@ function padPoll() {
     gp.physKey = key;
     gp.phys = s;
     padChanged();
+    if (s && key !== ZERO_KEY && gp.open) setPadPhys(true);
   }
+  if (!s) setPadPhys(false);
   if (connectedPads().length) gp.raf = requestAnimationFrame(padPoll);
+}
+
+// Gerçek kol kullanılınca ekran üstü kol gizlenir (yalnızca üstteki küçük düğmeler kalır,
+// dokunuşlar ekrana gider); gerçek kol çıkınca geri gelir. Takılı olması yetmez, girdi
+// beklenir: bazı telefonlar kol olmayan aygıtları da kol diye bildirir.
+function setPadPhys(on) {
+  if (on === document.body.classList.contains('pad-phys')) return;
+  document.body.classList.toggle('pad-phys', on);
+  if (on) padReset(); // ekranda basılı kalan düğme olmasın
+  else if (gp.open) toast('Oyun kolu ayrıldı: ekrandaki kol geri geldi.');
 }
 function startPadPoll() { if (!gp.raf && !document.hidden) gp.raf = requestAnimationFrame(padPoll); }
 
@@ -1665,6 +1685,7 @@ gpadEl.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function setPad(open) {
   gp.open = open;
+  document.body.classList.remove('pad-phys'); // elle açılınca ekran kolu görünür, gerçek kol kullanılınca gizlenir
   gpadEl.classList.toggle('hidden', !open);
   document.body.classList.toggle('pad-open', open);
   $('padBtn').classList.toggle('on', open);
@@ -1683,6 +1704,8 @@ let gameAllowed = true;
 function setGameAllowed(on) {
   if (on === gameAllowed) return;
   gameAllowed = on;
+  gp.gameWarn = false;
+  gp.last = ''; // karşı taraf kolu sıfırladı: açılınca durum yeniden gönderilsin
   document.body.classList.toggle('no-game', !on);
   if (!on && gp.open) {
     setPad(false);

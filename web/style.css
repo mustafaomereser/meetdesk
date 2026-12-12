@@ -1161,6 +1161,10 @@ body.no-sharewin .share-only { display: none !important; }
 }
 .gpad.hidden { display: none; }
 body.pad-open .fabs { display: none; }
+/* Gerçek kol kullanılıyor: ekran kolu gizli, yalnızca üstteki küçük düğmeler; dokunuşlar ekrana gider. */
+body.pad-phys .gpad { pointer-events: none; }
+body.pad-phys .gp-ctl { display: none; }
+body.pad-phys :is(.gp-fill, .gp-hide, .gp-snd, .gp-menu) { display: grid; pointer-events: auto; opacity: .55; }
 .gp-ctl { position: absolute; border-radius: 50%; box-sizing: border-box; }
 .gp-btn {
   display: grid; place-items: center;
