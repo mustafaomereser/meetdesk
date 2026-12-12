@@ -1,223 +1,277 @@
 # Meetdesk
 
-Go ile yazılmış uzaktan erişim ve toplantı aracı (Windows ve macOS); eski adı RemoteDesk. Bilgisayarlar mümkünse **doğrudan** (WebRTC) bağlanır; ağ engeli varsa Cloudflare **quick tunnel** üzerinden. Hesap, domain ya da port açma gerekmez.
+**English** | [Türkçe](README.tr.md)
+
+A remote access and meeting tool written in Go for Windows and macOS, formerly called RemoteDesk. Computers connect **directly** (WebRTC) whenever possible, and through a Cloudflare **quick tunnel** when the network gets in the way. No account, domain or port forwarding needed.
+
+> The app's interface is currently in Turkish. This page gives the Turkish label in italics where you need to find it on screen.
 
 <p align="center"><img src="packaging/meetdesk.png" width="96" alt="Meetdesk"></p>
 
-| Toplantı penceresi: çizim, işaret, sohbet | Toplantı sayfası: bağlı olanlar ve sohbet |
+| Meeting window: drawing, pointing, chat | Meeting page: connected people and chat |
 |---|---|
-| ![İzleme penceresi](docs/screenshots/izleme.png) | ![Toplantı](docs/screenshots/toplanti.png) |
-| **Bağlan:** ID ve şifre, uzak bilgisayara bağlanma | **Cihazlar:** takımlar ve gruplar |
-| ![Bağlan](docs/screenshots/baglan.png) | ![Cihazlar](docs/screenshots/cihazlar.png) |
+| ![Viewer window](docs/screenshots/izleme.png) | ![Meeting](docs/screenshots/toplanti.png) |
+| **Connect:** ID and password, connecting to a remote computer | **Devices:** teams and groups |
+| ![Connect](docs/screenshots/baglan.png) | ![Devices](docs/screenshots/cihazlar.png) |
 
 <p align="center">
-  <img src="docs/screenshots/oyun-telefon.png" width="820" alt="Oyun modu: telefonda ekran üstü oyun kolu">
-  <br><sub>Oyun modu: bilgisayardaki oyunu telefondan, ekran üstü kolla oynama (oyun sahnesi temsilidir)</sub>
+  <img src="docs/screenshots/oyun-telefon.png" width="820" alt="Game mode: on-screen gamepad on a phone">
+  <br><sub>Game mode: playing a game on the computer from a phone with the on-screen gamepad (the game scene is illustrative)</sub>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/panel.png" width="300" alt="Oturum paneli">
+  <img src="docs/screenshots/panel.png" width="300" alt="Session panel">
   &nbsp;&nbsp;
-  <img src="docs/screenshots/telefon.png" width="260" alt="Telefondan bağlanma">
-  <br><sub>Biri bağlanınca sağ altta açılan oturum paneli · Telefondan tarayıcıyla bağlanma</sub>
+  <img src="docs/screenshots/telefon.png" width="260" alt="Connecting from a phone">
+  <br><sub>The session panel that opens at the bottom right when someone connects · Connecting from a phone browser</sub>
 </p>
 
-## Kullanım
+## How does the connection work?
 
-`Meetdesk.exe`yi (macOS'ta `Meetdesk.app`) aç. Ana pencerede bu bilgisayarın **ID**'si ve tek kullanımlık **şifresi** görünür.
+The server introduces the two sides and steps out of the way. Video, audio, keyboard/mouse, chat and files never pass through it.
 
-- **Bağlanmak:** Karşı tarafın ID'sini gir. Şifreyi biliyorsan doğrudan bağlanırsın. Şifre alanını boş bırakırsan karşı tarafa bir **bağlantı isteği** gider; onaylarsa bağlanırsın.
-- **Gözetimsiz erişim:** Ayarlar > Sabit şifre. Bu şifreyle gelen kişi onay beklemeden bağlanır. Şifrenin kendisi saklanmaz, yalnızca PBKDF2 özeti tutulur.
-- **Tarayıcıdan erişim** (isteğe bağlı, Ayarlar > Erişim): Bağlantı adresi telefon ya da başka bir bilgisayarın tarayıcısında açılabilir. Şifre sorulur; telefonda dokunmatik kontrol ve telefon klavyesi çalışır. Tarayıcı da uygulama gibi doğrudan (WebRTC) bağlanır, genelde bir saniye içinde; olmazsa aynı sayfada tünele geçer. Cihaz kapalıysa ya da tarayıcıdan erişim kapalıysa bu hemen söylenir.
+```mermaid
+sequenceDiagram
+    autonumber
+    participant V as Viewer<br/>(app or browser)
+    participant H as Rendezvous server<br/>(Cloudflare Worker)
+    participant P as Host computer
 
-## Özellikler
+    P->>H: I'm online (connection stays open)
+    V->>H: I want to reach this ID (WebRTC offer)
+    H->>P: Forwards the offer
+    P-->>H: WebRTC answer
+    H-->>V: Forwards the answer
+    Note over H: Introduction done, the server steps out
 
-### Bağlantı
-- **Kalıcı ID** (buluşma sunucusu ayarlıysa): 9 haneli numara ya da seçtiğin bir ad (ör. `ofis-pc`). Kayıtlı cihazlar, favoriler ve kimin çevrimiçi olduğu listede görünür.
-- **Doğrudan bağlantı:**
-  - Görüntü, klavye/fare ve ses WebRTC veri kanallarıyla iki bilgisayar arasında doğrudan akar.
-  - Buluşma sunucusundan yalnızca tek bir el sıkışma mesajı geçer.
-  - Kurulamazsa tünel (WebSocket) kullanılır.
-  - İzleme penceresinin durum satırında hangisinin kullanıldığı yazar ("Doğrudan" / "Tünel").
-- **Birden fazla bağlantı:** Her cihaz ayrı bir pencerede açılır, aralarında geçiş yapılabilir. Bir gruba ya da takıma **toplu bağlanılabilir**.
+    alt Direct path opened
+        V->>P: Password or connection request
+        P-->>V: Accepted
+        V<<->>P: Video, audio, control, chat, files (WebRTC, end-to-end encrypted)
+    else The network blocks direct connections
+        V->>H: I need the fallback path
+        H->>P: Open a tunnel
+        P-->>H: Temporary tunnel address
+        H-->>V: Tunnel address
+        Note over V,P: The password and all traffic use a temporary Cloudflare tunnel,<br/>still not the rendezvous server
+    end
+```
 
-### Takımlar ve gruplar
-- **Takım:** Cihazlar > Takım oluştur. Davet kodunu bilen bilgisayar takıma katılır. Takımdakiler birbirinin cihazlarını ve hangisinin açık olduğunu görür. Bağlanmak için yine şifre ya da onay gerekir. Takımın sahibi üye çıkarabilir, kodu yenileyebilir, takımı silebilir.
-- **Grup:** Kendi cihaz listende her cihaza bir grup adı verebilirsin (ör. "Ofis", "Ev"). Liste gruplara ayrılır.
+```mermaid
+flowchart LR
+    V["Viewer"]
+    P["Host computer"]
+    H["Rendezvous server"]
+    T["Cloudflare quick tunnel"]
+    V <== "direct: WebRTC" ==> P
+    V -. "introduction only" .-> H
+    H -. "introduction only" .-> P
+    V -- "fallback" --> T
+    T -- "fallback" --> P
+```
 
-### Toplantı ve sunum
-- **Çok kişili bağlantı:**
-  - Aynı bilgisayara birden fazla kişi aynı anda bağlanabilir (varsayılan 10, en fazla 30; Ayarlar'dan seçilir).
-  - Aynı monitörü izleyenler için ekran bir kez yakalanıp bir kez sıkıştırılır (tek ffmpeg), görüntü herkese dağıtılır. Bağlantısı yavaş olan kişi diğerlerini yavaşlatmaz: o kişi kare atlayıp bir sonraki anahtar kareden devam eder.
-  - Her kişiye bir renk atanır.
-  - Toplantı sayfasında bağlı olanlar listelenir; fare/klavye izni kişi başına kapatılabilir, her kişi ayrı ayrı çıkarılabilir.
-- **Sohbet:**
-  - Bağlı herkes ve bilgisayarın başındaki kişi ortak sohbet eder.
-  - Sonradan katılan kişi geçmişi görür.
-- **Ekrana çizim ve işaret etme:**
-  - Kalem, lazer, 5 renk, geri al, hepsini sil.
-  - **İşaret et** aracıyla dokunulan yerde, o kişinin renginde bir daire (kenarı tam renk, içi yarı saydam) hızlıca yanıp söner ve kaybolur.
-  - Çizgiler ve işaretler herkeste ve bağlanılan bilgisayarın ekranında görünür.
-  - Windows'ta bağlanılan bilgisayardaki katman ekran yakalamaya girmez, yani görüntüde iki kez çıkmaz. Lazer (neon) çizgi orada da parlar ve sönerek kaybolur.
-  - **İzinle:** Bağlananlar varsayılan olarak çizemez ve işaret edemez. "Çiz" düğmesi izin ister; bilgisayarın başındaki kişi "İzin ver" der ya da kişinin satırındaki **Çizim** anahtarını açar. Herkese baştan izin vermek için Ayarlar > Bağlananların izinleri.
-- **Sunum:**
-  - "Herkes benim monitörümü izlesin": sunan kişi monitör değiştirince herkesin görüntüsü de değişir.
-  - "Ekranımı herkese göster": kendi bilgisayarını toplantıya açarsın. Toplantıdakiler tek kullanımlık bir toplantı anahtarıyla, onaysız ve yalnızca izleme izniyle bağlanır. Paylaşım bitince anahtar geçersiz olur.
-  - Bilgisayarın başındaki kişi bağlı birinden ekranını göstermesini isteyebilir.
-- **Gizlilik modu:**
-  - Bağlanılan bilgisayarın ekranı kararır; bağlananlar görmeye ve çalışmaya devam eder.
-  - Bilgisayarın başındaki kişi Ctrl+Alt+Shift+P ile kapatır.
-- **Bağlananlardan gizle** (Windows):
-  - Seçilen pencereler bağlananlara giden görüntüde çizgili koyu bir alanla karartılır; bilgisayarın başındaki kişi normal görür. Ör. toplantı sırasında WhatsApp'ta gezinirken.
-  - Bir programın tümü, tek bir pencere (ör. Chrome'da açılan "WhatsApp Web") ya da başlığında bir kelime geçen bütün pencereler gizlenebilir.
-  - Programın menüleri ve açılır pencereleri de gizlenir. Üstüne başka bir pencere gelirse o kısım normal görünür.
-  - Yalnızca gizlenen pencere karartılır, ekranın geri kalanına dokunulmaz. Gizlenen pencerenin küçültme/büyütme animasyonları kapatılır (anında küçülür/açılır), görev çubuğu önizlemesinde ve Alt+Tab'da içeriği yerine simgesi görünür; gizleme kalkınca hepsi eski hâline döner.
-  - Toplantı > Araçlar > Pencere gizle ya da Ayarlar > Bağlananlardan gizlenenler. Liste kalıcıdır.
-- **Dosya aktarımı:**
-  - İki yönlü, sürükle-bırakla. Seçilen dosya karşının listesine düşer; içeriği ancak karşı taraf **İndir**'e basınca gider. İstenmemiş dosya diske yazılmaz (alan tarafta denetlenir, eski sürümle bağlanan için de geçerlidir).
-  - Bu bilgisayarın paylaştığı dosyaları sonradan bağlananlar da listede görür; istenen dosya listeden kaldırılabilir.
-  - İndirilenler, İndirilenler/Meetdesk klasörüne kaydedilir.
-  - Bilgisayarın başında kimse yokken dosya atabilmek için Ayarlar > **Gelen dosyaları sormadan indir** (varsayılan kapalı). Dosya alma tamamen de kapatılabilir.
-  - İzleme penceresinde Ctrl+V ile yapıştırılan dosyalar listeye düşmez, doğrudan yapıştırılır; fare/klavye izni ister.
-- **Sesli görüşme:**
-  - WebRTC ile, mikrofon izni ister.
-  - Toplantıda bağlanılan bilgisayar herkesin sesini birleştirir, herkes herkesi duyar.
-- **Oturum paneli:** Windows'ta biri bağlanınca ekranın sağ altında küçük bir panel açılır. Kişiler, Sohbet ve Araçlar sekmeleri vardır; okunmamış mesaj sayısı sekmede görünür. Saatin yanındaki simgeye tıklayınca açılır ve kapanır.
-  - Panel kapalıyken mesaj, dosya, çizim isteği ya da bağlantı isteği gelirse simgede mavi bir nokta belirir ve kısa bir bildirim çıkar. Panel açılınca nokta kalkar.
-- **Meetdesk'in kendi pencereleri korunur** (Windows): Ana pencere ve oturum paneli bağlananlara karartılmış görünür (ID, şifre, sabit şifre, ayarlar görünmez). Uzaktaki kişinin tıklamaları ve tuşları bu pencerelere ulaşmaz; uygulamayı uzaktan yönetemez.
+Both sides learn their public address from public STUN servers (Cloudflare, Google). TURN is not used.
 
-### Görüntü
-- **Ekran yakalama:**
-  - Windows'ta **DXGI Desktop Duplication**; aynı monitörü izleyenler tek kopyalamayı paylaşır. Kullanılamazsa GDI'a düşülür.
-  - macOS'ta `CGDisplayStream`.
+| | Rendezvous server |
+|---|---|
+| **Stores** | The device ID with a hash of the device key, and the registration date; if you use teams, the team name, invite code, member IDs and computer names |
+| **Forwards, does not store** | The connection offer and answer (which contain both sides' IP addresses), the tunnel address |
+| **Never sees** | Video, audio, keyboard/mouse, clipboard, chat, files, the connection password |
+
+- **On a direct connection** traffic is encrypted by WebRTC between the two devices; no server in between sees the content.
+- **On the fallback path** traffic is encrypted with TLS but crosses Cloudflare's network, where it is decrypted and re-encrypted, so it is not end-to-end encrypted. Meetdesk does not record anything on this path either. The viewer's status line shows which path is in use.
+- **In a meeting with several people** everyone connects to the host computer, which distributes the chat, voice and shared files.
+
+## Usage
+
+Open `Meetdesk.exe` (`Meetdesk.app` on macOS). The main window shows this computer's **ID** and a one-time **password**.
+
+- **Connecting:** Enter the other side's ID. If you know the password, you connect right away. If you leave the password empty, the other side gets a **connection request** and you connect once they approve it.
+- **Unattended access:** Settings > Fixed password (*Ayarlar > Sabit şifre*). Anyone with this password connects without waiting for approval. The password itself is not stored, only its PBKDF2 hash.
+- **Browser access** (optional, Settings > Access, *Ayarlar > Erişim*): The connection address can be opened in a browser on a phone or another computer. It asks for the password; on phones, touch control and the phone keyboard work. The browser also connects directly (WebRTC) like the app, usually within a second, and falls back to the tunnel on the same page if that fails. If the device is offline or browser access is off, you are told immediately.
+
+## Features
+
+### Connection
+- **Permanent ID** (when a rendezvous server is configured): a 9-digit number or a name you choose (e.g. `office-pc`). The list shows saved devices, favourites and who is online.
+- **Direct connection:**
+  - Video, keyboard/mouse and audio flow directly between the two computers over WebRTC.
+  - Only the handshake (one offer, one answer) passes through the rendezvous server.
+  - If it cannot be established, the tunnel (WebSocket) is used.
+  - The viewer's status line shows which one is in use (*Doğrudan* = direct, *Tünel* = tunnel).
+- **Multiple connections:** Each device opens in its own window and you can switch between them. You can **connect to a whole group or team at once**.
+
+### Teams and groups
+- **Team:** Devices > Create team (*Cihazlar > Takım oluştur*). A computer that knows the invite code joins the team. Members see each other's devices and which ones are on. Connecting still requires the password or approval. The owner can remove members, renew the code and delete the team.
+- **Group:** In your own device list you can give each device a group name (e.g. "Office", "Home"). The list is split into groups.
+
+### Meetings and presenting
+- **Several people at once:**
+  - More than one person can connect to the same computer at the same time (10 by default, 30 at most; set in Settings).
+  - For people watching the same monitor, the screen is captured and encoded once (a single ffmpeg) and sent to everyone. Someone on a slow connection does not slow the others down: they skip frames and continue from the next key frame.
+  - Each person gets a colour.
+  - The Meeting page lists who is connected; keyboard/mouse permission can be turned off per person, and each person can be removed individually.
+- **Chat:**
+  - Everyone connected and the person at the computer share one chat.
+  - People who join later see the history.
+- **Drawing and pointing on the screen:**
+  - Pen, laser, 5 colours, undo, clear all.
+  - With the **Point** tool (*İşaret et*), a circle in that person's colour (solid edge, translucent fill) quickly flashes where they tap and disappears.
+  - Strokes and marks are visible to everyone and on the host computer's screen.
+  - On Windows the overlay on the host computer is excluded from screen capture, so it does not appear twice in the video. The laser (neon) stroke also glows there and fades out.
+  - **By permission:** By default, people who connect cannot draw or point. The *Çiz* (Draw) button asks for permission; the person at the computer allows it or turns on the *Çizim* (Drawing) switch on that person's row. To allow everyone from the start, use the permissions section in Settings.
+- **Presenting:**
+  - "Everyone watches my monitor": when the presenter switches monitors, everyone's view switches too.
+  - "Show my screen to everyone": opens your own computer to the meeting. Participants connect with a one-time meeting key, without approval and with view-only permission. The key becomes invalid when sharing ends.
+  - The person at the computer can ask a connected person to show their screen.
+- **Privacy mode:**
+  - The host computer's screen goes dark; people connected keep seeing it and working.
+  - The person at the computer turns it off with Ctrl+Alt+Shift+P.
+- **Hide from viewers** (Windows):
+  - Selected windows are covered with a dark striped area in the video sent to viewers; the person at the computer sees them normally. For example, while browsing WhatsApp during a meeting.
+  - You can hide a whole program, a single window (e.g. "WhatsApp Web" open in Chrome) or every window with a given word in its title.
+  - The program's menus and pop-ups are hidden too. If another window is on top, that part appears normally.
+  - Only the hidden window is covered; the rest of the screen is untouched. Minimise/maximise animations of the hidden window are turned off (it changes instantly), and the taskbar preview and Alt+Tab show its icon instead of its content. Everything returns to normal when hiding is removed.
+  - Meeting > Tools > Hide window (*Toplantı > Araçlar > Pencere gizle*) or the matching list in Settings. The list is permanent.
+- **File transfer:**
+  - Both ways, with drag and drop. A file you pick appears in the other side's list; its content is sent only when they press **Download** (*İndir*). A file nobody asked for is never written to disk (checked on the receiving side, also for people connecting with an older version).
+  - People who join later also see the files this computer has shared; a file can be removed from the list.
+  - Downloads are saved to the Downloads/Meetdesk folder.
+  - To send files to a computer nobody is sitting at, use Settings > **Download incoming files without asking** (*Gelen dosyaları sormadan indir*, off by default). Receiving files can also be turned off completely.
+  - Files pasted with Ctrl+V in the viewer skip the list and are pasted directly; this requires keyboard/mouse permission.
+- **Voice call:**
+  - Over WebRTC; asks for microphone permission.
+  - In a meeting the host computer mixes everyone's audio, so everyone hears everyone.
+- **Session panel:** On Windows a small panel opens at the bottom right when someone connects. It has People, Chat and Tools tabs, with the unread message count on the tab. Click the icon next to the clock to open and close it.
+  - If a message, file, drawing request or connection request arrives while the panel is closed, a blue dot appears on the icon and a short notification is shown. The dot goes away when the panel opens.
+- **Meetdesk's own windows are protected** (Windows): The main window and the session panel appear blacked out to viewers (ID, password, fixed password and settings are not visible). The remote person's clicks and keys do not reach these windows, so they cannot operate the app remotely.
+
+### Video
+- **Screen capture:**
+  - **DXGI Desktop Duplication** on Windows; people watching the same monitor share one copy. Falls back to GDI if unavailable.
+  - `CGDisplayStream` on macOS.
 - **H.264 (ffmpeg):**
-  - Donanım kodlayıcı sırayla denenir: NVENC → Quick Sync → AMF → x264 → Media Foundation; macOS'ta VideoToolbox → x264.
-  - Uyarlamalı bit hızı: 1,5–20 Mbps arası (oyun modunda 30 Mbps'ye kadar), bağlantıya göre ayarlanır.
-  - İzleyici WebCodecs ile çözer; desteklenmiyorsa JPEG karolar kullanılır.
-- **Çoklu monitör, pano senkronu, tam ekran** (tam ekranda Win/Alt+Tab da karşıya gider).
+  - Encoders are tried in order: NVENC → Quick Sync → AMF → x264 → Media Foundation; on macOS VideoToolbox → x264.
+  - Adaptive bitrate from 1.5 to 20 Mbps (up to 30 Mbps in game mode), adjusted to the connection.
+  - The viewer decodes with WebCodecs; JPEG tiles are used when that is not supported.
+- **Multiple monitors, clipboard sync, full screen** (in full screen Win/Alt+Tab also go to the other side).
 
-### Telefon ve tablet
-- **Dokunmatik kontrol:**
-  - Dokun = tık, iki kez hızlı dokun = çift tık, basılı tut (ya da iki parmakla dokun) = sağ tık, tek parmakla sürükle = sürükle-bırak.
-  - İki parmakla kaydır = tekerlek (yana da), sıkıştır = yakınlaştır.
-  - Yakınlaştırılmışken iki parmakla kaydırmak görüntüyü gezdirir; kenara gelince karşıdaki sayfa kayar.
-- **Telefon klavyesi:**
-  - Sağ alttaki düğmeyle açılır; Türkçe karakterler dahil yazar.
-  - Windows'ta bir yazı alanına dokununca Android'de kendiliğinden açılır.
-  - iPhone klavyeyi yalnızca dokunuş anında açtırdığı için orada düğme kullanılır.
-- **Uygulama olarak yükle (tam ekran):**
-  - iPhone'da tarayıcı tam ekran yapamaz. Safari'de Paylaş → "Ana Ekrana Ekle" ile eklenen Meetdesk simgesi, tarayıcı çubukları olmadan tam ekran açılır.
-  - Android'de menüdeki "Uygulama olarak yükle" düğmesi yükleme penceresini açar. iPhone'da aynı düğme adımları gösterir.
-- **Ekran oranı:** Telefonun ekranı karşı ekrandan uzunsa kenarlarda kalan siyah boşluklar için Sığdır / Doldur (kenarı kırpar) / Uzat seçenekleri var: oyun kolunun üst ortasındaki düğme ya da menüdeki "Ekran oranı". Seçim hatırlanır.
-- **Basılı tutma ve yakınlaştırma:** Basılı tutunca tarayıcının kendi menüsü ya da metin seçimi açılmaz; sağ tık karşı bilgisayara gider. iOS'ta yazı kutusuna dokununca ya da sıkıştırınca sayfanın kendisi büyümez (görüntüdeki yakınlaştırma uygulamanın kendi hareketidir).
+### Phone and tablet
+- **Touch control:**
+  - Tap = click, double tap = double click, long press (or two-finger tap) = right click, one-finger drag = drag and drop.
+  - Two-finger swipe = scroll wheel (sideways too), pinch = zoom.
+  - While zoomed in, a two-finger swipe moves around the picture; once it reaches the edge, the remote page scrolls.
+- **Phone keyboard:**
+  - Opens with the button at the bottom right; types all characters, including Turkish ones.
+  - With a Windows host, it opens by itself on Android when you tap a text field.
+  - iPhone only allows opening the keyboard at the moment of a touch, so the button is used there.
+- **Install as an app (full screen):**
+  - Browsers on iPhone cannot go full screen. A Meetdesk icon added in Safari with Share → "Add to Home Screen" opens full screen without browser bars.
+  - On Android, the install button in the menu (*Uygulama olarak yükle*) opens the install prompt. On iPhone the same button shows the steps.
+- **Aspect ratio:** If the phone's screen is longer than the remote one, you can choose Fit, Fill (crops the edges) or Stretch to deal with the black bars: use the button at the top centre of the gamepad or *Ekran oranı* in the menu. The choice is remembered.
+- **Long press and zoom:** A long press does not open the browser's own menu or select text; the right click goes to the remote computer. On iOS the page itself does not zoom when you tap a text box or pinch (zooming the picture is the app's own gesture).
 
-### Oyun modu
-Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardaki oyunları oyun koluyla oynayabilir. Oyun, bağlanan kişinin kolunu gerçek bir Xbox 360 kolu olarak görür.
+### Game mode
+A friend can connect from a browser (phone or computer) and play the games on this computer with a gamepad. The game sees that person's gamepad as a real Xbox 360 controller.
 
-<p align="center"><img src="docs/screenshots/oyun.png" width="640" alt="Oyun sayfası: sürücü durumu, bağlı kollar, oyun modu"></p>
+<p align="center"><img src="docs/screenshots/oyun.png" width="640" alt="Game page: driver status, connected gamepads, game mode"></p>
 
-- **Kurulum (bir kez, Windows):**
-  - [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest) sürücüsünü kur (ücretsiz, açık kaynak). Sol menüdeki **Oyun** sayfasında sürücünün kurulu olup olmadığı görünür; kurulu değilse "İndir" düğmesi resmi sayfayı açar.
-  - Uygulamayı yeniden başlatmak gerekmez.
-- **Oyun sayfası:** Sürücü durumu, o an kol kullanan bağlı kişiler, kısa bir "nasıl oynanır" ve oyun modu anahtarı burada.
-- **Oyun modu anahtarı:**
-  - Görüntü oyuna göre ayarlanır: 60 fps, en düşük gecikme, saniyede bir anahtar kare, B-frame yok.
-  - Görüntü 720p'ye küçültülür: telefon 60 fps'i rahat çözer, aynı bit hızında görüntü daha net.
-  - Gecikme öncelikli akış kontrolü: kareler yolda kuyruğa girmez; gecikme en düşük değerin 30 ms üstüne çıkınca bit hızı düşer (tıklamanın sonucu ekranda geç görünmesin). Bit hızı 2,5 Mbps'nin altına inmez.
-  - 10 sn'de bir günlüğe akış özeti yazılır (gönderilen/atlanan kare, gecikme, bit hızı).
-  - **Video kanalı (RTP):** Oyun modu kapalıyken de (normal masaüstü, tam çözünürlük) her doğrudan bağlantıda kullanılır; kararsız bağlantıda ayrıca geçiş gerekmez. Doğrudan bağlantıda görüntü veri kanalı yerine WebRTC'nin video kanalından gider. Veri kanalında tek bir kayıp paket arkasındaki bütün kareleri bekletir (mobil veride donma); video kanalında tarayıcı kayıp paketi kendisi yeniden ister (NACK), kurtarılamazsa anahtar kare ister. Gösterilen her kare onaylanır, gecikme buradan ölçülür. Mobil ağ benzetiminde (%3 kayıp, 80 ms) 7 fps yerine 50 fps. Tünel bağlantısında görüntü veri kanalından gider.
-  - Bit hızı 10 Mbps'den başlar, üst sınırı 30 Mbps (normalde 20 Mbps). Bağlantı kaldırmazsa kendiliğinden düşer.
-  - Geride kalan izleyici için kodlayıcı yeniden başlatılmaz; saniyede bir gelen anahtar kareden devam eder (yeniden başlatma her seferinde kısa bir donma demekti).
-- **Telefondan oynamak:**
-  - Sağ alttaki kol düğmesiyle ekran üstü kol açılır. Düzeni GeForce NOW'a benzer: üst köşelerde LT/LB ve RB/RT, solda yön tuşları ve sol çubuk, sağda ABXY ve sağ çubuk, alt köşelerde L3/R3, üst ortada Back / kolu gizle / Start.
-  - Çoklu dokunma desteklenir: iki çubuk ve birkaç düğme aynı anda kullanılabilir. Kol açıkken ekrana dokunmak fareyi oynatmaz.
-  - Telefonu yatay tutmak daha rahattır.
-  - **Sağ çubuk yerine parmakla kaydırma:** Menüde Oyun kolu → Sağ çubuk. Ekranın sağ yarısında parmağı kaydırınca kamera döner; hassasiyet 1-100 arası kaydırma çubuğuyla ayarlanır (üstel: her 17 adımda yaklaşık iki katı).
-    - **Parmakla kaydır (fare):** Kaydırma göreli fare hareketi olarak gider (PC oyunlarında fareyle bakma); parmak hareketi birebir kameraya geçer, oyunun çubuk hız sınırına takılmaz. Windows'ta.
-    - **Parmakla kaydır (çubuk):** Kaydırılan mesafe, sağ çubuğun itili kalacağı süreye çevrilir: hızlı bir kaydırmada çubuk, dönüş tamamlanana kadar (en çok 0,6 sn) itili kalır; yeniden dokununca hemen durur. Dönüş hızının üst sınırı oyunun kendi çubuk hassasiyetidir. Yalnızca kolla oynanan oyunlar için.
-- **Ses:** Doğrudan bağlantıda (oyun modu açık olmasa da) bilgisayarda çalan ses (Windows ses çıkışının kopyası, WASAPI) Opus'a kodlanıp WebRTC ses kanalıyla gider; bilgisayarda da duyulmaya devam eder. Paketler RED ile gider (her paket önceki ikisinin kopyasını da taşır; mobil veride kaybolan paketler kopyadan geri gelir, RED desteklemeyen tarayıcıya düz Opus). Ses ayrı bir akıştır, tarayıcı onu görüntüye eşlemeye çalışıp bozmaz. Kötü ağ denemesi için `-tags netsim` derlemesi ve `RD_NETSIM="loss=0.02,jitter=30,stall=200,every=4000"`. Bağlı herkese tek yakalama ve tek kodlayıcı paylaştırılır. İzleyicide menüde "Bilgisayarın sesi" ile kapatılabilir (kapalıyken hiç gönderilmez). Sesli görüşme sürerken o izleyiciye gelmez (görüşmedeki sesler bilgisayarda çaldığından yankı olurdu). Telefon tarayıcıları sesi ilk dokunuştan sonra başlatır. macOS'ta henüz yok.
-- **Gerçek kol:** Tarayıcının bağlı olduğu bilgisayara takılı Xbox ya da PlayStation kolu (tarayıcının "standard" düzeni) kendiliğinden okunur. Bir düğmeye basınca algılanır.
-- **Kurallar:**
-  - Her bağlanan kişiye ayrı bir sanal kol takılır, en fazla 4 kişi.
-  - Kolu yalnızca fare/klavye izni olanlar kullanabilir; yalnızca izleme izni olanlar kullanamaz.
-  - Bağlantı 2,5 sn kesilirse, sayfa arka plana geçerse ya da kol kapatılırsa basılı tuş kalmaz. Oturum bitince sanal kol çıkarılır.
-- **Exe'nin içindeki DLL:**
-  - Sürücüyle konuşmak için açık kaynaklı `ViGEmClient.dll` (MIT, [nefarius/ViGEmClient](https://github.com/nefarius/ViGEmClient)) exe'nin içinde taşınır.
-  - Zararlı bir şey değildir: yalnızca sanal kolu takar, günceller ve çıkarır.
-  - Uygulama açılırken çıkarılmaz. Yalnızca kol ilk kullanıldığında veri klasörüne yazılır (`%LOCALAPPDATA%\RemoteDesk\ViGEmClient-<özet>.dll`) ve oradan yüklenir.
-  - Tam yolu ve SHA-256 özeti Oyun sayfasında görünür.
-  - DLL kaynaktan MinGW ile derlenir (`bash scripts/build-vigem.sh`); lisans metni `internal/input/vigem/LICENSE.txt` dosyasındadır.
-- **macOS:** Sanal kol yok (bağlanan kişiye "desteklenmiyor" bildirilir). Oyun modunun görüntü ayarları çalışır.
+- **Setup (once, Windows):**
+  - Install the [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest) driver (free, open source). The **Game** page (*Oyun*) in the left menu shows whether it is installed; if not, the download button opens the official page.
+  - No need to restart the app.
+- **Game page:** Driver status, connected people currently using a gamepad, a short "how to play" and the game mode switch.
+- **Game mode switch:**
+  - Video is tuned for games: 60 fps, lowest latency, one key frame per second, no B-frames.
+  - Video is scaled down to 720p: phones decode 60 fps easily and the picture is sharper at the same bitrate.
+  - Latency-first flow control: frames do not queue up on the way. When latency rises 30 ms above its lowest value the bitrate drops, so the result of a click does not show up late. The bitrate does not go below 2.5 Mbps.
+  - A stream summary is written to the log every 10 seconds (frames sent/skipped, latency, bitrate).
+  - **Video channel (RTP):** Used on every direct connection, also with game mode off (normal desktop, full resolution), so nothing has to be switched on an unstable connection. On a direct connection the video uses WebRTC's video channel instead of the data channel. On a data channel a single lost packet holds up every frame behind it (freezes on mobile data); on the video channel the browser asks for the lost packet again by itself (NACK), and requests a key frame if it cannot be recovered. Every displayed frame is acknowledged, which is how latency is measured. In a mobile network simulation (3% loss, 80 ms) this gave 50 fps instead of 7. On a tunnel connection the video goes over the WebSocket.
+  - The bitrate starts at 10 Mbps with an upper limit of 30 Mbps (normally 20 Mbps). It drops by itself if the connection cannot keep up.
+  - The encoder is not restarted for a viewer who falls behind; they continue from the key frame that comes every second (each restart used to mean a short freeze).
+- **Playing from a phone:**
+  - The gamepad button at the bottom right opens the on-screen gamepad. The layout is similar to GeForce NOW: LT/LB and RB/RT in the top corners, D-pad and left stick on the left, ABXY and right stick on the right, L3/R3 in the bottom corners, Back / hide gamepad / Start at the top centre.
+  - Multi-touch is supported: two sticks and several buttons can be used at the same time. While the gamepad is open, touching the screen does not move the mouse.
+  - Holding the phone sideways is more comfortable.
+  - **Swiping instead of the right stick:** In the menu, *Oyun kolu → Sağ çubuk* (Gamepad → Right stick). Swiping on the right half of the screen turns the camera; sensitivity is set with a slider from 1 to 100 (exponential: roughly doubles every 17 steps).
+    - **Swipe (mouse):** The swipe is sent as relative mouse movement (mouse look in PC games); finger movement maps one-to-one to the camera and is not limited by the game's stick speed. With a Windows host.
+    - **Swipe (stick):** The distance swiped is converted into how long the right stick stays pushed: on a quick swipe the stick stays pushed until the turn is complete (0.6 s at most), and touching again stops it immediately. The turning speed is limited by the game's own stick sensitivity. Only for games played with a gamepad.
+- **Audio:** On a direct connection (even with game mode off), the sound playing on the computer (a copy of the Windows audio output, WASAPI) is encoded to Opus and sent over the WebRTC audio channel; it also keeps playing on the computer. Packets are sent with RED (each packet also carries a copy of the previous two, so packets lost on mobile data are recovered; browsers without RED get plain Opus). Audio is a separate stream, so the browser does not disturb it by trying to sync it to the video. To test a bad network, use a `-tags netsim` build with `RD_NETSIM="loss=0.02,jitter=30,stall=200,every=4000"`. Everyone connected shares a single capture and a single encoder. It can be turned off in the viewer's menu with *Bilgisayarın sesi* (nothing is sent while it is off). It is not sent to a viewer during a voice call (the call's voices play on the computer, which would cause an echo). Phone browsers start audio after the first touch. Not available on macOS yet.
+- **Physical gamepad:** An Xbox or PlayStation controller plugged into the computer running the browser (the browser's "standard" layout) is read automatically. It is detected when you press a button.
+- **Rules:**
+  - Each person gets their own virtual gamepad, 4 people at most.
+  - Only people with keyboard/mouse permission can use a gamepad; view-only people cannot.
+  - If the connection drops for 2.5 seconds, the page goes to the background or the gamepad is closed, no button stays pressed. The virtual gamepad is removed when the session ends.
+- **The DLL inside the exe:**
+  - To talk to the driver, the open-source `ViGEmClient.dll` (MIT, [nefarius/ViGEmClient](https://github.com/nefarius/ViGEmClient)) is carried inside the exe.
+  - It is not harmful: it only plugs in, updates and removes the virtual gamepad.
+  - It is not extracted at startup. It is written to the data folder (`%LOCALAPPDATA%\RemoteDesk\ViGEmClient-<hash>.dll`) and loaded from there only when a gamepad is first used.
+  - The Game page shows its full path and SHA-256 hash.
+  - The DLL is built from source with MinGW (`bash scripts/build-vigem.sh`); the licence text is in `internal/input/vigem/LICENSE.txt`.
+- **macOS:** No virtual gamepad (the person connecting is told it is not supported). Game mode's video settings do work.
 
-### Diğer
-- **Bildirim alanı simgesi** (Windows):
-  - Ana pencere kapanınca uygulama arka planda bağlantı almaya devam eder.
-  - Simgeye sağ tıklayınca menü açılır.
-- **Bilgisayar açılınca başlat:** Oturum açınca arka planda başlar.
-- **Engellenen tıklama:** Bağlanan kişinin tıklaması uygulanmadıysa (ana kullanıcı fareyi kullanıyor ya da yalnızca izleme izni var) o noktada sönen bir halka görünür.
-- **Aynı anda kullanım** (deneysel): Bağlanan kişi kendi hayalet imleciyle çalışır, ana kullanıcının imleci oynamaz. Kapalıyken ana kullanıcı fareye dokununca kontrol ona geçer ve uzaktaki kişinin imleci adıyla gösterilir.
-- **UAC:** Windows'ta "Yönetici olarak yeniden başlat" ile UAC pencereleri de kontrol edilebilir. Güvenli masaüstü açıkken izleyiciye uyarı gösterilir.
-- **Güncelleme:** GitHub sürümleri denetlenir, tek tıkla kurulur (SHA-256 doğrulamalı).
+### Other
+- **Notification area icon** (Windows):
+  - When the main window is closed, the app keeps accepting connections in the background.
+  - Right-click the icon for the menu.
+- **Start with the computer:** Starts in the background when you sign in.
+- **Blocked clicks:** If a connected person's click was not applied (the main user is using the mouse, or they only have view permission), a fading ring appears at that spot.
+- **Simultaneous use** (experimental): The connected person works with their own ghost cursor and the main user's cursor does not move. When it is off, control passes to the main user as soon as they touch the mouse, and the remote person's cursor is shown with their name.
+- **UAC:** On Windows, restarting as administrator (*Yönetici olarak yeniden başlat*) lets UAC prompts be controlled too. The viewer sees a warning while the secure desktop is open.
+- **Updates:** GitHub releases are checked and installed with one click (verified with SHA-256).
 
-## Sunuculu / sunucusuz mod
+## With or without a server
 
-`config.go` içindeki `HubServer` doluysa uygulama **buluşma sunucusunu** kullanır: kalıcı ID, cihaz listesi, takımlar, doğrudan bağlantı el sıkışması. Boşsa **sunucusuz** çalışır: ID tünel adresidir ve her açılışta değişir.
+If `HubServer` in `config.go` is set, the app uses the **rendezvous server**: permanent ID, device list, teams and the direct connection handshake. If it is empty the app runs **without a server**: the ID is the tunnel address and changes on every start.
 
-Sunucu adresi repoda tutulmaz; derlemede `-ldflags "-X main.HubServer=..."` ile eklenir. Kaynak sırası: önce `RD_HUB_SERVER` ortam değişkeni, sonra proje kökündeki `.hubserver` dosyası (git'e girmez).
+The server address is not kept in the repo; it is added at build time with `-ldflags "-X main.HubServer=..."`. It is taken from the `RD_HUB_SERVER` environment variable first, then from the `.hubserver` file in the project root (not in git).
 
-Kendi sunucunu kurmak için (Cloudflare Workers, ücretsiz katman yeterli):
+To set up your own server (Cloudflare Workers, the free tier is enough):
 
 ```bash
-cd server && npx wrangler deploy     # çıkan adresi .hubserver dosyasına yaz
+cd server && npx wrangler deploy     # put the resulting address in the .hubserver file
 ```
 
-Sunucudan görüntü, klavye/fare ya da şifre geçmez. Sunucu yalnızca kimin çevrimiçi olduğunu bilir, el sıkışmayı iletir ve takım listelerini tutar. Çevrimiçi bilgisi sorgulanmaz; değişince sunucu bildirir. Böylece istek kotası korunur.
+No video, keyboard/mouse input or password passes through the server. It knows who is online, forwards the handshake, and keeps device registrations and team lists. Online status is not polled; the server announces changes, which saves request quota.
 
-### Komut satırı seçenekleri (`Meetdesk-console.exe`)
+### Command line options (`Meetdesk-console.exe`)
 
-| Seçenek | Açıklama |
+| Option | Description |
 |---|---|
-| `-headless` | Pencere açmaz, ID ve şifreyi konsola yazar |
-| `-autoaccept` | Şifresiz istekleri onay sormadan kabul eder (headless modda gerekli) |
-| `-password X` | Sabit şifre |
-| `-notunnel` | Tünel açmaz, sadece `127.0.0.1:port` (yerel test) |
-| `-server URL` | Buluşma sunucusu (boş: sunucusuz mod) |
-| `-concurrent` | Aynı anda kullanımı açık başlat |
+| `-headless` | Opens no window; prints the ID and password to the console |
+| `-autoaccept` | Accepts requests without a password without asking for approval (needed in headless mode) |
+| `-password X` | Fixed password |
+| `-notunnel` | Opens no tunnel, only `127.0.0.1:port` (local testing) |
+| `-server URL` | Rendezvous server (empty: no server) |
+| `-concurrent` | Start with simultaneous use turned on |
 
-## Mimari
+## Architecture
 
-```
-                 buluşma sunucusu (Workers + Durable Object): çevrimiçi durumu, el sıkışma, takımlar
-                        ^                                   ^
-[İzleme penceresi] ==== WebRTC (doğrudan) =============== [Host: yakalama + kodlama + giriş]
-        \--- wss --> xxx.trycloudflare.com --> cloudflared --/   (yedek yol)
-Yerel arayüz (127.0.0.1, çerez anahtarlı) tünele ASLA açılmaz.
-```
+For the connection diagram see [How does the connection work?](#how-does-the-connection-work). The local interface (127.0.0.1, protected by a cookie key) is **never** exposed to the tunnel.
 
-| Paket | İçerik |
+| Package | Contents |
 |---|---|
-| `internal/host` | Oturumlar (bağlantı türünden bağımsız `Conn`), şifre ve onay, çok kişili oturum, çizim, akış kontrolü, WebRTC |
-| `internal/capture` | DXGI / GDI / CGDisplayStream yakalama, gizlenen pencerelerin karartılması |
-| `internal/input` | `SendInput` / CGEvent; klavye scancode ile, telefon metni Unicode olarak; ViGEmBus sanal Xbox 360 kolu |
-| `internal/desktop` | Ad etiketi ve çizim katmanı (saydam, tıklamayı geçiren pencereler), WebView |
-| `internal/hub` | Buluşma sunucusu istemcisi (tek kalıcı bağlantı, takım işlemleri) |
-| `internal/app` | Durum, ayarlar, yerel API, cihaz listesi, güncelleme |
-| `server/` | Buluşma sunucusu (Cloudflare Worker) |
-| `web/` | Gömülü arayüz: ana pencere ve izleme penceresi |
+| `internal/host` | Sessions (`Conn`, independent of the connection type), password and approval, multi-person sessions, drawing, flow control, WebRTC |
+| `internal/capture` | DXGI / GDI / CGDisplayStream capture, covering hidden windows |
+| `internal/input` | `SendInput` / CGEvent; keyboard by scancode, phone text as Unicode; ViGEmBus virtual Xbox 360 controller |
+| `internal/desktop` | Name tag and drawing overlay (transparent, click-through windows), WebView |
+| `internal/hub` | Rendezvous server client (one permanent connection, team operations) |
+| `internal/app` | State, settings, local API, device list, updates |
+| `server/` | Rendezvous server (Cloudflare Worker) |
+| `web/` | Embedded interface: main window and viewer window |
 
-## Bilinen sınırlar
+## Known limits
 
-- Kilit ekranı ve Ctrl+Alt+Del: servis (SYSTEM) olarak çalışmak gerekir; şimdilik yok.
-- Pano yalnızca düz metin.
-- macOS'ta bağlanılan bilgisayarın ekranında çizim katmanı, işaret, gizlilik modu, bağlananlardan gizleme, oturum paneli ve yazı alanı algılama henüz yok. Çizimler izleyicilerde görünür.
-- Bağlananlardan gizleme pencere alanına göre çalışır: Windows'un kendi bildirimleri (ör. WhatsApp mesaj bildirimi) gizlenmez. Tarayıcıda "başlığında şu geçen" kuralı o sekme açıkken bütün pencereyi karartır.
-- Doğrudan bağlantı STUN ile kurulur; simetrik NAT gibi zor ağlarda tünel kullanılır (TURN yok).
+- Lock screen and Ctrl+Alt+Del: these require running as a service (SYSTEM); not available for now.
+- The clipboard is plain text only.
+- On a macOS host, the drawing overlay, pointing, privacy mode, hiding from viewers, the session panel and text field detection are not available yet. Drawings are visible to viewers.
+- Hiding from viewers works by window area: Windows' own notifications (e.g. a WhatsApp message notification) are not hidden. In a browser, the "title contains" rule covers the whole window while that tab is open.
+- Direct connections are set up with STUN; on difficult networks such as symmetric NAT the tunnel is used (no TURN).
 
-## Derleme
+## Building
 
 ```powershell
-./build.ps1                      # geliştirme derlemeleri -> dist/
-bash scripts/build-release.sh    # sürüm paketleri -> dist/release/
+./build.ps1                      # development builds -> dist/
+bash scripts/build-release.sh    # release packages -> dist/release/
 ```
 
-Sürüm betiği, macOS `.app` paketlerini `rcodesign` ile Developer ID'yle imzalar, Apple noterliğine gönderir ve onayı staple eder. Anahtarlar repo dışında, `~/.agentic-signing/apple` klasöründe durur. Hızlı yerel deneme için `MAC_SIGN=1` kullan: ad-hoc imza atılır, noterlik yapılmaz. Sürüm numarası `main.go` içindeki `appVersion`'dan alınır. İkon `go run ./cmd/mkicon` ile üretilir (macOS `.icns`, Windows `.ico`, arayüz için `web/icon.png`). Windows exe'ye gömülen ikon ve sürüm bilgisi `bash scripts/winres.sh` ile `rsrc_windows_amd64.syso` dosyasına yazılır (MinGW `windres` gerekir); sürüm betiği bunu kendisi çalıştırır.
+The release script signs the macOS `.app` packages with a Developer ID using `rcodesign`, submits them to Apple for notarisation and staples the approval. The keys live outside the repo, in `~/.agentic-signing/apple`. For a quick local test use `MAC_SIGN=1`: it signs ad hoc and skips notarisation. The version number comes from `appVersion` in `main.go`. The icon is generated with `go run ./cmd/mkicon` (macOS `.icns`, Windows `.ico`, `web/icon.png` for the interface). The icon and version information embedded in the Windows exe are written to `rsrc_windows_amd64.syso` by `bash scripts/winres.sh` (requires MinGW `windres`); the release script runs this itself.
