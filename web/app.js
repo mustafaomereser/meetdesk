@@ -7,7 +7,6 @@ let showPw = false;
 
 // Viewer penceresi açıldığında bağlantı bilgisini buradan alır (şifre URL'ye yazılmaz).
 const pendingConnections = [];
-let updChecked = false; // bu oturumda güncelleme denetlendi (sürüm satırında "Güncel" yazar)
 window.takePendingConnection = () => pendingConnections.shift() || null;
 
 async function api(path, body) {
@@ -804,7 +803,7 @@ function renderSettings(s) {
     $(id).classList.toggle('hidden', !canInstall);
     $(id).textContent = u && u.status === 'error' ? 'Tekrar dene' : u ? `Güncelle (${u.version})` : 'Güncelle';
   }
-  $('sideUpdState').textContent = !u ? (updChecked ? 'Güncel' : '')
+  $('sideUpdState').textContent = !u ? ({ checking: 'Denetleniyor…', ok: 'Güncel', error: 'Denetlenemedi' }[s.updCheck] || '')
     : u.status === 'available' ? 'Yeni sürüm var'
       : u.status === 'downloading' ? 'İndiriliyor…' : u.status === 'installing' ? 'Kuruluyor…' : u.status === 'error' ? 'Güncellenemedi' : '';
   $('sideUpdState').className = 'side-ver-state' + (u && u.status === 'available' ? ' new' : u && u.status === 'error' ? ' bad' : '');
@@ -939,9 +938,8 @@ async function checkUpdates() {
     const r = await fetch('/api/update/check', { method: 'POST' });
     if (!r.ok) throw new Error((await r.text()).trim());
     const j = await r.json();
-    updChecked = true;
     if (!j.update) { $('updState').textContent = 'Güncel: en son sürümü kullanıyorsun.'; toast('Güncel: en son sürümü kullanıyorsun'); }
-    else toast(`Yeni sürüm var: ${j.update.version || ''}`.trim());
+    else toast(`Yeni sürüm var: ${(state && state.update && state.update.version) || ''}`.trim());
   } catch (err) { toast(err.message || 'Denetlenemedi'); }
   $('updCheck').disabled = false;
   $('sideCheck').disabled = false;

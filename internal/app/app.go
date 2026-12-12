@@ -134,6 +134,7 @@ type State struct {
 	CanElevate bool        `json:"canElevate"` // "Yönetici olarak yeniden başlat" sunulabilir
 	Version    string      `json:"version"`
 	Update     *UpdateInfo `json:"update"`
+	UpdCheck   string      `json:"updCheck"`  // güncelleme denetimi: checking | ok | error
 	AutoStart  bool        `json:"autoStart"` // bilgisayar açılınca (oturum açılınca) başlar
 
 	HiddenApps    []HiddenApp `json:"hiddenApps"`    // bağlananlara karartılan programlar
@@ -189,6 +190,7 @@ type App struct {
 	dev      hub.Device    // sunucudaki kimlik (mu ile korunur)
 	onlineCh chan struct{} // çevrimiçi durumu ya da ID değişti: sunucu bağlantısını yeniden değerlendir
 	upd      *update.Release
+	updWake  chan struct{} // ana pencere açıldı: güncelleme denetimi öne alınsın
 
 	rtcSubs map[chan []byte]struct{} // sesli görüşme sinyali dinleyen ana pencere(ler)
 	viewers viewerSet
@@ -212,6 +214,7 @@ func New(o Options) *App {
 	}
 	a := &App{
 		tunnelReq: make(chan bool, 4),
+		updWake:   make(chan struct{}, 1),
 		onlineCh:  make(chan struct{}, 1),
 		rtcSubs:   map[chan []byte]struct{}{},
 		uiToken:   randString(32, "abcdef0123456789"),
@@ -1066,6 +1069,7 @@ func writeOK(w http.ResponseWriter) {
 // ---- pencere ----
 
 func (a *App) openUI() {
+	a.recheckUpdate()
 	url := "http://" + a.uiAddr + "/?k=" + a.uiToken
 	if os.Getenv("RD_DEV_UI") == "1" {
 		// Geliştirme / otomatik test: pencere açılmaz, arayüz adresi yazılır.

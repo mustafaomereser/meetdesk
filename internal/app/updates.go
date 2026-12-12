@@ -23,26 +23,53 @@ func contextWithTimeout(r *http.Request, d time.Duration) (context.Context, cont
 	return context.WithTimeout(r.Context(), d)
 }
 
-// updateLoop, açılıştan kısa süre sonra ve 6 saatte bir GitHub'daki son sürüme bakar.
+// recheckUpdate, ana pencere açılınca güncelleme denetimini öne alır (son denetim yeniyse yapılmaz).
+func (a *App) recheckUpdate() {
+	select {
+	case a.updWake <- struct{}{}:
+	default:
+	}
+}
+
+// updateLoop, açılışta hemen, ana pencere her açıldığında (en çok 10 dk'da bir: GitHub saatte
+// 60 isteğe izin verir) ve 6 saatte bir GitHub'daki son sürüme bakar. Denetlenemezse (ör.
+// bilgisayar yeni açıldı, ağ henüz yok) 1 dk sonra yeniden dener.
 func (a *App) updateLoop(ctx context.Context) {
 	if a.opts.UpdateRepo == "" || a.opts.Version == "" {
 		return
 	}
-	if !sleepCtx(ctx, 10*time.Second) {
-		return
-	}
 	for {
-		a.checkUpdate(ctx)
-		if !sleepCtx(ctx, 6*time.Hour) {
-			return
+		wait, last := 6*time.Hour, time.Now()
+		if a.checkUpdate(ctx) != nil {
+			wait = time.Minute
 		}
+		timer := time.NewTimer(wait)
+		for waiting := true; waiting; {
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+				waiting = false
+			case <-a.updWake:
+				waiting = time.Since(last) < 10*time.Minute
+			}
+		}
+		timer.Stop()
 	}
 }
 
 func (a *App) checkUpdate(ctx context.Context) error {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	a.update(func(s *State) { s.UpdCheck = "checking" })
 	r, err := update.Latest(cctx, a.opts.UpdateRepo)
+	a.update(func(s *State) {
+		s.UpdCheck = "ok"
+		if err != nil {
+			s.UpdCheck = "error"
+		}
+	})
 	if err != nil {
 		log.Printf("güncelleme denetlenemedi: %v", err)
 		return err
