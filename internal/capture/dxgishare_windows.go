@@ -19,6 +19,7 @@ type sharedDup struct {
 	x      *dxgiDup
 	retry  time.Time
 	buf    []byte // ortak tampon (birden fazla izleyici varken)
+	mask   []rect // buf'taki kare alınırken karartılacak alanlar
 	seq    uint64 // her yeni karede artar
 	bufSeq uint64 // buf'taki karenin numarası (0: geçersiz)
 }
@@ -67,8 +68,8 @@ func (s *sharedDup) release() {
 }
 
 // grab, kareyi dst'ye (w×h BGRA) getirir. last, bu izleyicinin en son aldığı kare
-// numarasıdır; değişmediyse dxgiSame döner.
-func (s *sharedDup) grab(dst []byte, w, h int, wait time.Duration, last *uint64) dxgiResult {
+// numarasıdır; değişmediyse dxgiSame döner. mask: kare alınırken karartılacak alanlar.
+func (s *sharedDup) grab(dst []byte, w, h int, wait time.Duration, last *uint64) (mask []rect, res dxgiResult) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	shared := s.refs > 1
@@ -78,18 +79,16 @@ func (s *sharedDup) grab(dst []byte, w, h int, wait time.Duration, last *uint64)
 	if s.bufSeq != 0 && s.bufSeq == s.seq && *last != s.seq && len(s.buf) >= need {
 		copy(dst[:need], s.buf[:need])
 		*last = s.seq
-		if shared {
-			return dxgiNew
-		}
+		return s.mask, dxgiNew // dst'ye yeni içerik yazıldı: karartma uygulanmadan "değişmedi" denmez
 	}
 
 	if s.x == nil {
 		if time.Now().Before(s.retry) {
-			return dxgiFail
+			return nil, dxgiFail
 		}
 		if s.x = openDup(s.d); s.x == nil {
 			s.retry = time.Now().Add(2 * time.Second)
-			return dxgiFail
+			return nil, dxgiFail
 		}
 	}
 
@@ -100,28 +99,29 @@ func (s *sharedDup) grab(dst []byte, w, h int, wait time.Duration, last *uint64)
 		}
 		target = s.buf
 	}
-	switch s.x.grab(target, w, h, wait) {
+	mask, res = s.x.grab(target, w, h, wait)
+	switch res {
 	case dxgiNew:
 		s.seq++
 		if shared {
-			s.bufSeq = s.seq
+			s.bufSeq, s.mask = s.seq, mask
 			copy(dst[:need], s.buf[:need])
 		} else {
 			s.bufSeq = 0 // tek izleyici: ortak tampon güncel değil
 		}
 		*last = s.seq
-		return dxgiNew
+		return mask, dxgiNew
 	case dxgiSame:
 		if *last == s.seq {
-			return dxgiSame
+			return nil, dxgiSame
 		}
 		// Bu izleyicinin elinde geçerli kare yok (ekran durgun, paylaşıma yeni katıldı):
 		// bu seferlik GDI ile alınır; ekran değişmedikçe o kare geçerli kalır.
 		*last = s.seq
-		return dxgiStale
+		return nil, dxgiStale
 	}
 	s.x.close()
 	s.x = nil
 	s.retry = time.Now().Add(time.Second)
-	return dxgiFail
+	return nil, dxgiFail
 }

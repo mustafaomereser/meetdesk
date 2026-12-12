@@ -3,6 +3,7 @@
 package capture
 
 import (
+	"fmt"
 	"log"
 	"syscall"
 	"time"
@@ -28,13 +29,14 @@ var (
 )
 
 const (
-	dxgiErrWaitTimeout = 0x887A0027
-	dxgiFormatBGRA     = 87
+	dxgiErrWaitTimeout  = 0x887A0027
+	dxgiErrStillDrawing = 0x887A000A
+	dxgiFormatBGRA      = 87
 )
 
 // comCall, COM nesnesinin vtable'ındaki idx. metodu çağırır (ilk argüman nesnenin kendisi).
 func comCall(obj uintptr, idx int, args ...uintptr) uintptr {
-	p := *(***[64]uintptr)(unsafe.Pointer(&obj)) // nesne -> vtable işaretçisi -> metot tablosu
+	p := *(***[128]uintptr)(unsafe.Pointer(&obj)) // nesne -> vtable işaretçisi -> metot tablosu
 	fn := (**p)[idx]
 	r, _, _ := syscall.SyscallN(fn, append([]uintptr{obj}, args...)...)
 	return r
@@ -86,12 +88,17 @@ type dxgiDup struct {
 	device  uintptr
 	ctx     uintptr
 	dup     uintptr
-	staging uintptr
+	staging [copySlots]uintptr
+	masks   [copySlots][]rect // kopyalanan kare alınırken karartılacak alanlar
+	pipe    *copyPipe
+	m       d3dMapped
 	have    bool // DIB'de geçerli bir kare var
 }
 
 func (x *dxgiDup) close() {
-	comRelease(x.staging)
+	for _, s := range x.staging {
+		comRelease(s)
+	}
 	comRelease(x.dup)
 	comRelease(x.ctx)
 	comRelease(x.device)
@@ -162,25 +169,21 @@ func startDup(adapter, output uintptr) *dxgiDup {
 	return x
 }
 
-type dxgiResult int
+// copySlots: aynı anda yolda olabilecek kopya sayısı.
+const copySlots = 3
 
-const (
-	dxgiFail dxgiResult = iota
-	dxgiNew
-	dxgiSame
-	dxgiStale // paylaşımlı kopyalama: bu izleyici için kare yok, bir kez GDI ile alınmalı
-)
-
-// grab, yeni kareyi dst'ye (w×h BGRA, stride w*4) kopyalar. Ekran değişmediyse dxgiSame döner.
-func (x *dxgiDup) grab(dst []byte, w, h int, wait time.Duration) dxgiResult {
+// begin, yeni ekran görüntüsünü alıp slot'a kopyalamayı başlatır; bitmesini beklemez.
+func (x *dxgiDup) begin(slot int, wait time.Duration) dxgiResult {
 	var info dxgiFrameInfo
 	var res uintptr
 	t0 := time.Now()
 	hr := comCall(x.dup, 8, uintptr(wait.Milliseconds()), uintptr(unsafe.Pointer(&info)), uintptr(unsafe.Pointer(&res))) // AcquireNextFrame
 	statWait.Add(int64(time.Since(t0)))
 	if uint32(hr) == dxgiErrWaitTimeout {
-		statSame.Add(1)
-		if x.have {
+		if wait > 0 {
+			statSame.Add(1)
+		}
+		if x.have || len(x.pipe.pending) > 0 {
 			return dxgiSame
 		}
 		return dxgiFail
@@ -197,29 +200,59 @@ func (x *dxgiDup) grab(dst []byte, w, h int, wait time.Duration) dxgiResult {
 	}
 	defer comRelease(tex)
 
-	if x.staging == 0 {
+	if x.staging[slot] == 0 {
 		desc := d3dTexture2DDesc{
-			Width: uint32(w), Height: uint32(h), MipLevels: 1, ArraySize: 1,
+			Width: uint32(x.display.W), Height: uint32(x.display.H), MipLevels: 1, ArraySize: 1,
 			Format: dxgiFormatBGRA, SampleCount: 1,
 			Usage: 3 /* STAGING */, CPUAccess: 0x20000, /* READ */
 		}
-		if failed(comCall(x.device, 5, uintptr(unsafe.Pointer(&desc)), 0, uintptr(unsafe.Pointer(&x.staging)))) || x.staging == 0 { // CreateTexture2D
+		if failed(comCall(x.device, 5, uintptr(unsafe.Pointer(&desc)), 0, uintptr(unsafe.Pointer(&x.staging[slot])))) || x.staging[slot] == 0 { // CreateTexture2D
 			return dxgiFail
 		}
 	}
-	t1 := time.Now()
-	comCall(x.ctx, 47, x.staging, tex) // CopyResource
-	var m d3dMapped
-	if failed(comCall(x.ctx, 14, x.staging, 0, 1 /* MAP_READ */, 0, uintptr(unsafe.Pointer(&m)))) || m.Data == nil { // Map
-		return dxgiFail
+	comCall(x.ctx, 47, x.staging[slot], tex) // CopyResource
+	comCall(x.ctx, 111)                      // Flush: kopya hemen karta gitsin
+	// Gizlenen pencerelerin bu karedeki yeri: kare birkaç on ms sonra teslim edilir, pencere o
+	// arada taşınabilir ya da kapanabilir.
+	x.masks[slot] = hiddenRects(x.display)
+	statScreen.Add(int64(info.AccumulatedFrames))
+	return dxgiNew
+}
+
+// mapped, slot'taki kopya bittiyse belleğe açar (x.m). Bitmediyse beklemeden false döner.
+func (x *dxgiDup) mapped(slot int, block bool) (bool, error) {
+	flags := uintptr(0x100000) // D3D11_MAP_FLAG_DO_NOT_WAIT
+	if block {
+		flags = 0
 	}
+	x.m = d3dMapped{}
+	hr := comCall(x.ctx, 14, x.staging[slot], 0, 1 /* MAP_READ */, flags, uintptr(unsafe.Pointer(&x.m))) // Map
+	if uint32(hr) == dxgiErrStillDrawing {
+		return false, nil
+	}
+	if failed(hr) || x.m.Data == nil {
+		return false, fmt.Errorf("Map: 0x%08X", uint32(hr))
+	}
+	return true, nil
+}
+
+// grab, yeni kareyi dst'ye (w×h BGRA, stride w*4) kopyalar; mask, kare alındığı andaki
+// karartılacak alanlardır. Ekran değişmediyse dxgiSame döner.
+func (x *dxgiDup) grab(dst []byte, w, h int, wait time.Duration) (mask []rect, res dxgiResult) {
+	if x.pipe == nil {
+		x.pipe = &copyPipe{slots: copySlots, every: copyEvery, start: x.begin, ready: x.mapped}
+	}
+	c, res := x.pipe.next(wait)
+	if res != dxgiNew {
+		return nil, res
+	}
+	defer comCall(x.ctx, 15, x.staging[c.slot], 0) // Unmap
 	row := w * 4
-	pitch := int(m.RowPitch)
+	pitch := int(x.m.RowPitch)
 	if pitch < row {
-		comCall(x.ctx, 15, x.staging, 0)
-		return dxgiFail
+		return nil, dxgiFail
 	}
-	src := unsafe.Slice((*byte)(m.Data), pitch*(h-1)+row)
+	src := unsafe.Slice((*byte)(x.m.Data), pitch*(h-1)+row)
 	if pitch == row {
 		copy(dst, src)
 	} else {
@@ -227,10 +260,8 @@ func (x *dxgiDup) grab(dst []byte, w, h int, wait time.Duration) dxgiResult {
 			copy(dst[y*row:(y+1)*row], src[y*pitch:])
 		}
 	}
-	comCall(x.ctx, 15, x.staging, 0) // Unmap
 	x.have = true
 	statNew.Add(1)
-	statScreen.Add(int64(info.AccumulatedFrames))
-	statCopy.Add(int64(time.Since(t1)))
-	return dxgiNew
+	statCopy.Add(int64(time.Since(c.at)))
+	return x.masks[c.slot], dxgiNew
 }

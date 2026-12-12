@@ -219,13 +219,19 @@ func (c *Capturer) dxgiCapture(d Display) bool {
 		c.dx = acquireDup(d)
 		c.dxSeq = 0
 	}
-	switch c.dx.grab(c.frame.Pix, d.W, d.H, 40*time.Millisecond, &c.dxSeq) {
+	then, res := c.dx.grab(c.frame.Pix, d.W, d.H, 40*time.Millisecond, &c.dxSeq)
+	switch res {
 	case dxgiNew:
 		if !c.dxLog {
 			c.dxLog = true
 			log.Printf("capture: DXGI Desktop Duplication %dx%d", d.W, d.H)
 		}
+		// Karenin alındığı andaki ve şimdiki alanlar birlikte karartılır: kare karttan gelirken
+		// gizlenen pencere taşındıysa ya da kapandıysa eski yeri de açıkta kalmasın.
 		mask := hiddenRects(d)
+		if !sameRects(then, mask) {
+			mask = append(mask, then...)
+		}
 		applyMask(&c.frame, mask)
 		c.mask = mask
 		c.drawCursor(d)

@@ -723,8 +723,8 @@ func startGrabber(ctx context.Context, grab func() (*capture.Frame, time.Duratio
 	interval := time.Second / maxFPS
 	go func() {
 		defer close(done)
+		due := time.Now() // bir sonraki karenin zamanı
 		for {
-			start := time.Now()
 			var g *grabbed
 			select {
 			case <-ctx.Done():
@@ -759,7 +759,13 @@ func startGrabber(ctx context.Context, grab func() (*capture.Frame, time.Duratio
 				}
 				out <- g
 			}
-			wait := interval - time.Since(start)
+			// Sabit takvim: uyanma gecikmeleri birikip kare hızını düşürmez. Bir kareden fazla
+			// geride kalındıysa açık kapatılmaya çalışılmaz (art arda kare olmasın).
+			due = due.Add(interval)
+			if now := time.Now(); now.Sub(due) > interval {
+				due = now
+			}
+			wait := time.Until(due)
 			if err != nil {
 				wait = 500 * time.Millisecond
 			}
