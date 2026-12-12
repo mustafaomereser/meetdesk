@@ -165,7 +165,11 @@ export class Hub {
     const headers = { "Cache-Control": "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
     if (asset && rest !== "view.html") {
       const body = asset.b64 ? Uint8Array.from(atob(asset.body), (c) => c.charCodeAt(0)) : asset.body;
-      return new Response(body, { headers: { ...headers, "Content-Type": asset.type } });
+      // Adresteki özet bu içeriğe aitse dosya hiç değişmez (değişince adresi de değişir):
+      // tarayıcı saklasın, her girişte yeniden indirmesin. Özetsiz ya da eski özetli istek saklanmaz.
+      const cache = asset.v && url.searchParams.get("v") === asset.v ? "public, max-age=31536000, immutable"
+        : rest === "icon.png" ? "public, max-age=86400" : "no-store";
+      return new Response(body, { headers: { ...headers, "Cache-Control": cache, "Content-Type": asset.type } });
     }
     const id = rest.replace(/\s+/g, "").toLowerCase();
     if (!validId(id)) return new Response("Geçersiz ID", { status: 404 });

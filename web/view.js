@@ -345,6 +345,11 @@ function renderWarnings() {
   box.innerHTML = '';
   const msgs = [...hostWarnings];
   if (padWarn) msgs.push(padWarn);
+  // Telefonda ve dar pencerede üst çubuktaki "Yalnızca izleme" rozeti görünmez: burada yazılır.
+  if (!controlAllowed && !document.body.classList.contains('stage-view') &&
+    (document.body.classList.contains('touch') || window.innerWidth <= 700)) {
+    msgs.push('Yalnızca izliyorsun: karşı taraf fare ve klavye iznini kapattı.');
+  }
   if (secureOn) {
     msgs.unshift('Karşı tarafta UAC onay ekranı ya da kilit ekranı açık. Windows bu ekranı korur: ' +
       'görüntü ve kontrol, ekran kapanınca geri gelir. Onayı karşı bilgisayarın başındaki kişi vermeli.');
@@ -388,6 +393,7 @@ function onMessage(ev) {
       case 'perm':
         controlAllowed = !!m.control;
         $('permBadge').classList.toggle('hidden', !!m.control);
+        renderWarnings();
         $('permBadge').title = 'Karşı taraf fare ve klavye iznini kapattı; ekranı yalnızca izleyebilirsin.';
         clipAllowed = !!m.clipboard;
         filesAllowed = m.files !== false;
@@ -1015,7 +1021,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1797098501';
+const VIEW_VER = '1797099057';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;

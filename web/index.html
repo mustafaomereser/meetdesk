@@ -303,7 +303,7 @@
               <div class="card-head"><div><h2>Sohbet</h2></div></div>
               <div id="chatList" class="chat-list" aria-live="polite"></div>
               <form id="chatForm" class="chat-form" autocomplete="off">
-                <input id="chatInput" type="text" maxlength="2000" placeholder="Herkese mesaj yaz…">
+                <input id="chatInput" type="text" maxlength="2000" placeholder="Herkese mesaj yaz…" aria-label="Mesaj">
                 <button class="primary icon-btn" type="submit" title="Gönder" aria-label="Gönder"><svg class="ic"><use href="#i-send"/></svg></button>
               </form>
             </section>
@@ -412,7 +412,7 @@
                   <span class="row-hint">Kendi ID'ni seç (harfle başlar; küçük harf, rakam ve tire; 4-24 karakter) ya da rastgele yeni bir numara al. Eski ID ile artık bağlanılamaz.</span>
                 </span>
                 <div class="inline">
-                  <input id="renameInput" type="text" placeholder="ör. ofis-pc" spellcheck="false" autocomplete="off" maxlength="24">
+                  <input id="renameInput" aria-label="Yeni ID" type="text" placeholder="ör. ofis-pc" spellcheck="false" autocomplete="off" maxlength="24">
                   <button class="small" type="submit">Kaydet</button>
                   <button class="small ghost" type="button" id="renameRandom">Rastgele</button>
                 </div>
@@ -473,7 +473,7 @@
                   <span class="row-hint">Bu şifreyi bilen kişi onay beklemeden bağlanır. Tek kullanımlık şifre de çalışmaya devam eder. En az 8 karakter; yalnızca özeti saklanır.</span>
                 </span>
                 <div class="inline">
-                  <input id="fixedInput" type="password" placeholder="Yeni sabit şifre" autocomplete="new-password" minlength="8">
+                  <input id="fixedInput" aria-label="Yeni sabit şifre" type="password" placeholder="Yeni sabit şifre" autocomplete="new-password" minlength="8">
                   <button class="small" type="submit" id="fixedSave">Kaydet</button>
                   <button class="small danger hidden" type="button" id="fixedRemove">Kaldır</button>
                 </div>

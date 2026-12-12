@@ -123,7 +123,7 @@
   <div id="vwarn" class="vwarn hidden"></div>
   <div class="vmain">
   <div id="stage" class="stage">
-    <canvas id="screen" class="fit" tabindex="0"></canvas>
+    <canvas id="screen" class="fit" tabindex="0" aria-label="Uzak bilgisayarın ekranı"></canvas>
     <div id="overlay" class="overlay">Bağlanıyor…</div>
     <!-- Ekrana çizim: görüntünün tam üstünde saydam katman ve araç çubuğu -->
     <!-- Oyun modunda (doğrudan bağlantı) görüntü WebRTC video kanalından gelir ve burada,
@@ -185,7 +185,7 @@
     <div class="vside-sub">Sohbet</div>
     <div id="vChat" class="chat-list"></div>
     <form id="vChatForm" class="chat-form" autocomplete="off">
-      <input id="vChatInput" type="text" maxlength="2000" placeholder="Herkese mesaj yaz…">
+      <input id="vChatInput" type="text" maxlength="2000" placeholder="Herkese mesaj yaz…" aria-label="Mesaj">
       <button class="primary icon-btn" type="submit" title="Gönder" aria-label="Gönder"><svg width="16" height="16"><use href="#v-send"/></svg></button>
     </form>
   </aside>

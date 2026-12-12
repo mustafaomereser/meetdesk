@@ -30,6 +30,7 @@ for (const name of ["view.js", "rtc.js", "titlebar.js", "style.css"]) {
   const next = html.replace(new RegExp(`(src|href)="${name.replace(".", "\.")}"`, "g"), `$1="${name}?v=${v}"`);
   if (next === html) throw new Error("view.html içinde bulunamadı: " + name);
   out["view.html"].body = next;
+  out[name].v = v; // sunucu bu özetle istenen dosyayı kalıcı önbelleğe aldırır
 }
 writeFileSync(join(here, "src", "assets.js"), "// Otomatik üretilir (build-assets.mjs). Düzenlemeyin.\nexport const ASSETS = " + JSON.stringify(out) + ";\n");
 console.log("izleme sayfası paketlendi:", Object.keys(out).join(", "));

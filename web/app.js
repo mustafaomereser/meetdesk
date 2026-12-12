@@ -287,6 +287,8 @@ function setTab(t) {
   }
   for (const c of document.querySelectorAll('#page-settings [data-set]')) c.classList.toggle('tab-off', c.dataset.set !== t);
   try { localStorage.setItem('setTab', t); } catch {}
+  // Monitör ve pencere listeleri sekme nasıl açılırsa açılsın (hatırlanan sekme, şeritteki etiket) dolsun.
+  if (t === 'privacy') setTimeout(() => { loadDisplays(); loadShareWins(); }, 0);
 }
 for (const b of document.querySelectorAll('.set-nav [data-tab]')) b.onclick = () => setTab(b.dataset.tab);
 let savedTab = 'general';
@@ -588,7 +590,6 @@ function renderShareWin(s) {
     if (w) pill.textContent = w.alive ? `Yalnızca bu pencere: ${w.title || exeLabel(w.exe)}` : 'Paylaşılan pencere kapandı';
   }
 }
-for (const b of document.querySelectorAll('.set-nav [data-tab="privacy"]')) b.addEventListener('click', () => { loadDisplays(); loadShareWins(); });
 window.addEventListener('focus', () => { dispKey = ''; loadDisplays(); });
 loadDisplays();
 

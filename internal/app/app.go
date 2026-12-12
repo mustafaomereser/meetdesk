@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"remotedesk/internal/hub"
 	"remotedesk/internal/update"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -1257,6 +1258,17 @@ func (a *App) showPanel() {
 
 // sessionsChanged: biri bağlanınca panel açılır, herkes çıkınca kapanır.
 func (a *App) sessionsChanged(before, after int) {
+	if after == 0 && before > 0 {
+		// Görüntü tamponları (kare başına ~8 MB) bırakıldı: kullanılmayan bellek sisteme geri verilsin.
+		time.AfterFunc(20*time.Second, func() {
+			a.mu.Lock()
+			n := len(a.st.Sessions)
+			a.mu.Unlock()
+			if n == 0 {
+				debug.FreeOSMemory()
+			}
+		})
+	}
 	if after == 0 {
 		tray.SetTooltip(AppName)
 	} else {
