@@ -11,6 +11,11 @@ Go ile yazılmış uzaktan erişim ve toplantı aracı (Windows ve macOS); eski 
 | ![Bağlan](docs/screenshots/baglan.png) | ![Cihazlar](docs/screenshots/cihazlar.png) |
 
 <p align="center">
+  <img src="docs/screenshots/oyun-telefon.png" width="820" alt="Oyun modu: telefonda ekran üstü oyun kolu">
+  <br><sub>Oyun modu: bilgisayardaki oyunu telefondan, ekran üstü kolla oynama (oyun sahnesi temsilidir)</sub>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/panel.png" width="300" alt="Oturum paneli">
   &nbsp;&nbsp;
   <img src="docs/screenshots/telefon.png" width="260" alt="Telefondan bağlanma">
@@ -91,8 +96,9 @@ Go ile yazılmış uzaktan erişim ve toplantı aracı (Windows ve macOS); eski 
 
 ### Telefon ve tablet
 - **Dokunmatik kontrol:**
-  - Dokun = tık, iki parmakla dokun = sağ tık, tek parmakla sürükle = sürükle-bırak.
-  - İki parmakla kaydır = tekerlek, sıkıştır = yakınlaştır.
+  - Dokun = tık, iki kez hızlı dokun = çift tık, basılı tut (ya da iki parmakla dokun) = sağ tık, tek parmakla sürükle = sürükle-bırak.
+  - İki parmakla kaydır = tekerlek (yana da), sıkıştır = yakınlaştır.
+  - Yakınlaştırılmışken iki parmakla kaydırmak görüntüyü gezdirir; kenara gelince karşıdaki sayfa kayar.
 - **Telefon klavyesi:**
   - Sağ alttaki düğmeyle açılır; Türkçe karakterler dahil yazar.
   - Windows'ta bir yazı alanına dokununca Android'de kendiliğinden açılır.
@@ -100,11 +106,13 @@ Go ile yazılmış uzaktan erişim ve toplantı aracı (Windows ve macOS); eski 
 - **Uygulama olarak yükle (tam ekran):**
   - iPhone'da tarayıcı tam ekran yapamaz. Safari'de Paylaş → "Ana Ekrana Ekle" ile eklenen Meetdesk simgesi, tarayıcı çubukları olmadan tam ekran açılır.
   - Android'de menüdeki "Uygulama olarak yükle" düğmesi yükleme penceresini açar. iPhone'da aynı düğme adımları gösterir.
-- **Ekran oranı:** Telefonun ekranı karşı ekrandan uzunsa kenarlarda kalan siyah boşluklar için Sığdır / Doldur (kenarı kırpar) / Uzat seçenekleri var: sağ alttaki düğme, oyun kolunun üst ortası ya da menüdeki "Ekran oranı". Seçim hatırlanır.
-- **Basılı tutma ve yakınlaştırma:** Basılı tutunca tarayıcı menüsü, metin seçimi ya da sahte sağ tık oluşmaz. iOS'ta yazı kutusuna dokununca ya da sıkıştırınca sayfanın kendisi büyümez (görüntüdeki yakınlaştırma uygulamanın kendi hareketidir).
+- **Ekran oranı:** Telefonun ekranı karşı ekrandan uzunsa kenarlarda kalan siyah boşluklar için Sığdır / Doldur (kenarı kırpar) / Uzat seçenekleri var: oyun kolunun üst ortasındaki düğme ya da menüdeki "Ekran oranı". Seçim hatırlanır.
+- **Basılı tutma ve yakınlaştırma:** Basılı tutunca tarayıcının kendi menüsü ya da metin seçimi açılmaz; sağ tık karşı bilgisayara gider. iOS'ta yazı kutusuna dokununca ya da sıkıştırınca sayfanın kendisi büyümez (görüntüdeki yakınlaştırma uygulamanın kendi hareketidir).
 
 ### Oyun modu
 Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardaki oyunları oyun koluyla oynayabilir. Oyun, bağlanan kişinin kolunu gerçek bir Xbox 360 kolu olarak görür.
+
+<p align="center"><img src="docs/screenshots/oyun.png" width="640" alt="Oyun sayfası: sürücü durumu, bağlı kollar, oyun modu"></p>
 
 - **Kurulum (bir kez, Windows):**
   - [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest) sürücüsünü kur (ücretsiz, açık kaynak). Sol menüdeki **Oyun** sayfasında sürücünün kurulu olup olmadığı görünür; kurulu değilse "İndir" düğmesi resmi sayfayı açar.
