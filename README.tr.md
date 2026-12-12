@@ -28,6 +28,24 @@ Go ile yazılmış uzaktan erişim ve toplantı aracı (Windows ve macOS); eski 
 
 Sunucu iki tarafı tanıştırır ve aradan çekilir. Görüntü, ses, klavye/fare, sohbet ve dosyalar sunucudan geçmez.
 
+Her bağlantıda önce doğrudan WebRTC denenir. Tünel yalnızca WebRTC kurulamazsa açılır.
+
+```mermaid
+flowchart LR
+    V["Bağlanan"] --> H["Buluşma sunucusu<br/>iki tarafı tanıştırır"]
+    H --> Q{"Doğrudan WebRTC<br/>kuruldu mu?"}
+    Q == "Evet" ==> D["<b>Doğrudan WebRTC</b><br/>arada sunucu yok"]
+    Q -. "Hayır" .-> T["<b>Alternatif: Cloudflare tüneli</b><br/>yalnızca WebRTC kurulamazsa"]
+    D ==> P["Bağlanılan bilgisayar"]
+    T -.-> P
+    classDef main fill:#1f883d,stroke:#1a7f37,color:#ffffff
+    classDef alt fill:#eaeef2,stroke:#8c959f,color:#24292f,stroke-dasharray:5 4
+    class D main
+    class T alt
+```
+
+Adım adım:
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -42,30 +60,17 @@ sequenceDiagram
     H-->>V: Yanıtı iletir
     Note over H: Tanıştırma bitti, sunucu aradan çıkar
 
-    alt Doğrudan yol açıldı
+    alt Asıl yol: doğrudan WebRTC kuruldu
         V->>P: Şifre ya da bağlantı isteği
         P-->>V: Kabul
         V<<->>P: Görüntü, ses, kontrol, sohbet, dosya (WebRTC, uçtan uca şifreli)
-    else Ağ doğrudan bağlantıya izin vermiyor
+    else Alternatif: yalnızca WebRTC kurulamazsa
         V->>H: Yedek yol gerekiyor
         H->>P: Tünel aç
         P-->>H: Geçici tünel adresi
         H-->>V: Tünel adresi
         Note over V,P: Şifre ve bütün trafik geçici Cloudflare tünelinden akar,<br/>buluşma sunucusundan yine geçmez
     end
-```
-
-```mermaid
-flowchart LR
-    V["Bağlanan"]
-    P["Bağlanılan bilgisayar"]
-    H["Buluşma sunucusu"]
-    T["Cloudflare quick tunnel"]
-    V <== "doğrudan: WebRTC" ==> P
-    V -. "yalnızca tanıştırma" .-> H
-    H -. "yalnızca tanıştırma" .-> P
-    V -- "yedek yol" --> T
-    T -- "yedek yol" --> P
 ```
 
 İki taraf kendi dış adresini genel STUN sunucularından (Cloudflare, Google) öğrenir. TURN kullanılmaz.

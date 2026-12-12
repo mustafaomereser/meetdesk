@@ -30,6 +30,24 @@ A remote access and meeting tool written in Go for Windows and macOS, formerly c
 
 The server introduces the two sides and steps out of the way. Video, audio, keyboard/mouse, chat and files never pass through it.
 
+Every connection tries direct WebRTC first. The tunnel is opened only if WebRTC cannot be established.
+
+```mermaid
+flowchart LR
+    V["Viewer"] --> H["Rendezvous server<br/>introduces the two sides"]
+    H --> Q{"Direct WebRTC<br/>established?"}
+    Q == "Yes" ==> D["<b>Direct WebRTC</b><br/>no server in between"]
+    Q -. "No" .-> T["<b>Alternative: Cloudflare tunnel</b><br/>only if WebRTC fails"]
+    D ==> P["Host computer"]
+    T -.-> P
+    classDef main fill:#1f883d,stroke:#1a7f37,color:#ffffff
+    classDef alt fill:#eaeef2,stroke:#8c959f,color:#24292f,stroke-dasharray:5 4
+    class D main
+    class T alt
+```
+
+Step by step:
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -44,30 +62,17 @@ sequenceDiagram
     H-->>V: Forwards the answer
     Note over H: Introduction done, the server steps out
 
-    alt Direct path opened
+    alt Main path: direct WebRTC established
         V->>P: Password or connection request
         P-->>V: Accepted
         V<<->>P: Video, audio, control, chat, files (WebRTC, end-to-end encrypted)
-    else The network blocks direct connections
+    else Alternative: only if WebRTC fails
         V->>H: I need the fallback path
         H->>P: Open a tunnel
         P-->>H: Temporary tunnel address
         H-->>V: Tunnel address
         Note over V,P: The password and all traffic use a temporary Cloudflare tunnel,<br/>still not the rendezvous server
     end
-```
-
-```mermaid
-flowchart LR
-    V["Viewer"]
-    P["Host computer"]
-    H["Rendezvous server"]
-    T["Cloudflare quick tunnel"]
-    V <== "direct: WebRTC" ==> P
-    V -. "introduction only" .-> H
-    H -. "introduction only" .-> P
-    V -- "fallback" --> T
-    T -- "fallback" --> P
 ```
 
 Both sides learn their public address from public STUN servers (Cloudflare, Google). TURN is not used.
