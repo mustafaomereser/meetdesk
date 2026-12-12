@@ -54,6 +54,7 @@ type session struct {
 	drawSet    atomic.Int32                // çizim izni: 0 genel ayar, 1 verildi, 2 kapatıldı
 	askRate    rate                        // izin isteği sınırı
 	ownLog     rate                        // "Meetdesk penceresi engellendi" günlük sınırı
+	padLog     rate                        // gerçek kol ölçümü günlük sınırı
 	view       atomic.Pointer[viewDisplay] // şu an izlenen monitör (çizim koordinatları için)
 	ptRate     rate                        // işaret etme hız sınırı
 	chatRate   rate
@@ -62,7 +63,7 @@ type session struct {
 	statSent   bool
 	lastPerms  Perms
 	lastSecure bool
-	lastGame   bool // izleyiciye en son bildirilen oyun modu (oyun kolu yalnızca oyun modunda)
+	lastGame   bool      // izleyiciye en son bildirilen oyun modu (oyun kolu yalnızca oyun modunda)
 	lastBusy   time.Time // "karşı taraf kullanıyor" bildiriminin son gönderimi
 	lastRoute  int
 	remotePos  atomic.Uint64 // uzaktaki kişinin son imleç konumu (x<<32 | y), 0 = yok
@@ -272,6 +273,12 @@ func (s *session) readLoop(ctx context.Context) {
 			// Göreli fare hareketi (oyun kolunda "parmakla kaydır (fare)"): oyunda bakış.
 			// Kol gibi yönlendirmeye (bekletme) girmez.
 			s.in.MoveRel(min(max(m.DX, -2000), 2000), min(max(m.DY, -2000), 2000))
+		case "padinfo":
+			// Bağlanan kişinin gerçek kolu: gecikme kolda mı (Bluetooth), yolda mı ayırt edilsin.
+			if s.padLog.allow(1, 5*time.Second) {
+				log.Printf("%s: gerçek kol: tarayıcıya saniyede %d güncelleme geliyor, en uzun ara %d ms, okuma gecikmesi ort %d ms",
+					s.name, min(max(m.X, 0), 9999), min(max(m.Y, 0), 99999), min(max(m.V, 0), 9999))
+			}
 		case "pad":
 			// Oyun kolu yerel kullanıcının faresiyle çakışmaz: yönlendirme (bekletme) uygulanmaz.
 			s.handlePad(ctx, &m)

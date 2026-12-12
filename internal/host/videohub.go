@@ -391,6 +391,7 @@ func (h *videoHub) encode(ctx context.Context, grab func() (*capture.Frame, time
 	var stGrab, stWrite, stErr int
 	var stGrabDur, stWriteDur time.Duration
 	stOut0, stAt := out.Load(), time.Now()
+	capture.TakeStats()
 
 	for {
 		select {
@@ -482,6 +483,10 @@ func (h *videoHub) encode(ctx context.Context, grab func() (*capture.Frame, time
 			o := out.Load()
 			log.Printf("kodlayıcı: %.0f kare/sn yakalandı (ort %v), ffmpeg'e yazma ort %v, %.0f kare/sn kodlandı, %d yakalama hatası",
 				float64(stGrab)/el, avg(stGrabDur, stGrab), avg(stWriteDur, stWrite), float64(o-stOut0)/el, stErr)
+			if c := capture.TakeStats(); c.New > 0 {
+				log.Printf("yakalama: ekran %.0f görüntü/sn üretti, %.0f alındı, %.0f kez değişmemişti; yeni görüntü bekleme ort %v, karttan kopyalama ort %v",
+					float64(c.Screen)/el, float64(c.New)/el, float64(c.Same)/el, avg(c.Wait, c.New+c.Same), avg(c.Copy, c.New))
+			}
 			stGrab, stWrite, stErr, stGrabDur, stWriteDur = 0, 0, 0, 0, 0
 			stOut0, stAt = o, time.Now()
 		}

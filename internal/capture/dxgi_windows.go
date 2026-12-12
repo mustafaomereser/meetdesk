@@ -175,8 +175,11 @@ const (
 func (x *dxgiDup) grab(dst []byte, w, h int, wait time.Duration) dxgiResult {
 	var info dxgiFrameInfo
 	var res uintptr
+	t0 := time.Now()
 	hr := comCall(x.dup, 8, uintptr(wait.Milliseconds()), uintptr(unsafe.Pointer(&info)), uintptr(unsafe.Pointer(&res))) // AcquireNextFrame
+	statWait.Add(int64(time.Since(t0)))
 	if uint32(hr) == dxgiErrWaitTimeout {
+		statSame.Add(1)
 		if x.have {
 			return dxgiSame
 		}
@@ -204,6 +207,7 @@ func (x *dxgiDup) grab(dst []byte, w, h int, wait time.Duration) dxgiResult {
 			return dxgiFail
 		}
 	}
+	t1 := time.Now()
 	comCall(x.ctx, 47, x.staging, tex) // CopyResource
 	var m d3dMapped
 	if failed(comCall(x.ctx, 14, x.staging, 0, 1 /* MAP_READ */, 0, uintptr(unsafe.Pointer(&m)))) || m.Data == nil { // Map
@@ -225,5 +229,8 @@ func (x *dxgiDup) grab(dst []byte, w, h int, wait time.Duration) dxgiResult {
 	}
 	comCall(x.ctx, 15, x.staging, 0) // Unmap
 	x.have = true
+	statNew.Add(1)
+	statScreen.Add(int64(info.AccumulatedFrames))
+	statCopy.Add(int64(time.Since(t1)))
 	return dxgiNew
 }
