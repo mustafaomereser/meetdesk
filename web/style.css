@@ -1480,7 +1480,7 @@ body.no-hide .perm-win { display: none !important; }
 .tip {
   position: fixed; z-index: 1000; max-width: 280px; padding: 8px 12px; border-radius: 10px;
   background: var(--text); color: var(--bg); font-size: 12.5px; font-weight: 500; line-height: 1.45;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .35); pointer-events: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35); pointer-events: none; white-space: pre-line;
   animation: tip-in .12s ease-out;
 }
 .tip::after {
@@ -1491,3 +1491,5 @@ body.no-hide .perm-win { display: none !important; }
 .tip.hidden { display: none; }
 @keyframes tip-in { from { opacity: 0; transform: translateY(2px); } }
 @media (prefers-reduced-motion: reduce) { .tip { animation: none; } }
+.toast-line + .toast-line { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.toast { max-width: min(420px, calc(100vw - 40px)); }

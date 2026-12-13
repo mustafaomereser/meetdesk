@@ -170,9 +170,11 @@ func TestResume(t *testing.T) {
 
 func TestResumeNotAfterKickOrLeave(t *testing.T) {
 	for name, end := range map[string]func(*resumeRig, *pipeConn){
-		"ayrıldı":               func(_ *resumeRig, c *pipeConn) { c.in <- message{T: "bye"} },
-		"kopukken kesildi":      func(r *resumeRig, c *pipeConn) { c.drop(); r.waitGone(t); r.s.Kick() },
-		"kişi olarak çıkarıldı": func(r *resumeRig, c *pipeConn) { r.s.KickSession(1) },
+		"ayrıldı":                func(_ *resumeRig, c *pipeConn) { c.in <- message{T: "bye"} },
+		"kopukken kesildi":       func(r *resumeRig, c *pipeConn) { c.drop(); r.waitGone(t); r.s.Kick() },
+		"kişi olarak çıkarıldı":  func(r *resumeRig, c *pipeConn) { r.s.KickSession(1) },
+		"değişken şifre kapandı": func(r *resumeRig, c *pipeConn) { r.s.KickHow("password", "kapandı") },
+		"kopukken şifre kapandı": func(r *resumeRig, c *pipeConn) { c.drop(); r.waitGone(t); r.s.KickHow("password", "kapandı") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newResumeRig()
@@ -232,5 +234,22 @@ func TestRumble(t *testing.T) {
 	s.gp.rumble(0, 0)
 	if m := c.want(t, "rumble"); m["l"] != 0.0 || m["s"] != 0.0 {
 		t.Errorf("durma gelmedi: %v", m)
+	}
+}
+
+// Değişken şifre kapanınca sabit şifreyle bağlı olan düşmez.
+func TestKickHowKeepsFixed(t *testing.T) {
+	r := newResumeRig()
+	r.s.Auth = func(pw string) (bool, string) { return pw == "sabit-sifre", "p1" }
+	c := r.connect(message{Pw: "sabit-sifre"})
+	c.want(t, "resume")
+	c.want(t, "init")
+	r.s.KickHow("password", "kapandı")
+	time.Sleep(200 * time.Millisecond)
+	r.s.mu.Lock()
+	n := len(r.s.sessions)
+	r.s.mu.Unlock()
+	if n != 1 {
+		t.Fatal("sabit şifreyle bağlı olan düştü")
 	}
 }

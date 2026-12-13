@@ -282,7 +282,7 @@ func (s *Server) Handler() http.Handler {
 		}
 	}
 	mux.HandleFunc("GET /{$}", page("view.html", "text/html; charset=utf-8"))
-	for _, js := range []string{"view.js", "view-pad.js", "view-padedit.js", "view-clip.js", "view-ink.js", "view-files.js", "view-boot.js"} {
+	for _, js := range []string{"view.js", "view-pad.js", "view-padedit.js", "view-clip.js", "view-ink.js", "view-files.js", "view-boot.js", "tip.js"} {
 		mux.HandleFunc("GET /"+js, page(js, "text/javascript; charset=utf-8"))
 	}
 	mux.HandleFunc("GET /style.css", page("style.css", "text/css; charset=utf-8"))
@@ -432,6 +432,13 @@ func (s *Server) Kick() { s.KickAll("Bağlantın karşı taraftan kesildi.") }
 func (s *Server) KickAll(msg string) {
 	s.endAll(msg, nil)
 	s.dropResumes(nil)
+}
+
+// KickHow, bir giriş türüyle (ör. kapatılan değişken şifreyle) bağlı olanları ve onların
+// dönüş kayıtlarını düşürür.
+func (s *Server) KickHow(how, msg string) {
+	s.endAll(msg, func(m *member) bool { return m.how == how })
+	s.dropResumes(func(e *resumeEntry) bool { return e.how == how })
 }
 
 // KickSession, tek bir kişinin bağlantısını keser.

@@ -18,12 +18,17 @@ async function api(path, body) {
   if (!r.ok) throw new Error((await r.text()).trim() || r.statusText);
 }
 
+// toast: kısa aralıkla gelen bildirimler birbirini silmez, alt alta görünür (en fazla 3).
 function toast(msg) {
   const t = $('toast');
-  t.textContent = msg;
+  const now = Date.now();
+  const keep = t.classList.contains('show') && now - (toast._at || 0) < 2000 ? (toast._lines || []) : [];
+  toast._lines = [...keep.filter((x) => x !== msg), msg].slice(-3);
+  toast._at = now;
+  t.replaceChildren(...toast._lines.map((x) => el('div', 'toast-line', x)));
   t.classList.add('show');
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove('show'), 3200);
+  toast._t = setTimeout(() => t.classList.remove('show'), 3200 + (toast._lines.length - 1) * 1200);
 }
 
 async function copy(text, what) {
@@ -885,6 +890,16 @@ const SWITCHES = ['online', 'passwordOnly', 'tempPass', 'autoStart', 'onlineAtSt
 for (const k of SWITCHES) {
   $(k).onchange = (e) => api('settings', { [k]: e.target.checked }).catch((err) => { toast(err.message); if (state) render(state); });
 }
+// Değişken şifreyi kapatmak o şifreyle bağlı olanları düşürür: önce sorulur.
+$('tempPass').onchange = (e) => {
+  const on = e.target.checked;
+  const save = () => api('settings', { tempPass: on }).catch((err) => { toast(err.message); if (state) render(state); });
+  const n = ((state || {}).sessions || []).filter((p) => p.how === 'password').length;
+  if (on || !n) { save(); return; }
+  e.target.checked = true;
+  askConfirm('Değişken şifre kapatılsın mı?', `Bu şifreyle şu an bağlı ${n} kişinin bağlantısı kesilir. Sabit şifreyle ya da onayla gelenler etkilenmez.`, 'Kapat ve bağlantıyı kes',
+    () => { $('tempPass').checked = false; save(); });
+};
 
 // ---- şifreler ve yetkiler (Ayarlar > Güvenlik) ----
 // [anahtar, ad, açıklama, yalnızca Windows, kısa ad]
@@ -989,6 +1004,7 @@ function permChecks(box, perms, how, kind) {
       c.disabled = true;
       l.dataset.tip = 'Kilit ekranı ve gizlenen programlar şifresiz gelene verilemez. Yalnızca şifreyle girenlere verilir.';
       c.dataset.tipAt = '';
+      l.dataset.tipTouch = '';
     }
     l.append(tx, c);
     box.append(l);
@@ -1002,44 +1018,6 @@ function readPerms(box) {
 }
 const NEW_PERMS = { control: true, clipboard: true, files: true };
 
-// ---- tooltip: data-tip taşıyan öğenin üstünde (yer yoksa altında) çıkar. data-tip-at taşıyan
-// alt öğe varsa ona hizalanır. Dokunmatikte dokununca birkaç saniye görünür.
-const tipBox = el('div', 'tip hidden');
-tipBox.setAttribute('role', 'tooltip');
-tipBox.id = 'tip';
-document.body.append(tipBox);
-let tipFor = null, tipTimer = 0;
-function showTip(t) {
-  tipFor = t;
-  tipBox.textContent = t.dataset.tip;
-  tipBox.classList.remove('hidden', 'below');
-  const at = (t.querySelector('[data-tip-at]') || t).getBoundingClientRect();
-  const w = tipBox.offsetWidth, h = tipBox.offsetHeight;
-  let x = at.left + at.width / 2 - w / 2;
-  x = Math.max(8, Math.min(x, innerWidth - w - 8));
-  let y = at.top - h - 10;
-  if (y < 8) { y = at.bottom + 10; tipBox.classList.add('below'); }
-  tipBox.style.left = x + 'px';
-  tipBox.style.top = y + 'px';
-  tipBox.style.setProperty('--ax', Math.max(12, Math.min(at.left + at.width / 2 - x, w - 12)) + 'px');
-}
-function hideTip() { tipFor = null; clearTimeout(tipTimer); tipBox.classList.add('hidden'); }
-document.addEventListener('pointerover', (e) => {
-  if (e.pointerType === 'touch') return;
-  const t = e.target.closest('[data-tip]');
-  if (t && t !== tipFor) showTip(t);
-  else if (!t && tipFor) hideTip();
-});
-document.addEventListener('pointerdown', (e) => {
-  const t = e.target.closest('[data-tip]');
-  if (!t) { if (tipFor) hideTip(); return; }
-  if (e.pointerType !== 'touch') return;
-  showTip(t);
-  clearTimeout(tipTimer);
-  tipTimer = setTimeout(hideTip, 3000);
-});
-document.addEventListener('scroll', () => tipFor && hideTip(), true);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tipFor) hideTip(); });
 
 // askConfirm: geri alınamayan işlemler için onay penceresi.
 let askYes = null;

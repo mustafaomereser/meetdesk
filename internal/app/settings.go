@@ -228,6 +228,9 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	if body.Online != nil {
 		a.setOnline(*body.Online)
 	}
+	if body.TempPass != nil && !*body.TempPass {
+		go a.host.KickHow("password", "Karşı taraf değişken şifreyi kapattı; bağlantın kesildi.")
+	}
 	if body.AllowWake != nil {
 		go a.hubHello()
 	}

@@ -16,6 +16,7 @@ const files = {
   "view-ink.js": "text/javascript; charset=utf-8",
   "view-files.js": "text/javascript; charset=utf-8",
   "view-boot.js": "text/javascript; charset=utf-8",
+  "tip.js": "text/javascript; charset=utf-8",
   "rtc.js": "text/javascript; charset=utf-8",
   "titlebar.js": "text/javascript; charset=utf-8",
   "style.css": "text/css; charset=utf-8",
