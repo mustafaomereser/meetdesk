@@ -111,6 +111,9 @@ func Displays() ([]Display, error) {
 type Capturer struct {
 	// Full: Retina ekranı tam çözünürlükte yakala (yoksa point boyutunda).
 	Full bool
+	// Lock: kilit ekranı ve yönetici onayı da alınır (Secure ayarlıysa). ShowHidden: gizlenen
+	// programlar karartılmaz. İzleyicinin yetkisine göre her kareden önce ayarlanır.
+	Lock, ShowHidden bool
 
 	stream       *displayStream
 	streamBroken map[int]bool

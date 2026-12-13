@@ -86,17 +86,17 @@ func TestShareWindow(t *testing.T) {
 			t.Errorf("pencere dışı (%d,%d) karartılmamış", pt[0], pt[1])
 		}
 	}
-	if BlockedAt(cx, cy) {
+	if BlockedAt(cx, cy, true) {
 		t.Error("pencerenin içine tıklama engellendi")
 	}
-	if !BlockedAt(r.x1+20, cy) {
+	if !BlockedAt(r.x1+20, cy, true) {
 		t.Error("pencere dışına tıklama engellenmedi")
 	}
 	SetShareWindow(0)
-	if BlockedAt(r.x1+20, cy) && !blockAny.Load() {
+	if BlockedAt(r.x1+20, cy, true) && !blockAny.Load() {
 		t.Error("paylaşım kapanınca hâlâ engelli")
 	}
-	if rs := hiddenRects(d); len(rs) != 0 && !hideAny.Load() && !hideOwn.Load() {
+	if rs := hiddenRects(d).all; len(rs) != 0 && !hideAny.Load() && !hideOwn.Load() {
 		t.Errorf("paylaşım kapanınca karartma kaldı: %v", rs)
 	}
 }

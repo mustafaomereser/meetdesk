@@ -68,6 +68,7 @@ type session struct {
 	statSent   bool
 	lastPerms  Perms
 	lastSecure bool
+	lastLock   [2]bool   // izleyiciye bildirilen: servis var, kişi görebilir
 	lastGame   bool      // izleyiciye en son bildirilen oyun modu (oyun kolu yalnızca oyun modunda)
 	lastBusy   time.Time // "karşı taraf kullanıyor" bildiriminin son gönderimi
 	lastRoute  int
@@ -105,6 +106,7 @@ func newSession(c Conn, vi VideoInfo, wantH264 bool) *session {
 		ack: make(chan struct{}, 64), vack: make(chan struct{}, 64), rack: make(chan rtpAck, 256), poke: make(chan struct{}, 1),
 	}
 	s.gp.rum = make(chan rumble, 1)
+	s.in.Secure = s.lockOK
 	s.quality.Store(70)
 	s.wantDisplay.Store(-1)
 	return s
@@ -126,6 +128,19 @@ func (s *session) allowed() Perms {
 		p.Draw = false
 	}
 	return p
+}
+
+// sight, kişinin yetkisiyle görebildikleri. Yalnızca şu an bir fark yaratıyorsa açık döner:
+// servis kurulu değilken ya da gizlenen program yokken herkes aynı kodlayıcıyı paylaşır.
+func (s *session) sight() sight {
+	p := s.allowed()
+	return sight{lock: p.Lock && secure.Ready(), hidden: p.Hidden && capture.Hiding()}
+}
+
+// lockOK, kişi kilit ekranını ve yönetici onayını kullanabilir mi.
+func (s *session) lockOK() bool {
+	p := s.allowed()
+	return p.Lock && p.Control && secure.Ready() && capture.ShareWindow() == 0
 }
 
 func (s *session) pokeLoop() {
@@ -429,7 +444,7 @@ func (s *session) ownWindowInput(m *message) bool {
 		}
 		dx, dy := s.in.Desktop(m.X, m.Y)
 		own := sysutil.OwnWindowAt(dx, dy)
-		if !own && !capture.BlockedAt(dx, dy) {
+		if !own && !capture.BlockedAt(dx, dy, s.allowed().Hidden) {
 			return false
 		}
 		if m.T == "mb" {
@@ -444,9 +459,9 @@ func (s *session) ownWindowInput(m *message) bool {
 		}
 		return true
 	case "k":
-		return m.D && (sysutil.OwnForeground() || capture.BlockedForeground())
+		return m.D && (sysutil.OwnForeground() || capture.BlockedForeground(s.allowed().Hidden))
 	case "txt":
-		return sysutil.OwnForeground() || capture.BlockedForeground()
+		return sysutil.OwnForeground() || capture.BlockedForeground(s.allowed().Hidden)
 	}
 	return false
 }
@@ -468,16 +483,17 @@ func (s *session) label(x, y int, ghost bool) {
 func (s *session) sendState(ctx context.Context) {
 	p := s.allowed()
 	on := sysutil.SecureDesktopActive()
-	helper := secure.Ready()
+	see := s.sight()
+	lock := [2]bool{secure.Ready(), see.lock && capture.ShareWindow() == 0}
 	game := s.srv.gameMode()
-	if s.statSent && p == s.lastPerms && on == s.lastSecure && game == s.lastGame {
+	if s.statSent && p == s.lastPerms && on == s.lastSecure && lock == s.lastLock && game == s.lastGame {
 		return
 	}
-	if !s.statSent || on != s.lastSecure {
-		if on {
+	if !s.statSent || on != s.lastSecure || lock != s.lastLock {
+		if on && !s.lastSecure {
 			log.Printf("güvenli masaüstü (UAC / kilit ekranı) açık")
 		}
-		s.c.WriteJSON(ctx, map[string]any{"t": "secure", "on": on, "elevated": sysutil.IsElevated(), "ok": helper, "use": helper && s.in.Secure})
+		s.c.WriteJSON(ctx, map[string]any{"t": "secure", "on": on, "elevated": sysutil.IsElevated(), "ok": lock[0], "use": lock[1]})
 	}
 	if !s.statSent || p != s.lastPerms || game != s.lastGame {
 		s.c.WriteJSON(ctx, map[string]any{"t": "perm", "control": p.Control, "clipboard": p.Clipboard, "files": p.Files, "draw": p.Draw, "game": game, "clipimg": true})
@@ -485,7 +501,7 @@ func (s *session) sendState(ctx context.Context) {
 	if !game && s.lastGame {
 		s.padReset() // oyun modu kapandı: basılı kalan kol tuşları bırakılır
 	}
-	s.statSent, s.lastPerms, s.lastSecure, s.lastGame = true, p, on, game
+	s.statSent, s.lastPerms, s.lastSecure, s.lastLock, s.lastGame = true, p, on, lock, game
 }
 
 // clipboardLoop, bu bilgisayarın panosu değişince metni viewer'a gönderir.
@@ -706,6 +722,8 @@ func (s *session) setMapping(d capture.Display, w, h int) {
 func (s *session) grab(d capture.Display) (*capture.Frame, time.Duration, error) {
 	t := time.Now()
 	s.cp.Full = s.quality.Load() >= 85
+	see := s.sight()
+	s.cp.Lock, s.cp.ShowHidden = see.lock, see.hidden
 	f, err := s.cp.Capture(d)
 	if err != nil {
 		return nil, 0, err
@@ -937,10 +955,11 @@ func (s *session) h264Loop(ctx context.Context) error {
 	d := s.displays[s.cur]
 	q := s.quality.Load()
 	game := s.srv.gameMode()
-	hub, sub := s.srv.videoSub(hubKey{d: d, q: q, game: game}, bin, enc)
+	see := s.sight()
+	hub, sub := s.srv.videoSub(hubKey{d: d, q: q, game: game, see: see}, bin, enc)
 	defer hub.unsubscribe(sub)
 	if rv := s.rtpVideo(); rv != nil {
-		return s.rtpLoop(ctx, rv, hub, sub, d, q, game)
+		return s.rtpLoop(ctx, rv, hub, sub, d, q, game, see)
 	}
 	s.keyframe.Store(false)
 	clearChan(s.vack)
@@ -1028,7 +1047,7 @@ func (s *session) h264Loop(ctx context.Context) error {
 		}
 		if restart, err := s.applyRequests(ctx); err != nil {
 			return err
-		} else if restart || s.quality.Load() != q || s.srv.gameMode() != game {
+		} else if restart || s.quality.Load() != q || s.srv.gameMode() != game || s.sight() != see {
 			return errRestart
 		}
 		if s.keyframe.Swap(false) {
@@ -1058,7 +1077,7 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 // rtpLoop, kodlanan kareleri RTP video izinden gönderir (bkz. rtpvideo.go).
 // Akış penceresi yoktur: kayıp paketleri tarayıcı yeniden ister, kareler bekletilmez.
 // Bit hızı, izleyicinin gösterdiği karelerin gecikmesine (gönderim → ekranda) göre ayarlanır.
-func (s *session) rtpLoop(ctx context.Context, rv *rtpVideo, hub *videoHub, sub *hubSub, d capture.Display, q int32, game bool) error {
+func (s *session) rtpLoop(ctx context.Context, rv *rtpVideo, hub *videoHub, sub *hubSub, d capture.Display, q int32, game bool, see sight) error {
 	s.rtpOn.Store(true)
 	defer s.rtpOn.Store(false)
 	s.keyframe.Store(false)
@@ -1131,7 +1150,7 @@ func (s *session) rtpLoop(ctx context.Context, rv *rtpVideo, hub *videoHub, sub 
 		hub.poke()
 		if restart, err := s.applyRequests(ctx); err != nil {
 			return err
-		} else if restart || s.quality.Load() != q || s.srv.gameMode() != game {
+		} else if restart || s.quality.Load() != q || s.srv.gameMode() != game || s.sight() != see {
 			return errRestart
 		}
 		if s.keyframe.Swap(false) {

@@ -60,12 +60,6 @@ func (a *App) onFiles(in []host.FileOffer, out []host.SharedFile, fresh *host.Fi
 	}
 }
 
-func (a *App) autoFiles() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.set.AutoFiles
-}
-
 func (a *App) fileKeyBody(w http.ResponseWriter, r *http.Request) (string, bool) {
 	var body struct {
 		Key string `json:"key"`

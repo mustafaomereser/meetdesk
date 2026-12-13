@@ -124,6 +124,9 @@ func Displays() ([]Display, error) {
 // Capturer tek bir goroutine'den kullanılmalıdır.
 type Capturer struct {
 	Full bool // Windows'ta kullanılmaz (her zaman fiziksel çözünürlük)
+	// Lock: kilit ekranı ve yönetici onayı da alınır (Secure ayarlıysa). ShowHidden: gizlenen
+	// programlar karartılmaz. İzleyicinin yetkisine göre her kareden önce ayarlanır.
+	Lock, ShowHidden bool
 
 	screenDC uintptr
 	memDC    uintptr
@@ -208,7 +211,7 @@ func (c *Capturer) Capture(d Display) (*Frame, error) {
 		return nil, err
 	}
 	// Yalnızca bir pencere paylaşılıyorsa korumalı masaüstü gösterilmez.
-	if Secure != nil && ShareWindow() == 0 && Secure(d.X, d.Y, d.W, d.H, c.frame.Pix) {
+	if c.Lock && Secure != nil && ShareWindow() == 0 && Secure(d.X, d.Y, d.W, d.H, c.frame.Pix) {
 		if c.dx != nil { // DIB'in üzerine yazıldı: dönünce kare baştan alınır
 			c.dx.release()
 			c.dx = nil
@@ -225,7 +228,7 @@ func (c *Capturer) Capture(d Display) (*Frame, error) {
 		return nil, fmt.Errorf("BitBlt: %v", err)
 	}
 	procGdiFlush.Call()
-	mask := hiddenRects(d)
+	mask := hiddenRects(d).pick(c.ShowHidden)
 	applyMask(&c.frame, mask)
 	c.mask = mask
 	c.drawCursor(d)
@@ -252,7 +255,7 @@ func (c *Capturer) dxgiCapture(d Display) bool {
 		}
 		// Karenin alındığı andaki ve şimdiki alanlar birlikte karartılır: kare karttan gelirken
 		// gizlenen pencere taşındıysa ya da kapandıysa eski yeri de açıkta kalmasın.
-		mask := hiddenRects(d)
+		mask, then := hiddenRects(d).pick(c.ShowHidden), then.pick(c.ShowHidden)
 		if !sameRects(then, mask) {
 			mask = append(mask, then...)
 		}
@@ -264,7 +267,7 @@ func (c *Capturer) dxgiCapture(d Display) bool {
 	case dxgiSame:
 		// Ekran ve imleç değişmedi: DIB'deki kare hâlâ geçerli. Gizleme listesi değiştiyse
 		// (ör. bir program listeden çıkarıldı) kare baştan alınır.
-		return sameRects(hiddenRects(d), c.mask)
+		return sameRects(hiddenRects(d).pick(c.ShowHidden), c.mask)
 	}
 	return false
 }

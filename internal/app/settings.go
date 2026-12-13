@@ -15,7 +15,6 @@ import (
 	"remotedesk/internal/capture"
 	"time"
 
-	"remotedesk/internal/host"
 	"remotedesk/internal/hub"
 	"remotedesk/internal/sysutil"
 )
@@ -38,6 +37,10 @@ type Settings struct {
 	ShowSelf       bool `json:"showSelf"`       // Meetdesk'in kendi pencereleri bağlananlara görünür (varsayılan: karartılır)
 
 	NoWake bool `json:"noWake"` // uzaktan uyandırma kapalı (açıksa da yalnızca sabit şifre varken)
+
+	// Access: giriş türüne göre yetkiler (access.go). AllowControl, AllowClipboard, AllowFiles,
+	// AutoFiles ve AllowDraw yalnızca eski ayar dosyalarını taşımak için durur.
+	Access *Access `json:"access,omitempty"`
 
 	HiddenApps []HiddenApp `json:"hiddenApps,omitempty"` // bağlananlara karartılarak gösterilen programlar
 	// HiddenDisplays: bağlananlara kapalı monitörler ("x,y,g,y" konum ve boyut).
@@ -63,6 +66,7 @@ func (a *App) loadSettings() Settings {
 			s = defaultSettings()
 		}
 	}
+	s.upgradeAccess()
 	return s
 }
 
@@ -79,14 +83,12 @@ func (a *App) syncStateLocked() {
 	a.st.OnlineAtStart = a.set.OnlineAtStart
 	a.st.AutoAccept = a.set.AutoAccept
 	a.st.Concurrent = a.set.Concurrent
-	a.st.AllowControl = a.set.AllowControl
-	a.st.AllowClipboard = a.set.AllowClipboard
+	if a.set.Access != nil {
+		a.st.Access = *a.set.Access
+	}
 	a.st.FixedPassword = a.set.FixedHash != ""
 	a.st.AllowBrowser = a.set.AllowBrowser
-	a.st.AllowFiles = a.set.AllowFiles
 	a.st.QuitOnClose = a.set.QuitOnClose
-	a.st.AutoFiles = a.set.AutoFiles
-	a.st.AllowDraw = a.set.AllowDraw
 	a.st.PasswordOnly = a.set.PasswordOnly
 	a.st.GameMode = a.set.GameMode
 	a.st.ShowSelf = a.set.ShowSelf
@@ -138,12 +140,6 @@ func (a *App) browserAllowed() bool {
 	return a.set.AllowBrowser
 }
 
-func (a *App) permissions() host.Perms {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return host.Perms{Control: a.set.AllowControl, Clipboard: a.set.AllowClipboard, Files: a.set.AllowFiles, Draw: a.set.AllowDraw}
-}
-
 // setOnline, gelen bağlantılara açık/kapalı durumunu değiştirir.
 // Sunuculu modda sunucu bağlantısını, sunucusuz modda tüneli açar/kapatır.
 func (a *App) setOnline(on bool) {
@@ -181,23 +177,18 @@ func (a *App) isOnline() bool {
 
 func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Online         *bool `json:"online"`
-		OnlineAtStart  *bool `json:"onlineAtStart"`
-		AutoAccept     *bool `json:"autoAccept"`
-		Concurrent     *bool `json:"concurrent"`
-		AllowControl   *bool `json:"allowControl"`
-		AllowClipboard *bool `json:"allowClipboard"`
-		AllowBrowser   *bool `json:"allowBrowser"`
-		AllowFiles     *bool `json:"allowFiles"`
-		QuitOnClose    *bool `json:"quitOnClose"`
-		AutoFiles      *bool `json:"autoFiles"`
-		AllowDraw      *bool `json:"allowDraw"`
-		PasswordOnly   *bool `json:"passwordOnly"`
-		GameMode       *bool `json:"gameMode"`
-		ShowSelf       *bool `json:"showSelf"`
-		AllowWake      *bool `json:"allowWake"`
-		MaxViewers     *int  `json:"maxViewers"`
-		AutoStart      *bool `json:"autoStart"`
+		Online        *bool `json:"online"`
+		OnlineAtStart *bool `json:"onlineAtStart"`
+		AutoAccept    *bool `json:"autoAccept"`
+		Concurrent    *bool `json:"concurrent"`
+		AllowBrowser  *bool `json:"allowBrowser"`
+		QuitOnClose   *bool `json:"quitOnClose"`
+		PasswordOnly  *bool `json:"passwordOnly"`
+		GameMode      *bool `json:"gameMode"`
+		ShowSelf      *bool `json:"showSelf"`
+		AllowWake     *bool `json:"allowWake"`
+		MaxViewers    *int  `json:"maxViewers"`
+		AutoStart     *bool `json:"autoStart"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		http.Error(w, err.Error(), 400)
@@ -220,13 +211,8 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	set(&a.set.OnlineAtStart, body.OnlineAtStart)
 	set(&a.set.AutoAccept, body.AutoAccept)
 	set(&a.set.Concurrent, body.Concurrent)
-	set(&a.set.AllowControl, body.AllowControl)
-	set(&a.set.AllowClipboard, body.AllowClipboard)
 	set(&a.set.AllowBrowser, body.AllowBrowser)
-	set(&a.set.AllowFiles, body.AllowFiles)
 	set(&a.set.QuitOnClose, body.QuitOnClose)
-	set(&a.set.AutoFiles, body.AutoFiles)
-	set(&a.set.AllowDraw, body.AllowDraw)
 	set(&a.set.PasswordOnly, body.PasswordOnly)
 	set(&a.set.GameMode, body.GameMode)
 	set(&a.set.ShowSelf, body.ShowSelf)
@@ -246,9 +232,6 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.AllowWake != nil {
 		go a.hubHello()
-	}
-	if body.AllowDraw != nil {
-		go a.refreshDraw()
 	}
 	writeOK(w)
 }

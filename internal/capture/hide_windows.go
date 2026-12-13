@@ -121,11 +121,12 @@ func blockedWindow(h uintptr) bool {
 }
 
 // BlockedAt, masaüstündeki noktadaki pencere uzaktan tıklanamayan bir programın mı.
-func BlockedAt(x, y int) bool {
+// useHidden: kişi gizlenen programları kullanabilir (yalnızca paylaşılan pencere sınırı geçerli).
+func BlockedAt(x, y int, useHidden bool) bool {
 	if on, b := shareBlockedAt(x, y); on && b {
 		return true
 	}
-	if !blockAny.Load() {
+	if useHidden || !blockAny.Load() {
 		return false
 	}
 	h, _, _ := procWindowFromPointCap.Call(uintptr(uint32(int32(x))) | uintptr(uint32(int32(y)))<<32)
@@ -133,11 +134,11 @@ func BlockedAt(x, y int) bool {
 }
 
 // BlockedForeground, öndeki (klavyenin gittiği) pencere uzaktan yazılamayan bir programın mı.
-func BlockedForeground() bool {
+func BlockedForeground(useHidden bool) bool {
 	if on, b := shareBlockedForeground(); on && b {
 		return true
 	}
-	if !blockAny.Load() {
+	if useHidden || !blockAny.Load() {
 		return false
 	}
 	h, _, _ := procGetForegroundWindowCap.Call()
@@ -373,6 +374,7 @@ type winState struct {
 	hwnd     uintptr
 	rect     rect
 	iconic   bool
+	own      bool      // bu uygulamanın penceresi
 	trans    time.Time // küçültme / geri açma başladı
 	anim     rect      // konum sıçramasında eski ∪ yeni
 	animAt   time.Time
@@ -402,21 +404,38 @@ func union(a, b rect) rect {
 	return rect{min(a.x0, b.x0), min(a.y0, b.y0), max(a.x1, b.x1), max(a.y1, b.y1)}
 }
 
+// hideSet, karartılacak alanlardır. Gizlenen programları görmeye yetkili izleyiciye (bkz.
+// Capturer.ShowHidden) yalnızca own uygulanır: Meetdesk'in kendi pencereleri ve paylaşılan
+// pencerenin dışı ona da kapalıdır.
+type hideSet struct{ all, own []rect }
+
+func (h hideSet) pick(showHidden bool) []rect {
+	if showHidden {
+		return h.own
+	}
+	return h.all
+}
+
+// Hiding, gizlenen program kuralı var mı.
+func Hiding() bool { return hideAny.Load() }
+
 // hiddenRects, d monitöründe karartılacak alanları (kareye göre koordinatlarla) döner.
-func hiddenRects(d Display) []rect {
+func hiddenRects(d Display) hideSet {
 	share := shareHwnd.Load()
 	if share == 0 && !hideAny.Load() && !hideOwn.Load() {
-		return nil
+		return hideSet{}
 	}
 	hideMu.Lock()
 	defer hideMu.Unlock()
 	disp := rect{d.X, d.Y, d.X + d.W, d.Y + d.H}
 	now := time.Now()
-	var occ, out []rect
+	var occ, out []rect       // herkes için: örten pencereler, karartılacak alanlar
+	var occOwn, outOwn []rect // gizlenenleri görebilen için
 	if share != 0 {
 		// Yalnızca bir pencere paylaşılıyor: geri kalan her yer karartılır (gizlenen
 		// programlar pencerenin üstündeyse onlar da aşağıda ayrıca karartılır).
 		out = shareMask(disp, share)
+		outOwn = append(outOwn, out...)
 	}
 	walkFn = func(hwnd uintptr) bool {
 		if v, _, _ := procIsWindowVisible.Call(hwnd); v == 0 {
@@ -427,17 +446,38 @@ func hiddenRects(d Display) []rect {
 		}
 		ic, _, _ := procIsIconic.Call(hwnd)
 		iconic := ic != 0
-		hit := hideOwn.Load() && ownWindow(hwnd) || matchLocked(hwnd)
+		own := hideOwn.Load() && ownWindow(hwnd)
+		hit := own || matchLocked(hwnd)
 		if !hit {
 			if o, _, _ := procGetAncestor.Call(hwnd, gaRootOwner); o != 0 && o != hwnd {
 				hit = matchLocked(o)
 			}
 		}
+		// Örten pencere: yalnızca opak, normal pencereler alttakini örter. Saydam/katmanlı pencereler
+		// (bindirmeler, çizim katmanları) örtmüyor sayılır: gizlenen pencere görünmeye başlamasın.
+		cover := func(list []rect) []rect {
+			if iconic || exStyle(hwnd)&(wsExLayered|wsExTransparent) != 0 {
+				return list
+			}
+			if r := frameRect(hwnd).and(disp); !r.empty() {
+				list = append(list, r)
+			}
+			return list
+		}
 		if hit {
+			add := func(rs ...rect) {
+				out = append(out, rs...)
+				if own {
+					outOwn = append(outOwn, rs...)
+				}
+			}
+			if !own {
+				defer func() { occOwn = cover(occOwn) }() // yetkili izleyici bu pencereyi görür
+			}
 			st := winStates[hwnd]
 			r := winRect(hwnd)
 			if st == nil {
-				st = &winState{hwnd: hwnd, rect: r, iconic: iconic}
+				st = &winState{hwnd: hwnd, rect: r, iconic: iconic, own: own}
 				winStates[hwnd] = st
 				setQuiet(hwnd, true)
 			}
@@ -454,12 +494,12 @@ func hiddenRects(d Display) []rect {
 			st.iconic = iconic
 			if now.Sub(st.trans) < animIconic {
 				if a := st.rect.and(disp); !a.empty() {
-					out = append(out, a) // animasyon kapalı olsa da güvence
+					add(a) // animasyon kapalı olsa da güvence
 				}
 			}
 			if now.Sub(st.animAt) < animMove {
 				if a := st.anim.and(disp); !a.empty() {
-					out = append(out, a)
+					add(a)
 				}
 			}
 			if iconic {
@@ -470,33 +510,13 @@ func hiddenRects(d Display) []rect {
 			if r.empty() {
 				return true
 			}
-			pieces := []rect{r}
-			for _, o := range occ {
-				var next []rect
-				for _, p := range pieces {
-					next = p.minus(o, next)
-				}
-				pieces = next
-				if len(pieces) == 0 || len(pieces) > 64 {
-					break
-				}
+			out = append(out, uncovered(r, occ)...)
+			if own {
+				outOwn = append(outOwn, uncovered(r, occOwn)...)
 			}
-			if len(pieces) > 64 {
-				pieces = []rect{r} // çok parçalı: fazlasını karartmak, sızdırmaktan iyidir
-			}
-			out = append(out, pieces...)
 			return true
 		}
-		if iconic {
-			return true
-		}
-		// Yalnızca opak, normal pencereler alttakini örter. Saydam/katmanlı pencereler
-		// (bindirmeler, çizim katmanları) örtmüyor sayılır: gizlenen pencere görünmeye başlamasın.
-		if ex := exStyle(hwnd); ex&(wsExLayered|wsExTransparent) == 0 {
-			if r := frameRect(hwnd).and(disp); !r.empty() {
-				occ = append(occ, r)
-			}
-		}
+		occ, occOwn = cover(occ), cover(occOwn)
 		return true
 	}
 	procEnumWindows.Call(walkCB, 0)
@@ -510,6 +530,9 @@ func hiddenRects(d Display) []rect {
 			if !st.iconic {
 				if a := st.rect.and(disp); !a.empty() {
 					out = append(out, a)
+					if st.own {
+						outOwn = append(outOwn, a)
+					}
 				}
 			}
 			continue
@@ -519,13 +542,34 @@ func hiddenRects(d Display) []rect {
 		}
 		delete(winStates, h)
 	}
-	for i := range out {
-		out[i].x0 -= d.X
-		out[i].x1 -= d.X
-		out[i].y0 -= d.Y
-		out[i].y1 -= d.Y
+	for _, rs := range [][]rect{out, outOwn} {
+		for i := range rs {
+			rs[i].x0 -= d.X
+			rs[i].x1 -= d.X
+			rs[i].y0 -= d.Y
+			rs[i].y1 -= d.Y
+		}
 	}
-	return out
+	return hideSet{all: out, own: outOwn}
+}
+
+// uncovered, r'nin üstteki pencerelerin (occ) kapatmadığı kısımlarıdır.
+func uncovered(r rect, occ []rect) []rect {
+	pieces := []rect{r}
+	for _, o := range occ {
+		var next []rect
+		for _, p := range pieces {
+			next = p.minus(o, next)
+		}
+		pieces = next
+		if len(pieces) == 0 {
+			return nil
+		}
+		if len(pieces) > 64 {
+			return []rect{r} // çok parçalı: fazlasını karartmak, sızdırmaktan iyidir
+		}
+	}
+	return pieces
 }
 
 // applyMask, alanları çizgili koyu bir desenle boyar.

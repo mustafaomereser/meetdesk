@@ -20,23 +20,23 @@ func TestBlockedAt(t *testing.T) {
 	defer SetBlocked(nil)
 
 	SetBlocked(nil)
-	if BlockedAt(x, y) {
+	if BlockedAt(x, y, false) {
 		t.Fatal("kural yokken engellendi")
 	}
 	SetBlocked([]HideRule{{Exe: "msedge.exe", Title: title}})
-	if !BlockedAt(x, y) {
+	if !BlockedAt(x, y, false) {
 		t.Fatal("Edge + başlık kuralı: pencere engellenmedi")
 	}
 	SetBlocked([]HideRule{{Exe: "msedge.exe"}})
-	if !BlockedAt(x, y) {
+	if !BlockedAt(x, y, false) {
 		t.Fatal("programın tüm pencereleri kuralı: engellenmedi")
 	}
 	SetBlocked([]HideRule{{Exe: "msedge.exe", Title: "bambaşka bir başlık"}})
-	if BlockedAt(x, y) {
+	if BlockedAt(x, y, false) {
 		t.Fatal("başka başlık kuralı: yanlışlıkla engellendi")
 	}
 	SetBlocked([]HideRule{{Exe: "notepad.exe"}})
-	if BlockedAt(x, y) {
+	if BlockedAt(x, y, false) {
 		t.Fatal("başka program kuralı: yanlışlıkla engellendi")
 	}
 }

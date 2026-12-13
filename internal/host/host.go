@@ -33,8 +33,9 @@ type Server struct {
 	// Auth şifreyi doğrular. unattended=true ise sabit (gözetimsiz erişim) şifresiyle
 	// gelinmiştir: bağlantı onay sorulmadan kabul edilir.
 	Auth func(pw string) (ok, unattended bool)
-	// Perms, bağlanan kişinin o anki izinlerini döner (oturum boyunca canlı okunur).
-	Perms func() Perms
+	// Perms, bağlanan kişinin o anki izinlerini, nasıl girdiğine (Enter.How) göre döner
+	// (oturum boyunca canlı okunur).
+	Perms func(how string) Perms
 	// Browser, tünel adresinin tarayıcıda açılıp açılamayacağını söyler (nil: kapalı).
 	// Açıksa "/" adresinde şifre soran izleme sayfası (WebFS'teki view.html) sunulur.
 	Browser func() bool
@@ -67,8 +68,6 @@ type Server struct {
 	// OnFiles, dosya listeleri değişince çağrılır: bağlananların sunduğu (indirilmeyi bekleyen)
 	// dosyalar ve bu bilgisayarın paylaştıkları. fresh, yeni sunulan dosyadır (yoksa nil).
 	OnFiles func(in []FileOffer, out []SharedFile, fresh *FileOffer)
-	// AutoFiles true dönerse sunulan dosyalar sorulmadan indirilir (nil: sorulur).
-	AutoFiles func() bool
 	// OnFileProgress, süren dosya aktarımlarının durumunu bildirir (saniyede birkaç kez;
 	// bitince ya da iptal edilince End ile bir kez daha).
 	OnFileProgress func(p FileProgress)
@@ -187,6 +186,9 @@ type Perms struct {
 	Clipboard bool `json:"clipboard"` // pano paylaşımı (iki yönlü)
 	Files     bool `json:"files"`     // bağlanan kişi bu bilgisayara dosya gönderebilir
 	Draw      bool `json:"draw"`      // ekrana çizim ve işaret etme (varsayılan kapalı; kişi izin ister)
+	AutoFiles bool `json:"autoFiles"` // gönderdiği dosyalar sorulmadan indirilir
+	Lock      bool `json:"lock"`      // kilit ekranını ve yönetici onayını görür, kullanır (internal/secure)
+	Hidden    bool `json:"hidden"`    // gizlenen ve tıklanamayan programları görür, kullanır
 }
 
 type message struct {
@@ -374,6 +376,16 @@ func (s *Server) SessionColor(sid int) string {
 	defer s.mu.Unlock()
 	if m := s.sessions[sid]; m != nil {
 		return m.color
+	}
+	return ""
+}
+
+// SessionHow, kişinin nasıl girdiğini döner (Enter.How).
+func (s *Server) SessionHow(sid int) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if m := s.sessions[sid]; m != nil {
+		return m.how
 	}
 	return ""
 }
@@ -692,7 +704,6 @@ func (s *Server) serve(c Conn, remote string) {
 	sess.sid = sid
 	sess.srv = s
 	sess.concurrent = s.Concurrent
-	sess.perms = s.Perms
 	sess.guest = guest
 	if guest {
 		sess.noControl.Store(true)
@@ -717,8 +728,10 @@ func (s *Server) serve(c Conn, remote string) {
 		enter.How = "fixed"
 	}
 	mb.first, mb.how = enter.First, enter.How
-	// Kilit ekranı ve UAC (internal/secure): yalnızca sabit şifreyi bilen kullanabilir.
-	sess.in.Secure = enter.How == "fixed"
+	if s.Perms != nil {
+		how := enter.How
+		sess.perms = func() Perms { return s.Perms(how) }
+	}
 	if mb.first == 0 {
 		mb.first = sid
 	}

@@ -40,7 +40,7 @@ func TestWakeOnlyForFixed(t *testing.T) {
 // Bozuk ya da sırasız parçalar panoya ulaşmadan reddedilir.
 func TestRecvImageRejects(t *testing.T) {
 	r := newResumeRig()
-	r.s.Perms = func() Perms { return Perms{Clipboard: true} }
+	r.s.Perms = func(string) Perms { return Perms{Clipboard: true} }
 	c := r.connect(message{Pw: "dogru-sifre"})
 	c.want(t, "resume")
 	for _, m := range []message{

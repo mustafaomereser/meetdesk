@@ -128,8 +128,7 @@ func (s *Server) addOffer(ctx context.Context, sess *session, o *FileOffer) {
 	b.in = append(b.in, o)
 	fresh := *o
 	b.mu.Unlock()
-	auto := s.AutoFiles != nil && s.AutoFiles()
-	if auto {
+	if sess.allowed().AutoFiles {
 		s.notifyFiles(nil)
 		s.AcceptFile(o.Key)
 		return

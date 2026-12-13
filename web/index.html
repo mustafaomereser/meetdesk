@@ -530,43 +530,75 @@
           </section>
 
           <section data-set="perms" class="card" id="setPerms">
-            <div class="card-head"><div><h2>Bağlananların izinleri</h2><p>Kişi bazında Toplantı sayfasından da değiştirebilirsin.</p></div></div>
-            <div class="rows">
-              <label class="row">
+            <div class="card-head"><div><h2>Bağlananların izinleri</h2><p>Nasıl girdiğine göre ayrı ayrı. Bağlı kişinin kontrol ve çizim iznini Toplantı sayfasından da değiştirebilirsin.</p></div></div>
+            <div class="rows acc">
+              <div class="acc-row acc-head" aria-hidden="true"><span></span><span>Sabit şifre</span><span>Değişken şifre</span><span>Şifresiz</span></div>
+              <div class="acc-row">
                 <span class="row-text">
                   <span class="row-title">Fare ve klavye</span>
-                  <span class="row-hint">Kapalıyken bağlananlar yalnızca izler ve çizer.</span>
+                  <span class="row-hint">Kapalıyken yalnızca izler.</span>
                 </span>
-                <input type="checkbox" class="switch" id="allowControl">
-              </label>
-              <label class="row">
+                <label class="acc-cell"><input type="checkbox" data-how="fixed" data-key="control" aria-label="Fare ve klavye: Sabit şifre"></label>
+                <label class="acc-cell"><input type="checkbox" data-how="password" data-key="control" aria-label="Fare ve klavye: Değişken şifre"></label>
+                <label class="acc-cell"><input type="checkbox" data-how="request" data-key="control" aria-label="Fare ve klavye: Şifresiz"></label>
+              </div>
+              <div class="acc-row">
                 <span class="row-text">
                   <span class="row-title">Pano paylaşımı</span>
                   <span class="row-hint">Kopyalanan metin ve resim iki tarafa da geçer.</span>
                 </span>
-                <input type="checkbox" class="switch" id="allowClipboard">
-              </label>
-              <label class="row">
+                <label class="acc-cell"><input type="checkbox" data-how="fixed" data-key="clipboard" aria-label="Pano paylaşımı: Sabit şifre"></label>
+                <label class="acc-cell"><input type="checkbox" data-how="password" data-key="clipboard" aria-label="Pano paylaşımı: Değişken şifre"></label>
+                <label class="acc-cell"><input type="checkbox" data-how="request" data-key="clipboard" aria-label="Pano paylaşımı: Şifresiz"></label>
+              </div>
+              <div class="acc-row">
                 <span class="row-text">
-                  <span class="row-title">Dosya alma</span>
-                  <span class="row-hint">Bağlananlar sana dosya gönderebilir; sen İndir'e basınca İndirilenler/Meetdesk klasörüne iner.</span>
+                  <span class="row-title">Dosya gönderme</span>
+                  <span class="row-hint">Sen İndir'e basınca İndirilenler/Meetdesk klasörüne iner.</span>
                 </span>
-                <input type="checkbox" class="switch" id="allowFiles">
-              </label>
-              <label class="row">
+                <label class="acc-cell"><input type="checkbox" data-how="fixed" data-key="files" aria-label="Dosya gönderme: Sabit şifre"></label>
+                <label class="acc-cell"><input type="checkbox" data-how="password" data-key="files" aria-label="Dosya gönderme: Değişken şifre"></label>
+                <label class="acc-cell"><input type="checkbox" data-how="request" data-key="files" aria-label="Dosya gönderme: Şifresiz"></label>
+              </div>
+              <div class="acc-row">
                 <span class="row-text">
-                  <span class="row-title">Gelen dosyaları sormadan indir</span>
-                  <span class="row-hint">Bilgisayarın başında kimse yokken dosya atabilmek için. Bağlanan herkes için geçerlidir.</span>
+                  <span class="row-title">Dosyaları sormadan indir</span>
+                  <span class="row-hint">Bilgisayarın başında kimse yokken dosya atabilmek için.</span>
                 </span>
-                <input type="checkbox" class="switch" id="autoFiles">
-              </label>
-              <label class="row">
+                <label class="acc-cell"><input type="checkbox" data-how="fixed" data-key="autoFiles" aria-label="Dosyaları sormadan indir: Sabit şifre"></label>
+                <label class="acc-cell"><input type="checkbox" data-how="password" data-key="autoFiles" aria-label="Dosyaları sormadan indir: Değişken şifre"></label>
+                <label class="acc-cell"><input type="checkbox" data-how="request" data-key="autoFiles" aria-label="Dosyaları sormadan indir: Şifresiz"></label>
+              </div>
+              <div class="acc-row">
                 <span class="row-text">
                   <span class="row-title">Ekrana çizim ve işaret etme</span>
-                  <span class="row-hint">Kapalıyken çizmek için izin isterler.</span>
+                  <span class="row-hint">Kapalıyken çizmek için izin ister.</span>
                 </span>
-                <input type="checkbox" class="switch" id="allowDraw">
-              </label>
+                <label class="acc-cell"><input type="checkbox" data-how="fixed" data-key="draw" aria-label="Ekrana çizim ve işaret etme: Sabit şifre"></label>
+                <label class="acc-cell"><input type="checkbox" data-how="password" data-key="draw" aria-label="Ekrana çizim ve işaret etme: Değişken şifre"></label>
+                <label class="acc-cell"><input type="checkbox" data-how="request" data-key="draw" aria-label="Ekrana çizim ve işaret etme: Şifresiz"></label>
+              </div>
+              <div class="acc-row hide-only">
+                <span class="row-text">
+                  <span class="row-title">Kilit ekranı ve yönetici onayı</span>
+                  <span class="row-hint">PIN ekranını ve UAC onayını görür, fare ve klavye izni de varsa kullanır. Güvenlik sekmesindeki servis kurulu olmalı.</span>
+                </span>
+                <label class="acc-cell"><input type="checkbox" data-how="fixed" data-key="lock" aria-label="Kilit ekranı ve yönetici onayı: Sabit şifre"></label>
+                <label class="acc-cell"><input type="checkbox" data-how="password" data-key="lock" aria-label="Kilit ekranı ve yönetici onayı: Değişken şifre"></label>
+                <label class="acc-cell" title="Şifresiz gelene verilemez"><input type="checkbox" data-how="request" data-key="lock" aria-label="Kilit ekranı ve yönetici onayı: Şifresiz" disabled></label>
+              </div>
+              <div class="acc-row hide-only">
+                <span class="row-text">
+                  <span class="row-title">Gizlenen programlar</span>
+                  <span class="row-hint">Gizlilik sekmesinde görünmez ya da tıklanamaz yaptıklarını görür ve kullanır. Meetdesk yine kapalıdır.</span>
+                </span>
+                <label class="acc-cell"><input type="checkbox" data-how="fixed" data-key="hidden" aria-label="Gizlenen programlar: Sabit şifre"></label>
+                <label class="acc-cell"><input type="checkbox" data-how="password" data-key="hidden" aria-label="Gizlenen programlar: Değişken şifre"></label>
+                <label class="acc-cell" title="Şifresiz gelene verilemez"><input type="checkbox" data-how="request" data-key="hidden" aria-label="Gizlenen programlar: Şifresiz" disabled></label>
+              </div>
+            </div>
+            <p class="muted small-note"><b>Sabit şifre:</b> Güvenlik sekmesinde belirlediğin. <b>Değişken şifre:</b> Bağlan sayfasında yazan, değişen şifre. <b>Şifresiz:</b> senin onayınla gelenler ve toplantıya katılanlar.</p>
+            <div class="rows">
               <label class="row">
                 <span class="row-text">
                   <span class="row-title">Aynı anda bağlanabilecek kişi</span>
@@ -644,6 +676,7 @@
             </div>
             <div class="rows" id="hideList"></div>
             <p class="muted small-note hidden" id="hideEmpty">Başka gizlenen program yok.</p>
+            <p class="muted small-note" id="hideWho"></p>
           </section>
 
           <section data-set="security" class="card" id="adminSection">
@@ -672,7 +705,7 @@
             </div>
             <details class="explain">
               <summary>Kurmadan önce bil</summary>
-              <p><b>Kim kullanabilir:</b> yalnızca sabit şifreyle bağlananlar. Diğer bağlananlar bu ekranları görür ama basamaz.</p>
+              <p><b>Kim kullanabilir:</b> başlangıçta yalnızca sabit şifreyle bağlananlar; İzinler sekmesinden değiştirirsin. Yetkisi olmayan bu ekranları görmez.</p>
               <p><b>Riski:</b> bu bilgisayarda senin hesabınla çalışan zararlı bir program da servisi kullanıp kendine yönetici onayı verebilir. Bilgisayarın başındayken onayı kendin veriyorsan kurmana gerek yok.</p>
               <p><b>Sınırı:</b> Windows oturumu hiç açılmadıysa (yeniden başlatma sonrası ilk giriş) Meetdesk çalışmadığı için bağlanılamaz.</p>
             </details>

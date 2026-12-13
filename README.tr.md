@@ -91,6 +91,7 @@ sequenceDiagram
 
 - **Bağlanmak:** Karşı tarafın ID'sini gir. Şifreyi biliyorsan doğrudan bağlanırsın. Şifre alanını boş bırakırsan karşı tarafa bir **bağlantı isteği** gider; onaylarsa bağlanırsın.
 - **Gözetimsiz erişim:** Ayarlar > Sabit şifre. Bu şifreyle gelen kişi onay beklemeden bağlanır. Şifrenin kendisi saklanmaz, yalnızca PBKDF2 özeti tutulur.
+- **Giriş türüne göre izinler:** Ayarlar > İzinler'de sabit şifre, değişken şifre ve şifresiz (onayla ya da toplantıyla) gelenler için ayrı ayrı: fare ve klavye, pano, dosya gönderme, dosyaları sormadan indirme, çizim, kilit ekranı ve yönetici onayı, gizlenen programlar. Sabit şifre kaldırılınca onunla bağlı olanın ayrıcalığı da düşer.
 - **Tarayıcıdan erişim** (isteğe bağlı, Ayarlar > Erişim): Bağlantı adresi telefon ya da başka bir bilgisayarın tarayıcısında açılabilir. Şifre sorulur; telefonda dokunmatik kontrol ve telefon klavyesi çalışır. Tarayıcı da uygulama gibi doğrudan (WebRTC) bağlanır, genelde bir saniye içinde; olmazsa aynı sayfada tünele geçer. Cihaz kapalıysa ya da tarayıcıdan erişim kapalıysa bu hemen söylenir.
 
 ## Özellikler
@@ -138,6 +139,7 @@ sequenceDiagram
   - Programın menüleri ve açılır pencereleri de gizlenir. Üstüne başka bir pencere gelirse o kısım normal görünür.
   - Yalnızca gizlenen pencere karartılır, ekranın geri kalanına dokunulmaz. Gizlenen pencerenin küçültme/büyütme animasyonları kapatılır (anında küçülür/açılır), görev çubuğu önizlemesinde ve Alt+Tab'da içeriği yerine simgesi görünür; gizleme kalkınca hepsi eski hâline döner.
   - Toplantı > Araçlar > Pencere gizle ya da Ayarlar > Bağlananlardan gizlenenler. Liste kalıcıdır.
+  - Güvendiğin girişler (ör. sabit şifre) için istisna: Ayarlar > İzinler > Gizlenen programlar. O kişiler bu programları görür ve kullanır; Meetdesk'in kendi pencereleri yine kapalıdır.
 - **Dosya aktarımı:**
   - İki yönlü, sürükle-bırakla. Seçilen dosya karşının listesine düşer; içeriği ancak karşı taraf **İndir**'e basınca gider. İstenmemiş dosya diske yazılmaz (alan tarafta denetlenir, eski sürümle bağlanan için de geçerlidir).
   - Bu bilgisayarın paylaştığı dosyaları sonradan bağlananlar da listede görür; istenen dosya listeden kaldırılabilir.
@@ -231,7 +233,7 @@ Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardak
 - **Aynı anda kullanım** (deneysel): Bağlanan kişi kendi hayalet imleciyle çalışır, ana kullanıcının imleci oynamaz. Kapalıyken ana kullanıcı fareye dokununca kontrol ona geçer ve uzaktaki kişinin imleci adıyla gösterilir.
 - **Yönetici:** Windows'ta "Yönetici olarak yeniden başlat" ile yönetici olarak çalışan pencereler de kontrol edilebilir.
 - **Kilit ekranı ve yönetici onayı (UAC)** (deneysel, Windows, varsayılan kapalı): Ayarlar > Güvenlik altından kurulan küçük bir Windows servisiyle bu ekranlar da uzaktan görülür ve kullanılır. Servis yoksa izleyiciye uyarı gösterilir.
-  - Yalnızca **sabit şifreyle** bağlananlar tıklayıp yazabilir; diğerleri yalnızca görür.
+  - Kimin göreceği ve kullanacağı Ayarlar > İzinler'den seçilir; başlangıçta yalnızca **sabit şifreyle** bağlananlar. Yetkisi olmayan bu ekranları görmez, şifresiz gelene hiç verilmez.
   - Servis SYSTEM olarak çalışır; dosyası `Program Files\Meetdesk` altındadır, yalnızca kuran kullanıcıya açık ve ağa kapalı bir boru dinler. Normal masaüstünde hiçbir şey yapmaz.
   - **Riski:** o bilgisayarda senin hesabınla çalışan zararlı bir program da servisi kullanıp kendine yönetici onayı verebilir. Gerekmiyorsa kurma; aynı yerden kaldırılır.
 - **Güncelleme:** GitHub sürümleri denetlenir, tek tıkla kurulur (SHA-256 doğrulamalı).

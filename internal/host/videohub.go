@@ -28,7 +28,12 @@ type hubKey struct {
 	d    capture.Display
 	q    int32
 	game bool // oyun modu (düşük gecikme ayarları, yüksek bit hızı)
+	see  sight
 }
+
+// sight, izleyicinin diğerlerinden farklı görebildikleridir. Farklı gören izleyiciler aynı
+// kodlayıcıyı paylaşamaz.
+type sight struct{ lock, hidden bool }
 
 type hubFrame struct {
 	f    video.Frame
@@ -232,6 +237,7 @@ func (h *videoHub) grabber(cp *capture.Capturer, half *capture.Frame) func() (*c
 	return func() (*capture.Frame, time.Duration, error) {
 		t := time.Now()
 		cp.Full = h.key.q >= 85
+		cp.Lock, cp.ShowHidden = h.key.see.lock, h.key.see.hidden
 		f, err := cp.Capture(h.key.d)
 		if err != nil {
 			return nil, 0, err

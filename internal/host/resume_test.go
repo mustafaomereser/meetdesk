@@ -79,7 +79,7 @@ func newResumeRig() *resumeRig {
 		Auth:       func(pw string) (bool, bool) { return pw == "dogru-sifre", false },
 		Confirm:    func(context.Context, string, string) bool { r.mu.Lock(); r.confirms++; r.mu.Unlock(); return true },
 		Guest:      func(pw string) bool { r.mu.Lock(); defer r.mu.Unlock(); return pw == "toplanti-anahtari" && r.guest },
-		Perms:      func() Perms { return Perms{Control: true} },
+		Perms:      func(string) Perms { return Perms{Control: true} },
 		MaxViewers: func() int { return 1 },
 		OnIdle:     func() { r.mu.Lock(); r.idle++; r.mu.Unlock() },
 	}

@@ -93,6 +93,7 @@ Open `Meetdesk.exe` (`Meetdesk.app` on macOS). The main window shows this comput
 
 - **Connecting:** Enter the other side's ID. If you know the password, you connect right away. If you leave the password empty, the other side gets a **connection request** and you connect once they approve it.
 - **Unattended access:** Settings > Fixed password (*Ayarlar > Sabit şifre*). Anyone with this password connects without waiting for approval. The password itself is not stored, only its PBKDF2 hash.
+- **Permissions by sign-in type:** Settings > Permissions (*Ayarlar > İzinler*) sets them separately for the fixed password, the changing password, and people without a password (approved requests and meetings): mouse and keyboard, clipboard, sending files, downloading files without asking, drawing, lock screen and administrator prompts, hidden programs. Removing the fixed password also removes the extra rights of anyone connected with it.
 - **Browser access** (optional, Settings > Access, *Ayarlar > Erişim*): The connection address can be opened in a browser on a phone or another computer. It asks for the password; on phones, touch control and the phone keyboard work. The browser also connects directly (WebRTC) like the app, usually within a second, and falls back to the tunnel on the same page if that fails. If the device is offline or browser access is off, you are told immediately.
 
 ## Features
@@ -233,7 +234,7 @@ A friend can connect from a browser (phone or computer) and play the games on th
 - **Simultaneous use** (experimental): The connected person works with their own ghost cursor and the main user's cursor does not move. When it is off, control passes to the main user as soon as they touch the mouse, and the remote person's cursor is shown with their name.
 - **Administrator:** On Windows, restarting as administrator (*Yönetici olarak yeniden başlat*) lets windows running as administrator be controlled too.
 - **Lock screen and administrator prompts (UAC)** (experimental, Windows, off by default): a small Windows service, installed from Settings > Security (*Ayarlar > Güvenlik*), makes these screens visible and usable remotely. Without it the viewer sees a warning.
-  - Only people connected with the **fixed password** can click and type there; others can only watch.
+  - Who can see and use them is chosen in Settings > Permissions (*Ayarlar > İzinler*); by default only people connected with the **fixed password**. Others do not see these screens, and it is never given to people without a password.
   - The service runs as SYSTEM. Its file lives in `Program Files\Meetdesk`, and it listens on a pipe open only to the user who installed it and closed to the network. It does nothing on the normal desktop.
   - **Risk:** a malicious program running under your account on that computer could also use the service to approve administrator prompts for itself. Do not install it if you do not need it; it can be removed from the same place.
 - **Updates:** GitHub releases are checked and installed with one click (verified with SHA-256).

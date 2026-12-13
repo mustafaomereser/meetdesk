@@ -25,10 +25,11 @@ type HideRule struct {
 	Title string
 }
 
-func SetHideOwn(bool)            {}
-func SetHidden([]HideRule)       {}
-func SetBlocked([]HideRule)      {}
-func BlockedAt(x, y int) bool    { return false }
-func BlockedForeground() bool    { return false }
-func CleanTitle(t string) string { return t }
-func Apps() []RunningApp         { return nil }
+func SetHideOwn(bool)                 {}
+func SetHidden([]HideRule)            {}
+func SetBlocked([]HideRule)           {}
+func BlockedAt(x, y int, _ bool) bool { return false }
+func Hiding() bool                    { return false }
+func BlockedForeground(bool) bool     { return false }
+func CleanTitle(t string) string      { return t }
+func Apps() []RunningApp              { return nil }

@@ -104,6 +104,7 @@ function render(s) {
   renderSettings(s);
 
   renderPerms(s.perms || {});
+  renderAccess(s);
 
   renderSessions(s.sessions || []);
   renderMeeting(s);
@@ -206,7 +207,7 @@ function renderSessions(list) {
   $('sessTitle').textContent = n === 1 ? 'Bağlı olan · 1 kişi' : `Bağlı olanlar · ${n} kişi`;
   $('kick').textContent = n > 1 ? 'Hepsini çıkar' : 'Bağlantıyı kes';
   const speaking = new Set((state && state.speaking) || []);
-  const key = JSON.stringify(list) + '|' + conf.key() + '|' + (state && state.allowControl) + '|' + [...speaking].join(',');
+  const key = JSON.stringify(list) + '|' + conf.key() + '|' + JSON.stringify(state && state.access) + '|' + [...speaking].join(',');
   if (key === sessKey) return;
   sessKey = key;
   const ul = $('sessList');
@@ -221,7 +222,8 @@ function renderSessions(list) {
     // Uzak adres (IPv6 çok uzun olabilir) tek satırda kısaltılır; tamamı üzerine gelince görünür.
     const addr = el('span', 'who-addr', p.remote);
     addr.title = p.remote;
-    meta.append(addr, document.createTextNode(' · '));
+    const how = { fixed: 'sabit şifre', password: 'değişken şifre', request: 'şifresiz', meeting: 'toplantı' }[p.how];
+    meta.append(addr, document.createTextNode(how ? ` · ${how} · ` : ' · '));
     const t = el('span', 'who-time');
     t.dataset.since = p.since;
     meta.appendChild(t);
@@ -241,7 +243,7 @@ function renderSessions(list) {
       return l;
     };
     ctl.append(
-      toggle('Kontrol', 'Bu kişi fare ve klavyeyi kullanabilsin mi? Kapalıyken yalnızca izler.', !!p.control && !!(state && state.allowControl), !(state && state.allowControl), (v) => ({ control: v })),
+      toggle('Kontrol', 'Bu kişi fare ve klavyeyi kullanabilsin mi? Kapalıyken yalnızca izler.', !!p.control && accessOf(p).control, !accessOf(p).control, (v) => ({ control: v })),
       toggle('Çizim', 'Bu kişi ekrana çizebilsin ve işaret edebilsin mi?', !!p.draw, false, (v) => ({ draw: v })),
     );
 
@@ -267,7 +269,7 @@ function renderLive(list) {
   if (!n) return;
   const names = list.map((p) => p.name || 'Uzak kullanıcı');
   $('liveWho').textContent = n === 1 ? `${names[0]} bağlı` : n === 2 ? `${names[0]} ve ${names[1]} bağlı` : `${names[0]} ve ${n - 1} kişi daha bağlı`;
-  const ctl = list.filter((p) => p.control && state && state.allowControl).length;
+  const ctl = list.filter((p) => p.control && accessOf(p).control).length;
   $('liveMeta').textContent = ctl ? (n === 1 ? ' · fare ve klavyeyi kullanabiliyor' : ` · ${ctl} kişi fare ve klavyeyi kullanabiliyor`) : ' · yalnızca izliyor';
   $('liveMeta').dataset.since = n === 1 ? list[0].since : '';
   const av = $('liveAv');
@@ -871,9 +873,29 @@ $('inkClear').onclick = () => api('host/inkclear').then(() => toast('Çizimler s
 
 // ---- ayarlar ----
 
-const SWITCHES = ['online', 'passwordOnly', 'autoStart', 'onlineAtStart', 'allowBrowser', 'allowControl', 'allowClipboard', 'allowFiles', 'autoFiles', 'allowDraw', 'concurrent', 'gameMode', 'allowWake'];
+const SWITCHES = ['online', 'passwordOnly', 'autoStart', 'onlineAtStart', 'allowBrowser', 'concurrent', 'gameMode', 'allowWake'];
 for (const k of SWITCHES) {
   $(k).onchange = (e) => api('settings', { [k]: e.target.checked }).catch((err) => { toast(err.message); if (state) render(state); });
+}
+
+// Giriş türüne göre izinler
+const accBoxes = [...document.querySelectorAll('.acc input')];
+for (const b of accBoxes) {
+  b.onchange = () => api('access', { how: b.dataset.how, key: b.dataset.key, on: b.checked }).catch((err) => { toast(err.message); if (state) renderAccess(state); });
+}
+function renderAccess(s) {
+  const ac = s.access || {};
+  for (const b of accBoxes) b.checked = !!(ac[b.dataset.how] || {})[b.dataset.key];
+  const who = [ac.fixed && ac.fixed.hidden && 'sabit şifreyle', ac.password && ac.password.hidden && 'değişken şifreyle'].filter(Boolean);
+  $('hideWho').textContent = who.length
+    ? `Bunlar ${who.join(' ve ')} girenlere uygulanmaz (İzinler sekmesi).`
+    : "Güvendiğin girişlere istisna tanımak için: İzinler > Gizlenen programlar.";
+}
+// accessOf: bağlı kişinin giriş türünün izinleri (bkz. app/access.go).
+function accessOf(p) {
+  const ac = (state && state.access) || {};
+  const how = p.how === 'fixed' && state.fixedPassword ? 'fixed' : p.how === 'fixed' || p.how === 'password' ? 'password' : 'request';
+  return ac[how] || {};
 }
 
 $('padDriver').onclick = () => api('pad/driver', {}).catch((err) => toast(err.message));

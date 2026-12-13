@@ -78,8 +78,8 @@ type rawKeyInput struct {
 func (in *Injector) raw(p unsafe.Pointer, n int) {
 	const size = unsafe.Sizeof(rawInput{})
 	if SecureOn != nil && SecureOn() {
-		// Korumalı masaüstünü yalnızca izin verilen oturum (sabit şifreyle gelen) kullanabilir.
-		if in.Secure {
+		// Korumalı masaüstünü yalnızca yetkisi olan oturum kullanabilir.
+		if in.Secure != nil && in.Secure() {
 			SecureSend(unsafe.Slice((*byte)(p), n*int(size)))
 		}
 		return
@@ -102,7 +102,7 @@ func (in *Injector) sendKey(ki keybdInput) {
 // Injector, bir oturumdaki basılı tuş/düğme durumunu da takip eder,
 // böylece bağlantı koparsa hiçbir tuş basılı kalmaz.
 type Injector struct {
-	Secure bool // kilit ekranını ve UAC'yi kullanabilir
+	Secure func() bool // kilit ekranını ve UAC'yi kullanabilir mi (nil: hayır)
 
 	mu      sync.Mutex
 	m       Mapping

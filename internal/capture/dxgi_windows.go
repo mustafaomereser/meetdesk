@@ -89,7 +89,7 @@ type dxgiDup struct {
 	ctx     uintptr
 	dup     uintptr
 	staging [copySlots]uintptr
-	masks   [copySlots][]rect // kopyalanan kare alınırken karartılacak alanlar
+	masks   [copySlots]hideSet // kopyalanan kare alınırken karartılacak alanlar
 	pipe    *copyPipe
 	m       d3dMapped
 	have    bool // DIB'de geçerli bir kare var
@@ -238,19 +238,19 @@ func (x *dxgiDup) mapped(slot int, block bool) (bool, error) {
 
 // grab, yeni kareyi dst'ye (w×h BGRA, stride w*4) kopyalar; mask, kare alındığı andaki
 // karartılacak alanlardır. Ekran değişmediyse dxgiSame döner.
-func (x *dxgiDup) grab(dst []byte, w, h int, wait time.Duration) (mask []rect, res dxgiResult) {
+func (x *dxgiDup) grab(dst []byte, w, h int, wait time.Duration) (mask hideSet, res dxgiResult) {
 	if x.pipe == nil {
 		x.pipe = &copyPipe{slots: copySlots, every: copyEvery, start: x.begin, ready: x.mapped}
 	}
 	c, res := x.pipe.next(wait)
 	if res != dxgiNew {
-		return nil, res
+		return mask, res
 	}
 	defer comCall(x.ctx, 15, x.staging[c.slot], 0) // Unmap
 	row := w * 4
 	pitch := int(x.m.RowPitch)
 	if pitch < row {
-		return nil, dxgiFail
+		return mask, dxgiFail
 	}
 	src := unsafe.Slice((*byte)(x.m.Data), pitch*(h-1)+row)
 	if pitch == row {

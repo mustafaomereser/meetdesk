@@ -71,6 +71,7 @@ type Session struct {
 	Control bool   `json:"control"` // fare/klavye izni (oturum başına)
 	Draw    bool   `json:"draw"`    // ekrana çizim ve işaret izni
 	Color   string `json:"color"`   // kişiye atanan renk
+	How     string `json:"how"`     // nasıl girdi: fixed | password | request | meeting
 }
 
 type Pending struct {
@@ -104,15 +105,13 @@ type State struct {
 	Concurrent  bool                `json:"concurrent"` // aynı anda kullanım (simülasyon modu)
 	Sessions    []Session           `json:"sessions"`
 	Chat        []host.ChatMsg      `json:"chat"`
-	Received    []RecvFile          `json:"received"` // bağlananlardan alınan dosyalar
-	Offers      []host.FileOffer    `json:"offers"`   // bağlananların sunduğu, indirilmeyi bekleyen dosyalar
-	Shared      []host.SharedFile   `json:"shared"`   // bu bilgisayarın paylaştığı dosyalar
-	AutoFiles   bool                `json:"autoFiles"`
-	Transfers   []host.FileProgress `json:"transfers"` // süren dosya aktarımları
-	Privacy     bool                `json:"privacy"`   // gizlilik modu (ekran karartıldı)
-	Stage       string              `json:"stage"`     // toplantıda ekranını paylaşan kişi (boş: yok)
-	Speaking    []int               `json:"speaking"`  // sesli görüşmede o an konuşanlar (0: bu bilgisayar)
-	AllowFiles  bool                `json:"allowFiles"`
+	Received    []RecvFile          `json:"received"`    // bağlananlardan alınan dosyalar
+	Offers      []host.FileOffer    `json:"offers"`      // bağlananların sunduğu, indirilmeyi bekleyen dosyalar
+	Shared      []host.SharedFile   `json:"shared"`      // bu bilgisayarın paylaştığı dosyalar
+	Transfers   []host.FileProgress `json:"transfers"`   // süren dosya aktarımları
+	Privacy     bool                `json:"privacy"`     // gizlilik modu (ekran karartıldı)
+	Stage       string              `json:"stage"`       // toplantıda ekranını paylaşan kişi (boş: yok)
+	Speaking    []int               `json:"speaking"`    // sesli görüşmede o an konuşanlar (0: bu bilgisayar)
 	QuitOnClose bool                `json:"quitOnClose"` // ana pencere kapanınca uygulamadan çık
 	Tray        bool                `json:"tray"`        // bildirim alanı simgesi var (Windows)
 	MaxViewers  int                 `json:"maxViewers"`
@@ -127,13 +126,12 @@ type State struct {
 	HubMsg   string `json:"hubMsg"`
 
 	// Online: gelen bağlantılara açık mı (sunucuya bağlı / tünel açık).
-	Online         bool   `json:"online"`
-	OnlineAtStart  bool   `json:"onlineAtStart"`
-	AllowControl   bool   `json:"allowControl"`
-	AllowClipboard bool   `json:"allowClipboard"`
-	FixedPassword  bool   `json:"fixedPassword"` // sabit şifre ayarlı mı (şifrenin kendisi gönderilmez)
-	AllowBrowser   bool   `json:"allowBrowser"`
-	Server         string `json:"server"` // buluşma sunucusu (tarayıcı adresi için)
+	Online        bool   `json:"online"`
+	OnlineAtStart bool   `json:"onlineAtStart"`
+	Access        Access `json:"access"`        // giriş türüne göre yetkiler (access.go)
+	FixedPassword bool   `json:"fixedPassword"` // sabit şifre ayarlı mı (şifrenin kendisi gönderilmez)
+	AllowBrowser  bool   `json:"allowBrowser"`
+	Server        string `json:"server"` // buluşma sunucusu (tarayıcı adresi için)
 
 	Elevated   bool        `json:"elevated"`   // Windows: yönetici olarak çalışıyor
 	CanElevate bool        `json:"canElevate"` // "Yönetici olarak yeniden başlat" sunulabilir
@@ -143,7 +141,6 @@ type State struct {
 	AutoStart  bool        `json:"autoStart"` // bilgisayar açılınca (oturum açılınca) başlar
 
 	HiddenApps    []HiddenApp `json:"hiddenApps"`    // bağlananlara karartılan programlar
-	AllowDraw     bool        `json:"allowDraw"`     // bağlananlar varsayılan olarak çizebilir
 	PasswordOnly  bool        `json:"passwordOnly"`  // şifresiz bağlantı isteği kabul edilmez
 	CallIn        *CallIn     `json:"callIn"`        // gelen sesli görüşme isteği (sağ alttaki panelde)
 	Asks          []Ask       `json:"asks"`          // bekleyen izin istekleri (ör. çizim)
@@ -251,7 +248,7 @@ func New(o Options) *App {
 		Auth: a.checkPassword, Confirm: a.confirm, OnSession: a.onSession,
 		Video: a.videoInfo, Concurrent: a.concurrent, Perms: a.permissions,
 		Browser: a.browserAllowed, WebFS: web.FS, OnRTC: a.pushRTC, MaxViewers: a.maxViewers,
-		OnChat: a.onChat, OnAsk: a.onAsk, OnFile: a.onFile, OnFileProgress: a.onFileProgress, OnFiles: a.onFiles, AutoFiles: a.autoFiles, OnPrivacy: a.onPrivacy, FileDir: fileDir,
+		OnChat: a.onChat, OnAsk: a.onAsk, OnFile: a.onFile, OnFileProgress: a.onFileProgress, OnFiles: a.onFiles, OnPrivacy: a.onPrivacy, FileDir: fileDir,
 		Guest: a.isMeetingKey, PasswordOnly: a.passwordOnly, OnStage: a.onStage, GameMode: a.gameMode, OnPad: a.onPad, Displays: a.filterDisplays, OnIdle: a.onIdle,
 		OnEnter: a.hist.enter, OnFail: a.hist.fail, Wake: a.wakeInfo,
 	}
@@ -416,6 +413,7 @@ func (a *App) onSession(sid int, remote, name string, active bool) {
 		a.pushRTC(sid, json.RawMessage(`{"type":"bye"}`)) // oturum bitti: açık görüşme kapansın
 	}
 	var before, after int
+	how := a.host.SessionHow(sid)
 	a.update(func(s *State) {
 		before = len(s.Sessions)
 		out := s.Sessions[:0:0]
@@ -425,7 +423,7 @@ func (a *App) onSession(sid int, remote, name string, active bool) {
 			}
 		}
 		if active {
-			out = append(out, Session{ID: sid, Name: name, Remote: remote, Since: time.Now().UnixMilli(), Control: true, Draw: a.set.AllowDraw, Color: a.host.SessionColor(sid)})
+			out = append(out, Session{ID: sid, Name: name, Remote: remote, Since: time.Now().UnixMilli(), Control: true, Draw: a.set.perms(how).Draw, How: how, Color: a.host.SessionColor(sid)})
 		} else {
 			s.Asks = slices.DeleteFunc(s.Asks, func(x Ask) bool { return x.ID == sid })
 		}
@@ -759,6 +757,7 @@ func (a *App) uiHandler() http.Handler {
 	mux.HandleFunc("POST /api/wake", a.handleWake)
 	mux.HandleFunc("POST /api/wake/save", a.handleWakeSave)
 	mux.HandleFunc("GET /api/wake/info", a.handleWakeInfo)
+	mux.HandleFunc("POST /api/access", a.handleAccess)
 	mux.HandleFunc("GET /api/secure", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(secure.GetStatus())
