@@ -141,6 +141,7 @@ Open `Meetdesk.exe` (`Meetdesk.app` on macOS). The main window shows this comput
   - The program's menus and pop-ups are hidden too. If another window is on top, that part appears normally.
   - Only the hidden window is covered; the rest of the screen is untouched. Minimise/maximise animations of the hidden window are turned off (it changes instantly), and the taskbar preview and Alt+Tab show its icon instead of its content. Everything returns to normal when hiding is removed.
   - Meeting > Tools > Hide window (*Toplantı > Araçlar > Pencere gizle*) or the matching list in Settings. The list is permanent.
+  - Exception for sign-ins you trust (e.g. the fixed password): Settings > Permissions > Hidden programs. Those people see and use these programs; Meetdesk's own windows stay covered.
 - **File transfer:**
   - Both ways, with drag and drop. A file you pick appears in the other side's list; its content is sent only when they press **Download** (*İndir*). A file nobody asked for is never written to disk (checked on the receiving side, also for people connecting with an older version).
   - People who join later also see the files this computer has shared; a file can be removed from the list.
