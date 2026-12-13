@@ -195,11 +195,12 @@ func windows() []winInfo {
 }
 
 // ownerAt, (x, y) noktasında en öndeki pencerenin sahibini verir (ekran koordinatı, ana
-// ekranın sol üstü 0,0; nokta birimi). Kendi tıklama geçiren katmanlarımız atlanır.
+// ekranın sol üstü 0,0; nokta birimi).
 func ownerAt(x, y float64) (pid int64, ok bool) {
-	me := int64(os.Getpid())
 	for _, w := range windows() {
-		if w.pid == me && w.layer >= overlayLevel {
+		// Ekran koruyucu seviyesi ve üstü: tıklama geçiren katmanlar (bizim çizim/etiket
+		// pencerelerimiz, sistemin tam ekran şeffaf katmanları); tıklamayı alan pencere değil.
+		if w.layer >= overlayLevel {
 			continue
 		}
 		if x >= w.r.Origin.X && y >= w.r.Origin.Y && x < w.r.Origin.X+w.r.Size.W && y < w.r.Origin.Y+w.r.Size.H {
