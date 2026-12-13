@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -122,6 +123,7 @@ func loadVigemLocked() error {
 	procs := map[string]*windows.Proc{}
 	for _, n := range []string{"vigem_alloc", "vigem_connect", "vigem_disconnect", "vigem_free",
 		"vigem_target_x360_alloc", "vigem_target_add", "vigem_target_x360_update",
+		"vigem_target_x360_register_notification", "vigem_target_x360_unregister_notification",
 		"vigem_target_remove", "vigem_target_free"} {
 		p, err := dll.FindProc(n)
 		if err != nil {
@@ -174,7 +176,35 @@ func connectLocked() error {
 
 // Pad, bir sanal Xbox 360 kolu.
 type Pad struct {
-	t uintptr
+	t  uintptr
+	fn atomic.Pointer[func(big, small uint8)] // oyunun titreşimi
+}
+
+// rumblePads: sürücünün hedef işaretçisi -> *Pad. Titreşim bildirimi sürücünün kendi iş
+// parçacığından gelir; vg.mu alınmaz (kol çıkarılırken o kilit tutulur, kilitlenme olurdu).
+var rumblePads sync.Map
+
+// rumbleCB: EVT_VIGEM_X360_NOTIFICATION(client, target, büyük motor, küçük motor, led, kullanıcı).
+// UCHAR değerlerin üst bitleri tanımsızdır, maskelenir.
+var rumbleCB = sync.OnceValue(func() uintptr {
+	return windows.NewCallback(func(client, target, big, small, led, user uintptr) uintptr {
+		if p, ok := rumblePads.Load(target); ok {
+			if fn := p.(*Pad).fn.Load(); fn != nil {
+				(*fn)(uint8(big), uint8(small))
+			}
+		}
+		return 0
+	})
+})
+
+// OnRumble, oyunun titreşimi değişince çağrılacak işlevi ayarlar (nil: bildirim yok).
+// fn sürücünün iş parçacığında çalışır; beklememelidir.
+func (p *Pad) OnRumble(fn func(big, small uint8)) {
+	if fn == nil {
+		p.fn.Store(nil)
+		return
+	}
+	p.fn.Store(&fn)
 }
 
 // NewPad, yeni bir sanal kol takar (en fazla MaxPads).
@@ -199,7 +229,12 @@ func NewPad() (*Pad, error) {
 		return nil, fmt.Errorf("sanal kol takılamadı (0x%08X)", r)
 	}
 	vg.pads++
-	return &Pad{t: t}, nil
+	p := &Pad{t: t}
+	rumblePads.Store(t, p)
+	if r := uint32(call("vigem_target_x360_register_notification", vg.client, t, rumbleCB(), 0)); r != vigemOK {
+		log.Printf("oyun kolu: titreşim bildirimi açılamadı (0x%08X)", r) // kol yine çalışır
+	}
+	return p, nil
 }
 
 // Update, kolun durumunu gönderir.
@@ -226,8 +261,17 @@ func (p *Pad) Close() {
 	}
 	var zero PadState
 	call("vigem_target_x360_update", vg.client, p.t, uintptr(unsafe.Pointer(&zero)))
+	rumblePads.Delete(p.t)
 	call("vigem_target_remove", vg.client, p.t)
-	call("vigem_target_free", p.t)
+	// Kitaplığın bildirim iş parçacığı kendi başına (ayrık) biter ve o ana kadar hedefi okur:
+	// bildirim kaydı ve hedefin belleği ancak o bittikten sonra bırakılır.
+	t := p.t
+	time.AfterFunc(3*time.Second, func() {
+		vg.mu.Lock()
+		defer vg.mu.Unlock()
+		call("vigem_target_x360_unregister_notification", t)
+		call("vigem_target_free", t)
+	})
 	p.t = 0
 	vg.pads--
 }

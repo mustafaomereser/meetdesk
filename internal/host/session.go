@@ -63,6 +63,7 @@ type session struct {
 	serving    atomic.Int32 // istenen, gönderilmeyi bekleyen dosya sayısı
 	serveMu    sync.Mutex   // dosyalar sırayla gider
 	gp         padSlot      // sanal oyun kolu
+	bye        atomic.Bool  // izleyici kendisi ayrıldı: dönüş beklenmez
 	statSent   bool
 	lastPerms  Perms
 	lastSecure bool
@@ -101,6 +102,7 @@ func newSession(c Conn, vi VideoInfo, wantH264 bool) *session {
 		c: c, in: input.New(), video: vi, wantH264: wantH264,
 		ack: make(chan struct{}, 64), vack: make(chan struct{}, 64), rack: make(chan rtpAck, 256), poke: make(chan struct{}, 1),
 	}
+	s.gp.rum = make(chan rumble, 1)
 	s.quality.Store(70)
 	s.wantDisplay.Store(-1)
 	return s
@@ -150,6 +152,7 @@ func (s *session) run(ctx context.Context) error {
 	go s.clipboardLoop(ctx)
 	go s.takeoverLabel(ctx)
 	go s.padLoop(ctx)
+	go s.rumbleLoop(ctx)
 	go s.audioLoop(ctx)
 	return s.streamLoop(ctx)
 }
@@ -315,6 +318,9 @@ func (s *session) readLoop(ctx context.Context) {
 					log.Printf("pano yazılamadı: %v", err)
 				}
 			}
+		case "bye":
+			s.bye.Store(true)
+			return
 		case "ping":
 			s.c.WriteJSON(ctx, map[string]any{"t": "pong", "ts": m.TS})
 		case "dr", "drc", "dru":

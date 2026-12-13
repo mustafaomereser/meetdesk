@@ -18,10 +18,22 @@ let lastPos = { x: 0, y: 0 };
 const pressedKeys = new Set();
 const pressedButtons = new Set();
 
-function showOverlay(text, isErr) {
+// retry: altta "Yeniden bağlan" düğmesi çıkar. Yeniden bağlanırken son görüntü arkada görünür.
+function showOverlay(text, isErr, retry) {
   overlay.textContent = text;
   overlay.classList.toggle('err', !!isErr);
+  overlay.classList.toggle('over', !!recon);
   overlay.classList.remove('hidden');
+  if (!retry) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'primary';
+  b.textContent = 'Yeniden bağlan';
+  b.onclick = () => {
+    failed = everConnected = false;
+    if (webMode) showWebLogin(); else connect(window.__conn);
+  };
+  overlay.appendChild(b);
 }
 
 function send(obj) {
@@ -57,23 +69,6 @@ const hubMode = !!hubID;
 const webMode = location.pathname === '/' || hubMode;
 if (webMode) document.body.classList.add('web');
 
-(async () => {
-  if (webMode) { showWebLogin(); return; }
-  let conn = null;
-  const key = new URLSearchParams(location.search).get('k');
-  if (key) {
-    // Uygulamanın açtığı pencere: bilgiler tek kullanımlık anahtarla bir kez alınır.
-    try {
-      const r = await fetch('/api/viewer/take?k=' + encodeURIComponent(key));
-      if (r.ok) conn = await r.json();
-    } catch {}
-    history.replaceState(null, '', 'view.html');
-  } else {
-    conn = takeConnection();
-  }
-  if (conn) { window.__conn = conn; if (conn.stage) document.body.classList.add('stage-view'); connect(conn); }
-  else showOverlay('Bağlantı bilgisi bulunamadı. Bu pencereyi ana pencereden açmalısın.', true);
-})();
 
 function showWebLogin(err) {
   overlay.classList.add('hidden');
@@ -127,11 +122,15 @@ $('webLogin').onsubmit = async (e) => {
 //   2. Kurulamazsa (ağ engeli) tünel: bugünkü WebSocket yolu.
 // Tarayıcıdan erişimde (webMode) doğrudan tünel kullanılır.
 let transportKind = '';
+let target = null; // bağlanılan cihaz: { id, name } (kopunca yeniden bağlanmak için)
 
 const isHubId = (id) => /^\d{9}$/.test(id) || /^[a-z][a-z0-9-]{2,22}[a-z0-9]$/.test(id);
 
 async function connect({ id, pw, name, label }) {
   label = label || id;
+  target = { id, name };
+  resumeKey = '';
+  recon = null;
   document.title = label + ' · Meetdesk';
   if (window.rdSetTitle) window.rdSetTitle(document.title);
   $('vTitle').textContent = label;
@@ -156,10 +155,7 @@ async function connect({ id, pw, name, label }) {
     transportKind = 'tunnel';
     showOverlay('Doğrudan bağlantı kurulamadı, alternatif yol hazırlanıyor…');
     try {
-      const r = await fetch('/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.url) throw new Error(j.error || 'Bağlanılamadı.');
-      openSocket(j.url, pw, name, 15); // yeni tünelin adresi birkaç saniye içinde erişilebilir olur
+      openSocket(await tunnelURL(id), pw, name, 15); // yeni tünelin adresi birkaç saniye içinde erişilebilir olur
     } catch (e) {
       failed = true;
       showWebLogin(e.message || 'Bağlanılamadı.');
@@ -168,18 +164,12 @@ async function connect({ id, pw, name, label }) {
   }
 
   transportKind = 'tunnel';
-  let target = id;
+  let addr = id;
   let retries = 0;
   if (!webMode && isHubId(id)) {
     showOverlay('Karşı cihaza ulaşılıyor…');
     try {
-      const r = await fetch('/api/resolve', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id }),
-      });
-      if (!r.ok) throw new Error((await r.text()).trim() || 'Bağlanılamadı.');
-      target = (await r.json()).url;
+      addr = await tunnelURL(id);
       retries = 15; // yeni tünelin DNS kaydının yayılması ~10-20 sn sürebilir
     } catch (e) {
       // Sunucuda yoksa ve tünel adresine benziyorsa (kelime-kelime-kelime) öyle dene.
@@ -190,7 +180,19 @@ async function connect({ id, pw, name, label }) {
       }
     }
   }
-  openSocket(target, pw, name, retries);
+  openSocket(addr, pw, name, retries);
+}
+
+// tunnelURL: cihazdan tünelini açmasını ister, adresini döner (tarayıcıda sunucu, uygulamada yerel API).
+async function tunnelURL(id) {
+  const r = await fetch(hubMode ? '/connect' : '/api/resolve', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }),
+  });
+  const t = await r.text();
+  let j = {};
+  try { j = JSON.parse(t); } catch {}
+  if (!r.ok || !j.url) throw new Error(j.error || (hubMode ? '' : t.trim()) || 'Bağlanılamadı.');
+  return j.url;
 }
 
 function openSocket(target, pw, name, retries) {
@@ -212,7 +214,7 @@ function attach(sock, pw, name, onEarlyFail) {
     h264Supported = await checkH264();
     $('codec').querySelector('option[value=h264]').disabled = !h264Supported;
     $('codec').nextElementSibling?._sync?.();
-    sock.send(JSON.stringify({ t: 'auth', pw, name, h264: h264Supported, v: +$('quality').value, info: viewerInfo() }));
+    sock.send(JSON.stringify({ t: 'auth', pw, name, resume: recon ? resumeKey : undefined, h264: h264Supported, v: +$('quality').value, info: viewerInfo() }));
   };
   sock.onmessage = onMessage;
   sock.onclose = () => {
@@ -220,15 +222,143 @@ function attach(sock, pw, name, onEarlyFail) {
     if (typeof call !== 'undefined' && call.state !== 'idle') { call.cleanup(); call.set('idle'); }
     connected = false;
     clearInputs(false);
+    keepScreenOn();
+    if (recon) { recon.wake(false); return; } // bu deneme olmadı, sıradaki denenir
     if (failed) return;
     if (!opened && onEarlyFail) { onEarlyFail(); return; }
+    if (everConnected && resumeKey) { reconnect(); return; }
     showOverlay(everConnected
       ? 'Bağlantı kapandı.'
-      : 'Bağlanılamadı. ID doğru mu, karşı taraf çevrimiçi mi?', true);
+      : 'Bağlanılamadı. ID doğru mu, karşı taraf çevrimiçi mi?', true, true);
   };
   if (sock.readyState === WebSocket.OPEN) start();
   else sock.onopen = start;
 }
+
+// ---- kopunca kendiliğinden yeniden bağlanma ----
+// Karşı bilgisayar oturum başında tek kullanımlık bir dönüş anahtarı verir ('resume'). Bağlantı
+// istenmeden koparsa (Wi-Fi'dan mobil veriye geçiş, kısa kesinti) son görüntü ekranda kalır ve
+// bu anahtarla, şifre sorulmadan, RECON_MS boyunca yeniden denenir. Anahtar yalnızca bu sayfanın
+// belleğindedir; karşı taraf bağlantıyı keserse geçersiz olur.
+const RECON_MS = 115000;
+let resumeKey = '';
+let recon = null;   // yeniden bağlanılıyor: { wake(ok) }
+let wasPrivate = false; // gizlilik modunu ben açmıştım: dönünce yeniden aç
+
+async function reconnect() {
+  const r = recon = { wake: () => {} };
+  const t0 = Date.now();
+  wasPrivate = $('privSw').checked && privMine;
+  const direct = transportKind !== 'tunnel';
+  for (let n = 0; recon === r; n++) {
+    if (Date.now() - t0 > RECON_MS) {
+      recon = null;
+      showOverlay('Bağlantı koptu ve yeniden kurulamadı.', true, true);
+      return;
+    }
+    showOverlay('Bağlantı koptu, yeniden bağlanılıyor…');
+    if (await tryAgain(r, (n % 2 === 0) === direct)) return;
+    if (recon !== r) return;
+    // Ağ geri gelince beklemeden dene.
+    await new Promise((res) => {
+      const t = setTimeout(done, Math.min(5000, 400 * 2 ** n));
+      function done() { clearTimeout(t); window.removeEventListener('online', done); res(); }
+      window.addEventListener('online', done);
+    });
+  }
+}
+
+// tryAgain, tek bir deneme: önce çalışan yol, olmazsa sırayla öteki. Oturum açılınca true.
+async function tryAgain(r, direct) {
+  let sock = null;
+  try {
+    if (direct && (!webMode || hubMode)) {
+      sock = await tryDirect(target.id);
+      if (!sock || sock.refused) return false;
+    } else {
+      const url = hubMode || (!webMode && isHubId(target.id)) ? await tunnelURL(target.id) : target.id;
+      sock = new WebSocket(wsURL(url));
+      sock.binaryType = 'arraybuffer';
+    }
+  } catch { return false; }
+  if (recon !== r) { try { sock.close(); } catch {} return false; }
+  transportKind = direct && (!webMode || hubMode) ? 'direct' : 'tunnel';
+  const ok = await new Promise((res) => {
+    const t = setTimeout(() => res(false), 15000);
+    r.wake = (v) => { clearTimeout(t); res(v); };
+    attach(sock, '', target.name, null);
+  });
+  if (!ok && ws === sock) { ws = null; sock.onclose = null; try { sock.close(); } catch {} }
+  return ok;
+}
+
+// Kopukluk denetimi: karşı taraf 2 sn'de bir gönderilen 'ping'i yanıtlar. Hiçbir şey gelmiyorsa
+// bağlantı ölmüştür; tarayıcının bunu bildirmesi yarım dakikayı bulabildiği için beklenmez.
+const SILENT_MS = 8000;
+let lastRx = 0, rxTick = 0;
+const heard = () => { lastRx = performance.now(); };
+function suspect() { // şüpheli an (ağ değişti, sayfa öne geldi): 3 sn içinde ses gelmezse kopmuş say
+  lastRx = Math.min(lastRx, performance.now() - SILENT_MS + 3000);
+  send({ t: 'ping', ts: performance.now() });
+}
+setInterval(() => {
+  const now = performance.now(), late = now - rxTick > 3000;
+  rxTick = now;
+  if (!connected || document.hidden) return;
+  if (late) { suspect(); return; } // sayfa uyuyordu ya da takıldı: önce yokla
+  if (now - lastRx > SILENT_MS && resumeKey) dropSocket();
+}, 1000);
+function dropSocket() {
+  const s = ws;
+  if (!s) return;
+  const onclose = s.onclose;
+  s.onclose = null;
+  if (onclose) onclose(); // ölü ağda close() olayı geç gelir
+  try { s.close(); } catch {}
+}
+window.addEventListener('online', () => { if (connected) suspect(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && connected) suspect(); });
+
+// Yeni oturum eski sayfada sürüyor: karşı tarafın baştan göndereceği listeler temizlenir.
+function resumed() {
+  recon.wake(true);
+  recon = null;
+  overlay.classList.remove('over');
+  gp.last = '';
+  if (wasPrivate) send({ t: 'privacy', on: true });
+  toast('Yeniden bağlanıldı');
+}
+// İzleyici kendisi ayrılıyor: karşı taraf dönmesini beklemesin.
+function leave() {
+  resumeKey = '';
+  recon = null;
+  failed = true;
+  send({ t: 'bye' });
+  if (ws) ws.close();
+}
+window.addEventListener('pagehide', (e) => { if (!e.persisted) send({ t: 'bye' }); });
+
+// ---- ekran açık kalsın ----
+// Kolla oynarken ya da izlerken ekrana dokunulmaz; telefon ekranı kararmasın. Sayfa arka plana
+// geçince tarayıcı kilidi kendisi bırakır, öne gelince yeniden alınır.
+let screenLock = null, lockBusy = false;
+async function keepScreenOn() {
+  if (!navigator.wakeLock || lockBusy) return;
+  const want = connected && !document.hidden;
+  if (!want) {
+    if (screenLock) { screenLock.release().catch(() => {}); screenLock = null; }
+    return;
+  }
+  if (screenLock) return;
+  lockBusy = true;
+  try {
+    screenLock = await navigator.wakeLock.request('screen');
+    screenLock.addEventListener('release', () => { screenLock = null; });
+  } catch {} // ör. pil tasarrufu: ekran normal süresinde kararır
+  lockBusy = false;
+  if (!connected) keepScreenOn();
+}
+document.addEventListener('visibilitychange', keepScreenOn);
 
 // ---- doğrudan bağlantı (WebRTC veri kanalları) ----
 
@@ -266,6 +396,7 @@ class DirectSocket {
     media.onclose = down;
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed' || pc.connectionState === 'closed') down();
+      else if (pc.connectionState === 'disconnected' && connected) suspect();
     };
   }
   emit(data) { if (this.onmessage) this.onmessage({ data }); }
@@ -363,6 +494,7 @@ function renderWarnings() {
 }
 
 function onMessage(ev) {
+  heard();
   if (typeof ev.data === 'string') {
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }
@@ -377,6 +509,8 @@ function onMessage(ev) {
         if (canvas.width !== m.w) canvas.width = m.w;
         if (canvas.height !== m.h) canvas.height = m.h;
         connected = everConnected = true;
+        if (recon) resumed();
+        keepScreenOn();
         applyFill();
         if (!soundOn || inCall) send({ t: 'snd', on: false });
         overlay.classList.add('hidden');
@@ -388,10 +522,21 @@ function onMessage(ev) {
           }
         } catch {}
         break;
+      case 'resume': {
+        const back = !!recon;
+        resumeKey = typeof m.key === 'string' ? m.key : '';
+        if (back) { $('vChat').textContent = ''; lastChat = null; strokes.clear(); inkDirty = true; }
+        break;
+      }
+      case 'rumble':
+        onRumble(m.l | 0, m.s | 0);
+        break;
       case 'err':
         failed = true;
+        resumeKey = '';
+        if (recon) { const r = recon; recon = null; r.wake(false); }
         if (webMode && !everConnected) showWebLogin(m.msg || 'Bağlanılamadı.');
-        else showOverlay(m.msg || 'Hata', true);
+        else showOverlay(m.msg || 'Hata', true, true);
         break;
       case 'rtc':
         call.handle(m.rtc);
@@ -968,8 +1113,7 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 $('disc').onclick = () => {
-  failed = true;
-  if (ws) ws.close();
+  leave();
   window.close();
 };
 
@@ -1037,7 +1181,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1797104491';
+const VIEW_VER = '1797124696';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -1388,491 +1532,6 @@ $('kbBtn').onclick = () => {
   openKeyboard();
 };
 
-// ---- oyun kolu ----
-// Ekran üstü kol (dokunmatik) ve tarayıcıya bağlı gerçek kol (Gamepad API) tek bir XInput
-// durumunda birleşir ve "pad" mesajıyla gönderilir: yalnızca değişince (en çok ~120 Hz),
-// ayrıca saniyede bir canlılık tekrarı. Karşı bilgisayarda sanal Xbox 360 kolu olarak görünür.
-const XB = {
-  up: 0x0001, down: 0x0002, left: 0x0004, right: 0x0008, start: 0x0010, back: 0x0020,
-  l3: 0x0040, r3: 0x0080, lb: 0x0100, rb: 0x0200, guide: 0x0400,
-  a: 0x1000, b: 0x2000, x: 0x4000, y: 0x8000,
-};
-const PAD_ZERO = { b: 0, lt: 0, rt: 0, lx: 0, ly: 0, rx: 0, ry: 0 };
-const gp = {
-  open: false,
-  v: { ...PAD_ZERO },   // ekran üstü kol
-  phys: null,           // gerçek kol (yoksa null)
-  physKey: '',
-  last: '', lastAt: 0, timer: 0, raf: 0, poll: 0, permWarn: 0,
-  ptrs: new Map(),      // pointerId -> {el, c, stick?, knob?}
-};
-
-function padState() {
-  const v = gp.v, p = gp.phys;
-  if (!p) return v;
-  const ax = (a, b) => (Math.abs(a) >= Math.abs(b) ? a : b);
-  return {
-    b: v.b | p.b, lt: Math.max(v.lt, p.lt), rt: Math.max(v.rt, p.rt),
-    lx: ax(p.lx, v.lx), ly: ax(p.ly, v.ly), rx: ax(p.rx, v.rx), ry: ax(p.ry, v.ry),
-  };
-}
-const padKey = (s) => [s.b, s.lt, s.rt, s.lx, s.ly, s.rx, s.ry].join(',');
-const ZERO_KEY = padKey(PAD_ZERO);
-
-function padFlush(force) {
-  gp.timer = 0;
-  if (!connected) return;
-  const s = padState();
-  const key = padKey(s);
-  if (key === gp.last && !force) return;
-  if (!controlAllowed) {
-    if (key !== ZERO_KEY && Date.now() - gp.permWarn > 5000) {
-      gp.permWarn = Date.now();
-      toast('Karşı taraf fare/klavye iznini kapattı: oyun kolu kullanılamaz.');
-    }
-    return;
-  }
-  if (!gameAllowed) {
-    // Karşı taraf zaten yok sayar; kolu kullanan neden çalışmadığını bilsin (bir kez).
-    if (key !== ZERO_KEY && !gp.gameWarn) {
-      gp.gameWarn = true;
-      toast('Oyun kolu yalnızca karşı bilgisayarda oyun modu açıkken çalışır.');
-    }
-    return;
-  }
-  gp.last = key;
-  gp.lastAt = performance.now();
-  send({ t: 'pad', ...s });
-}
-
-// padChanged: değişiklik en çok 8 ms'de bir (~120 Hz) gönderilir; arada gelenler birleşir.
-function padChanged() {
-  if (gp.timer) return;
-  const wait = Math.max(0, 8 - (performance.now() - gp.lastAt));
-  if (wait === 0) padFlush(false);
-  else gp.timer = setTimeout(() => padFlush(false), wait);
-}
-
-// Canlılık: karşı taraf 2,5 sn mesaj almazsa kolu sıfırlar (bağlantı takıldıysa tuş basılı kalmasın).
-setInterval(() => {
-  if ((gp.open || gp.phys) && connected && performance.now() - gp.lastAt >= 950) padFlush(true);
-}, 250);
-
-// padReset: her şeyi bırak (kol kapandı, sayfa gizlendi).
-function padReset() {
-  for (const el of $('gpad').querySelectorAll('.on')) el.classList.remove('on');
-  for (const k of $('gpad').querySelectorAll('.gp-knob')) k.style.transform = '';
-  gp.ptrs.clear();
-  camStop();
-  gp.v = { ...PAD_ZERO };
-  if (gp.last && gp.last !== ZERO_KEY || padKey(padState()) !== ZERO_KEY) padFlush(true);
-}
-
-// ---- gerçek kol (Gamepad API, "standard" düzen) ----
-// Düğme sırası: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 Back, 9 Start, 10 L3, 11 R3,
-// 12-15 yön tuşları, 16 Guide. Eksenler: 0/1 sol çubuk, 2/3 sağ çubuk (aşağı pozitif).
-const STD_BITS = [XB.a, XB.b, XB.x, XB.y, XB.lb, XB.rb, 0, 0, XB.back, XB.start, XB.l3, XB.r3, XB.up, XB.down, XB.left, XB.right, XB.guide];
-
-function stickVal(x, y, dz) {
-  // Yuvarlak ölü bölge: merkezdeki titreme gönderilmez, dışarısı 0..1'e yeniden ölçeklenir.
-  const m = Math.hypot(x, y);
-  if (m < dz) return [0, 0];
-  const k = Math.min(1, (m - dz) / (1 - dz)) / m;
-  return [Math.round(x * k * 32767), Math.round(-y * k * 32767)];
-}
-
-function connectedPads() {
-  return navigator.getGamepads ? [...navigator.getGamepads()].filter((g) => g && g.connected) : [];
-}
-
-function readGamepads() {
-  let s = null;
-  for (const g of connectedPads()) {
-    if (g.mapping !== 'standard') continue;
-    s = s || { ...PAD_ZERO };
-    g.buttons.forEach((btn, i) => { if (btn.pressed && STD_BITS[i]) s.b |= STD_BITS[i]; });
-    const trig = (i) => (g.buttons[i] ? Math.round(Math.max(g.buttons[i].value, g.buttons[i].pressed ? 1 : 0) * 255) : 0);
-    s.lt = Math.max(s.lt, trig(6));
-    s.rt = Math.max(s.rt, trig(7));
-    const [lx, ly] = stickVal(g.axes[0] || 0, g.axes[1] || 0, 0.08);
-    const [rx, ry] = stickVal(g.axes[2] || 0, g.axes[3] || 0, 0.08);
-    if (Math.abs(lx) > Math.abs(s.lx)) s.lx = lx;
-    if (Math.abs(ly) > Math.abs(s.ly)) s.ly = ly;
-    if (Math.abs(rx) > Math.abs(s.rx)) s.rx = rx;
-    if (Math.abs(ry) > Math.abs(s.ry)) s.ry = ry;
-  }
-  return s;
-}
-
-// Kol hem her çizimde hem arada 4 ms'de bir okunur: yalnızca çizimde okumak (60 Hz ekranda)
-// her girdiye 17 ms'ye kadar gecikme ekliyordu.
-const PAD_POLL = 4;
-// Ölçüm: kol tarayıcıya ne sıklıkta yeni durum bildiriyor (Bluetooth), ne kadar geç okunuyor.
-const pst = { ts: 0, n: 0, gap: 0, late: 0, t0: 0 };
-function padStat(now) {
-  const ts = Math.max(0, ...connectedPads().map((g) => g.timestamp || 0));
-  if (!ts || ts === pst.ts) return;
-  const gap = ts - pst.ts;
-  pst.ts = ts;
-  if (gap > 500) { pst.n = pst.gap = pst.late = 0; pst.t0 = now; return; } // kol bırakılmıştı: yeniden başla
-  pst.n++;
-  pst.gap = Math.max(pst.gap, gap);
-  pst.late += Math.max(0, now - ts);
-  if (now - pst.t0 < 5000) return;
-  if (connected) send({ t: 'padinfo', x: Math.round(pst.n * 1000 / (now - pst.t0)), y: Math.round(pst.gap), v: Math.round(pst.late / pst.n) });
-  pst.n = pst.gap = pst.late = 0;
-  pst.t0 = now;
-}
-
-function padPoll() {
-  clearTimeout(gp.poll);
-  cancelAnimationFrame(gp.raf);
-  gp.raf = gp.poll = 0;
-  if (document.hidden) return;
-  const s = readGamepads();
-  if (s) padStat(performance.now());
-  const key = s ? padKey(s) : '';
-  if (key !== gp.physKey) {
-    gp.physKey = key;
-    gp.phys = s;
-    padChanged();
-    if (s && key !== ZERO_KEY && gp.open) setPadPhys(true);
-  }
-  if (!s) setPadPhys(false);
-  if (connectedPads().length) schedulePad();
-}
-
-// Gerçek kol kullanılınca ekran üstü kol gizlenir (yalnızca üstteki küçük düğmeler kalır,
-// dokunuşlar ekrana gider); gerçek kol çıkınca geri gelir. Takılı olması yetmez, girdi
-// beklenir: bazı telefonlar kol olmayan aygıtları da kol diye bildirir.
-function setPadPhys(on) {
-  if (on === document.body.classList.contains('pad-phys')) return;
-  document.body.classList.toggle('pad-phys', on);
-  if (on) padReset(); // ekranda basılı kalan düğme olmasın
-  else if (gp.open) toast('Oyun kolu ayrıldı: ekrandaki kol geri geldi.');
-}
-function schedulePad() {
-  gp.raf = requestAnimationFrame(padPoll);
-  gp.poll = setTimeout(padPoll, PAD_POLL);
-}
-function startPadPoll() { if (!gp.raf && !document.hidden) schedulePad(); }
-
-window.addEventListener('gamepadconnected', (e) => {
-  const name = (e.gamepad.id || 'Oyun kolu').replace(/\s*\(.*$/, '').slice(0, 40);
-  toast(e.gamepad.mapping === 'standard'
-    ? `Oyun kolu algılandı: ${name}`
-    : `Oyun kolu algılandı (${name}) ama düğme düzeni tanınmadı; Xbox ya da PlayStation kolu dene.`);
-  startPadPoll();
-});
-window.addEventListener('gamepaddisconnected', () => startPadPoll());
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    // Sayfa arka plana geçti: karşı tarafta tuş basılı kalmasın.
-    gp.phys = null;
-    gp.physKey = '';
-    padReset();
-  } else startPadPoll();
-});
-startPadPoll(); // sayfa yenilendiyse kol zaten bağlı olabilir
-
-// ---- ekran üstü kol ----
-// Konumlar "u" biriminde (yatay telefonda ekran yüksekliğinin %1'i); y alttan ölçülür, x
-// kendi kenarından (c: ortadan). Düzen: üst köşelerde tetik/omuz, solda yön tuşları ve altında
-// sol çubuk, sağda ABXY ve altında sağ çubuk, en alt köşelerde L3/R3, üst ortada Back/kol/Start.
-const PAD_LAYOUT = [
-  { k: 'lt', side: 'l', x: 14, y: 86, s: 12, t: 'LT', trig: 'lt' },
-  { k: 'lb', side: 'l', x: 29, y: 86, s: 12, t: 'LB', bit: XB.lb },
-  { k: 'rb', side: 'r', x: 29, y: 86, s: 12, t: 'RB', bit: XB.rb },
-  { k: 'rt', side: 'r', x: 14, y: 86, s: 12, t: 'RT', trig: 'rt' },
-  { k: 'up', side: 'l', x: 20, y: 70, s: 11, t: '▲', bit: XB.up },
-  { k: 'down', side: 'l', x: 20, y: 46, s: 11, t: '▼', bit: XB.down },
-  { k: 'left', side: 'l', x: 8, y: 58, s: 11, t: '◀', bit: XB.left },
-  { k: 'right', side: 'l', x: 32, y: 58, s: 11, t: '▶', bit: XB.right },
-  { k: 'y', side: 'r', x: 20, y: 70, s: 12, t: 'Y', bit: XB.y },
-  { k: 'a', side: 'r', x: 20, y: 46, s: 12, t: 'A', bit: XB.a },
-  { k: 'x', side: 'r', x: 32, y: 58, s: 12, t: 'X', bit: XB.x },
-  { k: 'b', side: 'r', x: 8, y: 58, s: 12, t: 'B', bit: XB.b },
-  { k: 'ls', side: 'l', x: 31, y: 21, s: 30, stick: 'l' },
-  { k: 'rs', side: 'r', x: 31, y: 21, s: 30, stick: 'r' },
-  { k: 'l3', side: 'l', x: 7, y: 8, s: 10, t: 'L3', bit: XB.l3 },
-  { k: 'r3', side: 'r', x: 7, y: 8, s: 10, t: 'R3', bit: XB.r3 },
-  { k: 'fill', side: 'c', x: -28, y: 91, s: 9, fill: true, title: 'Ekran oranı (siyah boşluklar)' },
-  { k: 'back', side: 'c', x: -14, y: 91, s: 9, t: '◀', bit: XB.back, title: 'Back' },
-  { k: 'hide', side: 'c', x: 0, y: 91, s: 9, hide: true, title: 'Kolu gizle' },
-  { k: 'start', side: 'c', x: 14, y: 91, s: 9, t: '▶', bit: XB.start, title: 'Start' },
-  { k: 'snd', side: 'c', x: 28, y: 91, s: 9, snd: true, title: 'Bilgisayarın sesi (aç/kapat)' },
-  { k: 'menu', side: 'c', x: 42, y: 91, s: 9, menu: true, title: 'Menü ve ayarlar' },
-];
-
-function buildPad() {
-  const root = $('gpad');
-  const u = (n) => `calc(var(--u) * ${n})`;
-  for (const c of PAD_LAYOUT) {
-    const el = document.createElement('div');
-    el.className = 'gp-ctl ' + (c.stick ? 'gp-stick' : 'gp-btn') + ' gp-' + c.k;
-    el.style.width = el.style.height = u(c.s);
-    el.style.bottom = `calc(${u(c.y - c.s / 2)} + env(safe-area-inset-bottom))`;
-    if (c.side === 'l') el.style.left = `calc(${u(c.x - c.s / 2)} + env(safe-area-inset-left))`;
-    else if (c.side === 'r') el.style.right = `calc(${u(c.x - c.s / 2)} + env(safe-area-inset-right))`;
-    else el.style.left = `calc(50% + ${u(c.x - c.s / 2)})`;
-    if (c.title) el.title = c.title;
-    if (c.stick) {
-      const knob = document.createElement('div');
-      knob.className = 'gp-knob';
-      el.appendChild(knob);
-    } else if (c.hide) {
-      el.innerHTML = $('padBtn').querySelector('svg').outerHTML;
-    } else if (c.fill) {
-      el.innerHTML = $('icFill').innerHTML;
-    } else if (c.snd) {
-      el.innerHTML = $('icSnd').innerHTML;
-    } else if (c.menu) {
-      el.innerHTML = $('menuBtn2').querySelector('svg').outerHTML;
-    } else {
-      el.textContent = c.t;
-    }
-    el.dataset.k = c.k;
-    root.appendChild(el);
-  }
-}
-buildPad();
-const padCtl = Object.fromEntries(PAD_LAYOUT.map((c) => [c.k, c]));
-
-function stickMove(ptr, e) {
-  const r = ptr.el.getBoundingClientRect();
-  const rad = r.width / 2;
-  let dx = (e.clientX - (r.left + rad)) / rad, dy = (e.clientY - (r.top + rad)) / rad;
-  const m = Math.hypot(dx, dy);
-  if (m > 1) { dx /= m; dy /= m; } // yuvarlak sınır
-  ptr.knob.style.transform = `translate(${dx * rad * 0.62}px, ${dy * rad * 0.62}px)`;
-  const [x, y] = stickVal(dx, dy, 0.1);
-  if (ptr.stick === 'l') { gp.v.lx = x; gp.v.ly = y; } else { gp.v.rx = x; gp.v.ry = y; }
-  padChanged();
-}
-
-// ---- sağ çubuk yerine parmakla kaydırma ----
-// Ekranın sağ yarısında (düğmelerin dışında) kaydırılan parmak kamerayı döndürür. İki kip:
-// "mouse": kaydırma göreli fare hareketi olarak gider (PC oyunlarında fareyle bakma).
-// "swipe": parmağın HIZI çubuğun itilme miktarına çevrilir (fareyi çubuğa çeviren araçların
-//   yöntemi): parmak durunca kamera durur. Çubuk sona dayanırsa (oyunun dönüş hızı sınırı)
-//   yetişmeyen kısım biriktirilir ve kısa bir süre daha döndürülür.
-// Hassasiyet 1-100 üsteldir: 50 = 3 kat, her 17 adımda iki katına çıkar (1'de ≈0,4, 100'de 24).
-let rsMode = 'stick', rsSens = 50;
-try {
-  const m = localStorage.getItem('rs');
-  rsMode = m === 'swipe' || m === 'mouse' ? m : 'stick';
-  const v = +localStorage.getItem('rsSens3');
-  if (v >= 1 && v <= 100) rsSens = v;
-} catch {}
-const rsGain = () => 3 * Math.pow(8, (rsSens - 50) / 50);
-const RS_DEAD = 0.26; // oyunlar çubuğun küçük sapmalarını yok sayar (≈%25): hep bu eşiğin üstünden başlar
-const swiping = () => rsMode === 'swipe' || rsMode === 'mouse';
-function applyRsMode() {
-  document.body.classList.toggle('rs-swipe', swiping());
-  $('rsMode').value = rsMode;
-  $('rsSens').value = String(rsSens);
-  $('rsSensVal').textContent = rsSens;
-  $('rsSensRow').classList.toggle('hidden', !swiping());
-}
-$('rsMode').onchange = (e) => {
-  rsMode = e.target.value;
-  try { localStorage.setItem('rs', rsMode); } catch {}
-  camStop();
-  padChanged();
-  applyRsMode();
-};
-$('rsSens').oninput = (e) => {
-  rsSens = +e.target.value || 50;
-  $('rsSensVal').textContent = rsSens;
-  try { localStorage.setItem('rsSens3', rsSens); } catch {}
-};
-
-// Fare kipinde birikmiş hareket (kesirler korunur), en çok ~120 Hz gönderilir.
-const mrAcc = { x: 0, y: 0, timer: 0 };
-function mrFlush() {
-  mrAcc.timer = 0;
-  const dx = Math.trunc(mrAcc.x), dy = Math.trunc(mrAcc.y);
-  if (!dx && !dy) return;
-  mrAcc.x -= dx; mrAcc.y -= dy;
-  if (connected && controlAllowed) send({ t: 'mr', dx, dy });
-}
-applyRsMode();
-
-// Çubuk kipi: cam.x/y = henüz döndürülmemiş kaydırma (çubuk tam itiliyken ms). Kaydırma ekler,
-// her adımda dönen kadarı düşülür; miktar CAM_TAU'nun altındaysa çubuk o oranda itilir (parmak hızı).
-const CAM_TAU = 30;     // yumuşatma (ms): dokunma olayları arasında çubuk titremesin
-const CAM_MOVE = 120;   // parmak hareket ederken en çok bu kadar geriden gelir
-const CAM_FLICK = 200;  // fırlatıp bırakınca en çok bu kadar daha döner
-const CAM_STILL = 40;   // parmak bu kadar süredir kıpırdamıyorsa duruyor sayılır: birikim atılır
-const cam = { x: 0, y: 0, at: 0, timer: 0 };
-function camStop() {
-  clearInterval(cam.timer);
-  cam.x = cam.y = cam.timer = 0;
-  gp.v.rx = gp.v.ry = 0;
-}
-function camLimit(max) {
-  const d = Math.hypot(cam.x, cam.y);
-  if (d > max) { cam.x *= max / d; cam.y *= max / d; }
-}
-function camStep() {
-  const now = performance.now(), dt = Math.min(50, now - cam.at);
-  cam.at = now;
-  const finger = [...gp.ptrs.values()].find((p) => p.swipe);
-  camLimit(!finger ? CAM_FLICK : now - finger.at > CAM_STILL ? CAM_TAU : CAM_MOVE);
-  const d = Math.hypot(cam.x, cam.y);
-  const use = d * (1 - Math.exp(-dt / CAM_TAU)), m = Math.min(1, d / CAM_TAU);
-  if (m < 0.02) {
-    // Parmak hâlâ ekrandaysa küçük birikim silinmez: çok yavaş kaydırma da toplanıp sayılır.
-    const { x, y } = cam;
-    camStop();
-    if (finger) { cam.x = x; cam.y = y; }
-    padChanged();
-    return;
-  }
-  const ux = cam.x / d, uy = cam.y / d, out = (RS_DEAD + (1 - RS_DEAD) * m) * 32767;
-  const left = Math.max(0, d - Math.min(dt, use));
-  cam.x = ux * left;
-  cam.y = uy * left;
-  gp.v.rx = Math.round(ux * out);
-  gp.v.ry = Math.round(-uy * out);
-  padChanged();
-}
-
-function swipeMove(ptr, e) {
-  const dx = e.clientX - ptr.x, dy = e.clientY - ptr.y, g = rsGain();
-  ptr.x = e.clientX; ptr.y = e.clientY;
-  if (rsMode === 'mouse') {
-    // Parmak hareketi birebir fare hareketi. Ekran yoğunluğuna bağlı değil: her telefonda aynı his.
-    mrAcc.x += dx * 4.5 * g;
-    mrAcc.y += dy * 4.5 * g;
-    if (!mrAcc.timer) mrAcc.timer = setTimeout(mrFlush, 8);
-    return;
-  }
-  ptr.at = performance.now();
-  // Ters yöne çekilince eski yönde birikeni bitirmesi beklenmez (1 px'lik titreme sayılmaz).
-  const len = Math.hypot(dx, dy), back = len ? (cam.x * dx + cam.y * dy) / len : 0;
-  if (back < 0 && len >= 1.5) { cam.x -= back * dx / len; cam.y -= back * dy / len; }
-  cam.x += dx * g / 2.4;
-  cam.y += dy * g / 2.4;
-  if (!cam.timer) {
-    cam.at = performance.now();
-    cam.timer = setInterval(camStep, 10);
-  }
-}
-
-function padDown(e) {
-  e.preventDefault();
-  e.stopPropagation();
-  const el = e.target.closest('.gp-ctl');
-  if (!el) {
-    // Kolun boş yerine dokunuş alttaki ekrana gitmez; parmakla kaydırma açıksa sağ yarıda kamera.
-    if (swiping() && e.clientX > window.innerWidth / 2 && ![...gp.ptrs.values()].some((p) => p.swipe)) {
-      try { gpadEl.setPointerCapture(e.pointerId); } catch {}
-      // Yeni dokunuş, önceki kaydırmadan kalan dönüşü durdurur (parmağı koyunca kamera sabit).
-      // Önce sıfırla, sonra gönder: tersi, çubuğun son itili hâlini gönderip orada bırakırdı.
-      camStop();
-      padChanged();
-      gp.ptrs.set(e.pointerId, { swipe: true, x: e.clientX, y: e.clientY, at: performance.now() });
-    }
-    return;
-  }
-  const c = padCtl[el.dataset.k];
-  if (c.hide) { setPad(false); return; }
-  if (c.fill) { cycleFill(); return; }
-  if (c.snd) { setSound(!soundOn, true); return; }
-  if (c.menu) { setMenu(true); return; } // kol açık kalır; menü üstünde açılır
-  try { el.setPointerCapture(e.pointerId); } catch {}
-  el.classList.add('on');
-  if (c.stick) {
-    const ptr = { el, c, stick: c.stick, knob: el.firstChild };
-    gp.ptrs.set(e.pointerId, ptr);
-    stickMove(ptr, e);
-    return;
-  }
-  gp.ptrs.set(e.pointerId, { el, c });
-  if (c.trig) gp.v[c.trig] = 255;
-  else gp.v.b |= c.bit;
-  if (navigator.vibrate) navigator.vibrate(8);
-  padChanged();
-}
-
-function padMove(e) {
-  const ptr = gp.ptrs.get(e.pointerId);
-  if (!ptr) return;
-  e.preventDefault();
-  if (ptr.swipe) {
-    const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-    swipeMove(ptr, list.length ? list[list.length - 1] : e);
-  } else if (ptr.stick) stickMove(ptr, e);
-}
-
-function padUp(e) {
-  const ptr = gp.ptrs.get(e.pointerId);
-  if (!ptr) return;
-  e.preventDefault();
-  gp.ptrs.delete(e.pointerId);
-  if (ptr.swipe) return; // kalan dönüş camStep'te tamamlanır
-  const { el, c } = ptr;
-  // Aynı düğmeye başka bir parmak hâlâ basıyorsa bırakma.
-  if ([...gp.ptrs.values()].some((p) => p.el === el)) return;
-  el.classList.remove('on');
-  if (c.stick) {
-    ptr.knob.style.transform = ''; // merkeze dön
-    if (c.stick === 'l') { gp.v.lx = 0; gp.v.ly = 0; } else { gp.v.rx = 0; gp.v.ry = 0; }
-  } else if (c.trig) gp.v[c.trig] = 0;
-  else gp.v.b &= ~c.bit;
-  padChanged();
-}
-
-const gpadEl = $('gpad');
-gpadEl.addEventListener('pointerdown', padDown, { passive: false });
-gpadEl.addEventListener('pointermove', padMove, { passive: false });
-gpadEl.addEventListener('pointerup', padUp, { passive: false });
-gpadEl.addEventListener('pointercancel', padUp, { passive: false });
-gpadEl.addEventListener('contextmenu', (e) => e.preventDefault());
-
-function setPad(open) {
-  gp.open = open;
-  document.body.classList.remove('pad-phys'); // elle açılınca ekran kolu görünür, gerçek kol kullanılınca gizlenir
-  gpadEl.classList.toggle('hidden', !open);
-  document.body.classList.toggle('pad-open', open);
-  $('padBtn').classList.toggle('on', open);
-  if (open) {
-    if (document.activeElement === kb) kb.blur();
-    if (zoom.s !== 1) { zoom.s = 1; applyZoom(); }
-    if (window.matchMedia('(orientation: portrait)').matches) {
-      toast('Telefonu yatay çevirirsen kol daha rahat kullanılır.');
-    }
-  } else padReset();
-}
-$('padBtn').onclick = () => setPad(!gp.open);
-
-// Oyun kolu yalnızca karşı bilgisayarda oyun modu açıkken: kapanınca kol kapanır, düğmesi gizlenir.
-let gameAllowed = true;
-function setGameAllowed(on) {
-  if (on === gameAllowed) return;
-  gameAllowed = on;
-  gp.gameWarn = false;
-  gp.last = ''; // karşı taraf kolu sıfırladı: açılınca durum yeniden gönderilsin
-  document.body.classList.toggle('no-game', !on);
-  if (!on && gp.open) {
-    setPad(false);
-    toast('Karşı taraf oyun modunu kapattı: oyun kolu kullanılamaz.');
-  }
-}
-
-// Karşı taraftan: sanal kol takıldı / takılamadı (ör. ViGEmBus kurulu değil).
-function onPadStat(m) {
-  if (m.ok) {
-    padWarn = '';
-    toast('Oyun kolu bağlandı: karşı bilgisayarda Xbox 360 kolu olarak görünüyor.');
-  } else {
-    padWarn = m.msg || 'Oyun kolu bağlanamadı.';
-    toast(padWarn);
-  }
-  renderWarnings();
-}
-
 // ---- dar ekran menüsü (alttan açılan sayfa) ----
 function setMenu(open) {
   document.body.classList.toggle('menu-open', open);
@@ -1994,257 +1653,6 @@ function renderPeople(list, me) {
   b.title = 'Bu bilgisayara bağlı olanlar:\n' + list.map((p) => (p.id === me ? p.name + ' (sen)' : p.name)).join('\n');
 }
 
-// ---- ekrana çizim ----
-// Çizgiler görüntüye gömülmez: her izleyici kendi ekranında çizer, karşı bilgisayar da kendi
-// ekranında saydam bir katmanda gösterir. Koordinatlar izlenen monitöre göre 0..10000.
-
-const ink = $('ink');
-const ictx = ink.getContext('2d');
-const strokes = new Map(); // id -> {tool, col, wd, d, p: [x,y,...], e, t (bitiş), n (çizen)}
-let inkDisp = 0;
-let inkDirty = true;
-let drawMode = false;
-let inkTool = 'pen';
-let inkCol = '#ff453a';
-let myK = 0;
-let drawing = null; // {id, k, pending: []}
-const LASER_LIFE = 1500;
-const PEN_WIDTH = 4, LASER_WIDTH = 6;
-
-function setDrawMode(on) {
-  drawMode = on;
-  document.body.classList.toggle('drawing', on);
-  $('inkBar').classList.toggle('hidden', !on);
-  $('drawBtn').classList.toggle('on', on);
-  setLbl($('drawBtn'), on ? 'Çizimi bitir' : 'Çiz');
-  if (on) {
-    $('inkBar').style.setProperty('--vbar-h', $('bar').getBoundingClientRect().bottom + 'px');
-    if (typeof setMenu === 'function') setMenu(false);
-  } else {
-    endStroke();
-    canvas.focus();
-  }
-}
-// Çizim ve işaret etme karşı tarafın iznine bağlı (varsayılan kapalı). İzin yoksa düğme
-// izin ister; karşı taraf onaylayınca çizim kendiliğinden açılır.
-let drawAllowed = true;
-let drawAskedAt = 0;
-function setDrawAllowed(on) {
-  const was = drawAllowed;
-  drawAllowed = on;
-  $('drawBtn').classList.toggle('locked', !on);
-  $('drawBtn').title = on ? 'Çiz ve işaret et: bağlı herkes ve karşı taraf görür' : 'Çizim için karşı tarafın izni gerekiyor: tıklayınca izin istenir';
-  if (!on && drawMode) setDrawMode(false);
-  if (on && !was && drawAskedAt) {
-    drawAskedAt = 0;
-    toast('Çizim izni verildi');
-    if (connected && !drawMode) setDrawMode(true);
-  }
-}
-$('drawBtn').onclick = (e) => {
-  e.currentTarget.blur();
-  if (!drawAllowed && !drawMode) {
-    if (!connected) return;
-    if (Date.now() - drawAskedAt < 10000) { toast('İzin bekleniyor…'); return; }
-    drawAskedAt = Date.now();
-    send({ t: 'askdraw' });
-    toast('Çizim izni istendi. Karşı taraf onaylayınca çizebilirsin.');
-    return;
-  }
-  if (connected || drawMode) setDrawMode(!drawMode);
-};
-$('inkDone').onclick = () => setDrawMode(false);
-for (const b of document.querySelectorAll('#inkBar [data-tool]')) {
-  b.onclick = () => {
-    inkTool = b.dataset.tool;
-    for (const x of document.querySelectorAll('#inkBar [data-tool]')) x.classList.toggle('on', x === b);
-  };
-}
-for (const b of document.querySelectorAll('#inkBar [data-col]')) {
-  b.onclick = () => {
-    inkCol = b.dataset.col;
-    for (const x of document.querySelectorAll('#inkBar [data-col]')) x.classList.toggle('on', x === b);
-  };
-}
-function myID(k) { return (mySid == null ? 'me' : mySid) + ':' + k; }
-function inkUndo() {
-  // Yerelde de hemen sil; karşı taraf herkese "dru" gönderir.
-  let last = null;
-  for (const [id, st] of strokes) if (st.mine && st.tool === 'pen') last = id;
-  if (last) { strokes.delete(last); inkDirty = true; }
-  send({ t: 'dru' });
-}
-$('inkUndo').onclick = inkUndo;
-$('inkWipe').onclick = () => { strokes.clear(); inkDirty = true; send({ t: 'drc' }); };
-
-function inkMessage(m) {
-  if (m.t === 'drc') { strokes.clear(); inkDirty = true; return; }
-  if (m.t === 'dru') { strokes.delete(m.id); inkDirty = true; return; }
-  if (typeof m.id !== 'string' || !Array.isArray(m.p)) return;
-  let st = strokes.get(m.id);
-  if (!st) {
-    st = { tool: m.tool, col: m.col, wd: m.wd || PEN_WIDTH, d: m.d | 0, p: [], e: false, t: 0, n: m.n || '' };
-    strokes.set(m.id, st);
-  }
-  for (const v of m.p) st.p.push(v);
-  st.u = performance.now();
-  if (m.e) { st.e = true; st.t = st.u; }
-  inkDirty = true;
-}
-
-function normPoint(e) {
-  const r = canvas.getBoundingClientRect();
-  return [
-    Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * 10000),
-    Math.round(Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)) * 10000),
-  ];
-}
-
-function flushStroke(end) {
-  if (!drawing) return;
-  if (!drawing.pending.length && !end) return;
-  // Mesaj başına en çok 500 nokta (1000 sayı)
-  while (drawing.pending.length > 1000) {
-    send({ t: 'dr', k: drawing.k, tool: drawing.tool, col: drawing.col, wd: drawing.wd, p: drawing.pending.splice(0, 1000), e: false });
-  }
-  send({ t: 'dr', k: drawing.k, tool: drawing.tool, col: drawing.col, wd: drawing.wd, p: drawing.pending.splice(0), e: !!end });
-}
-setInterval(() => flushStroke(false), 40);
-
-function endStroke() {
-  if (!drawing) return;
-  flushStroke(true);
-  const st = strokes.get(drawing.id);
-  if (st) { st.e = true; st.t = performance.now(); }
-  drawing = null;
-  inkDirty = true;
-}
-
-ink.addEventListener('pointerdown', (e) => {
-  if (!drawMode || !connected) return;
-  if (e.pointerType === 'mouse' && e.button !== 0) return;
-  if (drawing) return; // ikinci parmak: yok say
-  e.preventDefault();
-  if (inkTool === 'ping') {
-    const [x, y] = normPoint(e);
-    send({ t: 'pt', x, y });
-    addPing(x, y, inkDisp, myColor(), '');
-    return;
-  }
-  ink.setPointerCapture(e.pointerId);
-  myK++;
-  const wd = inkTool === 'laser' ? LASER_WIDTH : PEN_WIDTH;
-  drawing = { id: myID(myK), k: myK, pid: e.pointerId, tool: inkTool, col: inkCol, wd, pending: [] };
-  strokes.set(drawing.id, { tool: inkTool, col: inkCol, wd, d: inkDisp, p: [], e: false, t: 0, mine: true });
-  addPoints(e);
-});
-ink.addEventListener('pointermove', (e) => {
-  if (!drawing || e.pointerId !== drawing.pid) return;
-  e.preventDefault();
-  addPoints(e);
-});
-function addPoints(e) {
-  const st = strokes.get(drawing.id);
-  const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-  for (const ev of list.length ? list : [e]) {
-    const [x, y] = normPoint(ev);
-    const n = st.p.length;
-    if (n >= 2 && Math.abs(st.p[n - 2] - x) + Math.abs(st.p[n - 1] - y) < 4) continue;
-    st.p.push(x, y);
-    drawing.pending.push(x, y);
-  }
-  inkDirty = true;
-}
-const stopDraw = (e) => { if (drawing && e.pointerId === drawing.pid) endStroke(); };
-ink.addEventListener('pointerup', stopDraw);
-ink.addEventListener('pointercancel', stopDraw);
-ink.addEventListener('contextmenu', (e) => e.preventDefault());
-
-// Katmanı görüntünün tam üstüne yerleştir ve gerekiyorsa yeniden çiz.
-let inkRect = '';
-function inkFrame(now) {
-  requestAnimationFrame(inkFrame);
-  const r = canvas.getBoundingClientRect();
-  const sr = $('stage').getBoundingClientRect();
-  const dpr = window.devicePixelRatio || 1;
-  const key = [r.left, r.top, r.width, r.height, sr.left, sr.top, sr.right, sr.bottom, dpr].map(Math.round).join(',');
-  if (key !== inkRect) {
-    inkRect = key;
-    Object.assign(ink.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-    Object.assign(rv.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-    // Görüntünün sahne dışında kalan kısmına (kaydırma / yakınlaştırma) çizilmesin.
-    const cl = Math.max(0, sr.left - r.left), ct = Math.max(0, sr.top - r.top);
-    const cr = Math.max(0, r.right - sr.right), cb = Math.max(0, r.bottom - sr.bottom);
-    ink.style.clipPath = `inset(${ct}px ${cr}px ${cb}px ${cl}px)`;
-    rv.style.clipPath = ink.style.clipPath;
-    ink.width = Math.max(1, Math.round(r.width * dpr));
-    ink.height = Math.max(1, Math.round(r.height * dpr));
-    inkDirty = true;
-  }
-  let fading = false;
-  for (const [id, st] of strokes) {
-    if (st.tool !== 'laser') continue;
-    // Bitmiş lazer söner; bağlantısı kopan kişinin yarım kalan lazeri 5 sn sonra silinir.
-    if ((st.e && now - st.t > LASER_LIFE) || (!st.e && !st.mine && now - (st.u || 0) > 5000)) { strokes.delete(id); inkDirty = true; } else fading = true;
-  }
-  pings = pings.filter((p) => now - p.t0 < PING_LIFE);
-  if (pings.length) fading = true;
-  if (!inkDirty && !fading) return;
-  inkDirty = false;
-  drawInk(now);
-  drawPings(now);
-}
-requestAnimationFrame(inkFrame);
-
-function drawInk(now) {
-  const W = ink.width, H = ink.height;
-  ictx.clearRect(0, 0, W, H);
-  if (!connected) return;
-  const scale = W / 1600; // kalınlık: 1600 px genişliğe göre
-  ictx.lineCap = 'round';
-  ictx.lineJoin = 'round';
-  for (const st of strokes.values()) {
-    if (st.d !== inkDisp || !st.p.length) continue;
-    const lw = Math.max(2 * (window.devicePixelRatio || 1), st.wd * scale);
-    ictx.save();
-    if (st.tool === 'laser') {
-      const a = st.e ? Math.max(0, 1 - (now - st.t) / LASER_LIFE) : 1;
-      ictx.globalAlpha = a;
-      ictx.shadowColor = st.col;
-      ictx.shadowBlur = 12 * (window.devicePixelRatio || 1);
-    }
-    ictx.strokeStyle = st.col;
-    ictx.fillStyle = st.col;
-    ictx.lineWidth = lw;
-    const X = (v) => v / 10000 * W, Y = (v) => v / 10000 * H;
-    if (st.p.length === 2) {
-      ictx.beginPath();
-      ictx.arc(X(st.p[0]), Y(st.p[1]), lw / 2, 0, Math.PI * 2);
-      ictx.fill();
-    } else {
-      ictx.beginPath();
-      ictx.moveTo(X(st.p[0]), Y(st.p[1]));
-      for (let i = 2; i < st.p.length; i += 2) ictx.lineTo(X(st.p[i]), Y(st.p[i + 1]));
-      ictx.stroke();
-    }
-    // Çizen kişinin adı (başkasının çizgisi sürerken)
-    if (!st.mine && !st.e && st.n) {
-      const n = st.p.length;
-      ictx.globalAlpha = 1;
-      ictx.shadowBlur = 0;
-      const fs = 12 * (window.devicePixelRatio || 1);
-      ictx.font = `600 ${fs}px system-ui, sans-serif`;
-      const tw = ictx.measureText(st.n).width;
-      const x = X(st.p[n - 2]) + 10, y = Y(st.p[n - 1]) + 10;
-      ictx.fillStyle = st.col;
-      ictx.fillRect(x, y, tw + fs, fs * 1.6);
-      ictx.fillStyle = st.col === '#ffffff' || st.col === '#ffd60a' ? '#000' : '#fff';
-      ictx.fillText(st.n, x + fs / 2, y + fs * 1.15);
-    }
-    ictx.restore();
-  }
-}
-
 // =====================================================================
 // Toplantı: katılımcılar, sohbet, işaret, dosya, gizlilik, sunum, ekran paylaşımı
 // =====================================================================
@@ -2298,9 +1706,6 @@ renderPeople = function (list, me) {
     for (const x of document.querySelectorAll('#inkBar [data-col]')) x.classList.toggle('on', x.dataset.col === inkCol);
   }
 };
-let colorPicked = false;
-for (const b of document.querySelectorAll('#inkBar [data-col]')) b.addEventListener('click', () => { colorPicked = true; });
-
 // ---- yan panel ve sohbet ----
 let unread = 0;
 function setSide(open) {
@@ -2371,53 +1776,6 @@ $('vChatForm').onsubmit = (e) => {
   $('vChatInput').value = '';
 };
 
-// ---- işaret ----
-const PING_LIFE = 3000, PING_BLINK = 700;
-let pings = []; // {x, y, d, c, t0}
-function addPing(x, y, d, color, name) {
-  pings.push({ x, y, d, c: color || '#3b9eff', n: name, t0: performance.now() });
-  if (pings.length > 30) pings.shift();
-  inkDirty = true;
-}
-function drawPings(now) {
-  if (!pings.length) return;
-  const W = ink.width, H = ink.height;
-  const dpr = window.devicePixelRatio || 1;
-  for (const p of pings) {
-    if (p.d !== inkDisp) continue;
-    const t = now - p.t0;
-    let a = 1;
-    if (t < PING_BLINK) a = Math.floor(t / 110) % 2 === 0 ? 1 : 0.15; // hızlı yanıp sönme
-    else if (t > PING_LIFE - 600) a = Math.max(0, (PING_LIFE - t) / 600);
-    const pop = t < 160 ? 0.7 + 0.3 * (t / 160) : 1;
-    const r = 20 * dpr * pop;
-    const x = p.x / 10000 * W, y = p.y / 10000 * H;
-    ictx.save();
-    ictx.globalAlpha = a;
-    ictx.fillStyle = p.c;
-    ictx.globalAlpha = a * 0.28;
-    ictx.beginPath();
-    ictx.arc(x, y, r, 0, Math.PI * 2);
-    ictx.fill();
-    ictx.globalAlpha = a;
-    ictx.strokeStyle = p.c;
-    ictx.lineWidth = 3 * dpr;
-    ictx.beginPath();
-    ictx.arc(x, y, r, 0, Math.PI * 2);
-    ictx.stroke();
-    if (p.n && t < PING_LIFE - 600) {
-      const fs = 11 * dpr;
-      ictx.font = `600 ${fs}px system-ui, sans-serif`;
-      const tw = ictx.measureText(p.n).width;
-      ictx.fillStyle = p.c;
-      ictx.fillRect(x + r + 4 * dpr, y - fs, tw + fs, fs * 1.7);
-      ictx.fillStyle = p.c === '#ffffff' || p.c === '#ffd60a' ? '#000' : '#fff';
-      ictx.fillText(p.n, x + r + 4 * dpr + fs / 2, y + fs * 0.35);
-    }
-    ictx.restore();
-  }
-}
-
 // ---- gizlilik, sunum takibi, ekran paylaşımı ----
 let following = null; // monitörünü takip ettiğimiz kişi
 let presenting = false; // ekranımı toplantıya açtım
@@ -2428,6 +1786,7 @@ function onMeeting(m) {
   switch (m.t) {
     case 'privacy':
       $('privSw').checked = !!m.on;
+      if (!m.on) privMine = false;
       $('privBadge').classList.toggle('hidden', !m.on);
       if (m.n) toast(m.on ? `${m.n} gizlilik modunu açtı` : 'Gizlilik modu kapandı');
       break;
@@ -2457,7 +1816,8 @@ function onMeeting(m) {
   }
 }
 
-$('privSw').onchange = (e) => { send({ t: 'privacy', on: e.target.checked }); };
+let privMine = false; // gizlilik modunu bu sayfa açtı
+$('privSw').onchange = (e) => { privMine = e.target.checked; send({ t: 'privacy', on: e.target.checked }); };
 $('followSw').onchange = (e) => { send({ t: 'follow', on: e.target.checked }); };
 
 async function setPresent(on) {
@@ -2518,523 +1878,8 @@ if (bc) {
   bc.onmessage = (e) => {
     const d = e.data || {};
     if (d.type === 'stage-end' && isStageWindow() && window.__conn.id === d.id) {
-      failed = true;
-      if (ws) ws.close();
+      leave();
       window.close();
     }
   };
 }
-
-// ---- dosya aktarımı ----
-// FILE_WINDOW: karşı taraf onaylamadan yolda olabilecek veri. Ping'i yüksek hızlı bağlantıda
-// (200 ms) 4 MB ≈ 160 Mbps'e izin verir; tek dosya bağlantının tamamını kullanır.
-const FILE_CHUNK = 48 * 1024, FILE_WINDOW = 4 * 1024 * 1024;
-// Fare/klavye komutları dosya parçalarıyla aynı yoldan gider: gönderim kuyruğunda en çok ~30 ms'lik
-// dosya verisi bekler (ölçülen hıza göre, 64 KB - 1 MB). Yoksa yavaş bağlantıda her tıklama
-// 1 MB'lık kuyruğun arkasında kalır (10 Mbps'te ~0,5 sn gecikme).
-const FILE_QUEUE_MIN = 64 * 1024, FILE_QUEUE_MAX = 1024 * 1024;
-const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
-const outgoing = new Map(); // fid -> {file, sent, acked, resolve...}
-const incoming = new Map(); // fid -> {name, size, parts, n}
-let fseq = 0;
-
-// Aktarım kartı (sol altta): ad, ilerleme çubuğu, MB, hız, kalan süre, sıradakiler, iptal.
-let xferQueued = 0; // gönderilmeyi bekleyen dosya sayısı
-let xferCancel = null;
-function fmtBytes(n) {
-  return n >= 1 << 30 ? (n / (1 << 30)).toFixed(1) + ' GB' : n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-}
-function fmtLeft(sec) {
-  if (!isFinite(sec) || sec <= 0) return '';
-  if (sec < 60) return Math.ceil(sec) + ' sn kaldı';
-  const m = Math.floor(sec / 60), x = Math.round(sec % 60);
-  return m < 60 ? `${m} dk ${x} sn kaldı` : `${Math.floor(m / 60)} sa ${m % 60} dk kaldı`;
-}
-// x: null (gizle) ya da { dir: 'out'|'in', name, done, total, rate (bayt/ms), cancel }
-function xferShow(x) {
-  const box = $('xfer');
-  if (!x) { box.classList.add('hidden'); xferCancel = null; return; }
-  if (!box.firstChild) {
-    box.innerHTML = '<div class="xf-top"><span class="xf-title"></span><button type="button" class="xf-x" title="İptal et" aria-label="Aktarımı iptal et">✕</button></div><div class="xf-bar"><i></i></div><div class="xf-sub"></div>';
-    box.querySelector('.xf-x').onclick = () => { if (xferCancel) xferCancel(); };
-  }
-  xferCancel = x.cancel || null;
-  const pct = x.total ? Math.min(100, (x.done / x.total) * 100) : 0;
-  box.querySelector('.xf-title').textContent = (x.dir === 'out' ? 'Gönderiliyor: ' : 'Alınıyor: ') + x.name;
-  box.querySelector('.xf-bar i').style.width = pct.toFixed(1) + '%';
-  const parts = [`${fmtBytes(x.done)} / ${fmtBytes(x.total)}`];
-  if (x.rate > 0) parts.push(fmtBytes(x.rate * 1000) + '/sn', fmtLeft((x.total - x.done) / x.rate / 1000));
-  if (x.dir === 'out' && xferQueued > 0) parts.push(`sırada ${xferQueued} dosya`);
-  box.querySelector('.xf-sub').textContent = parts.filter(Boolean).join(' · ');
-  box.classList.remove('hidden');
-}
-// Hız: son ~1 sn'lik kayan ortalama (bayt/ms).
-function rateMeter() {
-  let rate = 0, at = performance.now(), from = 0;
-  return (n) => {
-    const now = performance.now();
-    if (now - at >= 250) { const r = (n - from) / (now - at); rate = rate ? rate * 0.6 + r * 0.4 : r; at = now; from = n; }
-    return rate;
-  };
-}
-function b64(buf) {
-  let s = '';
-  const u = new Uint8Array(buf);
-  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-function unb64(s) {
-  const bin = atob(s);
-  const u = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-  return u;
-}
-
-// Dosyanın içeriğini gönderir; tamamlandıysa true döner.
-async function sendFile(file, extra) {
-  if (!connected) return false;
-  if (!filesAllowed) { toast('Karşı taraf dosya almayı kapatmış.'); return false; }
-  const fid = 'v' + (++fseq);
-  const o = { file, sent: 0, acked: -1, err: null, wake: null };
-  outgoing.set(fid, o);
-  const wait = () => new Promise((r) => { o.wake = r; setTimeout(r, 1000); });
-  let rate = 0; // bayt/ms (kayan ortalama)
-  const meter = rateMeter();
-  const cancel = () => { o.err = 'İptal edildi.'; if (o.wake) o.wake(); };
-  send(Object.assign({ t: 'fs', fid, name: file.name, size: file.size }, extra || {}));
-  xferShow({ dir: 'out', name: file.name, done: 0, total: file.size, rate: 0, cancel: () => { o.err = 'İptal edildi.'; if (o.wake) o.wake(); } });
-  // İlk onay (alıcı hazır) beklenir
-  for (let i = 0; i < 30 && o.acked < 0 && !o.err; i++) await wait();
-  try {
-    if (o.err) throw new Error(o.err);
-    if (o.acked < 0) throw new Error('Karşı taraf yanıt vermedi.');
-    while (o.sent < file.size) {
-      while (o.sent - o.acked > FILE_WINDOW && !o.err && connected) await wait();
-      const cap = Math.min(FILE_QUEUE_MAX, Math.max(FILE_QUEUE_MIN, rate * 30));
-      while (ws && ws.bufferedAmount > cap && !o.err && connected) await sleepMs(4);
-      rate = meter(o.sent);
-      if (o.err) throw new Error(o.err);
-      if (!connected) throw new Error('Bağlantı koptu.');
-      const end = Math.min(o.sent + FILE_CHUNK, file.size);
-      const buf = await file.slice(o.sent, end).arrayBuffer();
-      send({ t: 'fc', fid, n: o.sent, data: b64(buf) });
-      o.sent = end;
-      xferShow({ dir: 'out', name: file.name, done: o.sent, total: file.size, rate, cancel });
-    }
-    send({ t: 'fe', fid });
-    for (let i = 0; i < 60 && !o.done && !o.err; i++) await wait();
-    if (o.err) throw new Error(o.err);
-    toast(`Gönderildi: ${file.name}`);
-    return true;
-  } catch (err) {
-    send({ t: 'fx', fid });
-    toast(err.message || 'Dosya gönderilemedi');
-    return false;
-  } finally {
-    outgoing.delete(fid);
-    xferShow(null);
-  }
-}
-
-// Uygulamada gelen dosya bellekte biriktirilmez: 2 MB'lık parçalar hâlinde doğrudan
-// İndirilenler/Meetdesk'e yazılır (çok GB'lık dosyada da bellek dolmaz). Diske yazma geride
-// kalırsa karşı tarafa onay da bekler (en çok 8 MB yazılmamış veri).
-const RECV_FLUSH = 2 * 1024 * 1024, RECV_AHEAD = 8 * 1024 * 1024;
-function recvAck(fid, f) {
-  const ok = f.stream ? Math.min(f.n, f.written + RECV_AHEAD) : f.n;
-  if (ok - f.last >= 256 * 1024) { f.last = ok; send({ t: 'fa', fid, n: ok }); }
-}
-function recvFail(fid, f, msg) {
-  if (f.dead) return;
-  f.dead = true;
-  incoming.delete(fid);
-  inDone(f, false);
-  send({ t: 'fx', fid, msg });
-  if (f.id) fetch('/api/files/recv/abort?id=' + f.id, { method: 'POST' }).catch(() => {});
-  xferShow(null);
-  toast(msg);
-}
-function recvFlush(fid, f) {
-  if (!f.bufN) return;
-  const parts = f.buf, n = f.bufN;
-  f.buf = []; f.bufN = 0;
-  f.chain = f.chain.then(async () => {
-    if (f.dead) return;
-    const r = await fetch('/api/files/recv/append?id=' + f.id, { method: 'POST', body: new Blob(parts) });
-    if (!r.ok) throw new Error((await r.text()).trim() || 'Dosya yazılamadı.');
-    f.written += n;
-    recvAck(fid, f);
-  }).catch((e) => recvFail(fid, f, e.message || 'Dosya yazılamadı.'));
-}
-async function saveIncoming(f) {
-  const blob = new Blob(f.parts);
-  if (!webMode) {
-    try {
-      const r = await fetch('/api/files/save?name=' + encodeURIComponent(f.name), { method: 'POST', body: blob });
-      if (!r.ok) throw new Error();
-      const j = await r.json();
-      toast(`Dosya alındı: ${j.name} (İndirilenler/Meetdesk)`);
-      return;
-    } catch {}
-  }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = f.name;
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
-  toast(`Dosya alındı: ${f.name}`);
-}
-
-function onFileMsg(m) {
-  switch (m.t) {
-    // karşı bilgisayardan gelen dosya
-    case 'fs':
-      {
-        const f = { name: m.name || 'dosya', size: m.size || 0, parts: [], n: 0, last: 0, meter: rateMeter(), stream: !webMode, buf: [], bufN: 0, written: 0, id: '', oid: m.oid || '' };
-        const o = f.oid && theirs.get(f.oid);
-        if (f.oid) {
-          // İstemediğim bir dosya: alınmaz.
-          if (!o || o.state !== 'get' || o.size !== f.size) { send({ t: 'fx', fid: m.fid }); break; }
-        } else {
-          // Eski sürüm doğrudan gönderiyor: "İndir"e basılana kadar onay verilmez (karşı taraf en çok
-          // 4 MB gönderip bekler, 60 sn sonra vazgeçer) ve hiçbir şey kaydedilmez.
-          f.oid = 'eski-' + m.fid;
-          f.hold = [];
-          f.at = Date.now();
-          theirs.set(f.oid, { name: f.name, size: f.size, state: 'wait', fid: m.fid });
-          filesNews(f.name);
-        }
-        incoming.set(m.fid, f);
-        if (!f.hold) startIncoming(m.fid, f);
-      }
-      break;
-    case 'fc': {
-      const f = incoming.get(m.fid);
-      if (!f) return;
-      if (f.hold) {
-        f.hold.push(m);
-        if (f.hold.length * FILE_CHUNK > 2 * FILE_WINDOW) cancelIncoming(m.fid);
-        return;
-      }
-      const u = unb64(m.data || '');
-      f.n += u.length;
-      if (f.n > f.size) { recvFail(m.fid, f, 'Dosya bozuk geldi.'); return; }
-      if (f.stream) {
-        f.buf.push(u); f.bufN += u.length;
-        if (f.bufN >= RECV_FLUSH) recvFlush(m.fid, f);
-      } else f.parts.push(u);
-      recvAck(m.fid, f);
-      xferShow({ dir: 'in', name: f.name, done: f.n, total: f.size, rate: f.meter(f.n), cancel: () => cancelIncoming(m.fid) });
-      break;
-    }
-    case 'fe': {
-      const f = incoming.get(m.fid);
-      if (!f) break;
-      if (f.hold) { f.hold.push(m); break; }
-      if (!f.stream) {
-        if (f.n !== f.size) { recvFail(m.fid, f, 'Dosya eksik geldi.'); break; }
-        incoming.delete(m.fid);
-        inDone(f, true);
-        xferShow(null);
-        send({ t: 'fa', fid: m.fid, n: f.n });
-        saveIncoming(f);
-        break;
-      }
-      recvFlush(m.fid, f);
-      f.chain = f.chain.then(async () => {
-        if (f.dead) return;
-        if (f.written !== f.size) throw new Error('Dosya eksik geldi.');
-        const r = await fetch('/api/files/recv/end?id=' + f.id, { method: 'POST' });
-        if (!r.ok) throw new Error((await r.text()).trim() || 'Dosya kaydedilemedi.');
-        const j = await r.json();
-        incoming.delete(m.fid);
-        inDone(f, true);
-        xferShow(null);
-        send({ t: 'fa', fid: m.fid, n: f.n });
-        toast(`Dosya alındı: ${j.name} (İndirilenler/Meetdesk)`);
-      }).catch((e) => recvFail(m.fid, f, e.message || 'Dosya kaydedilemedi.'));
-      break;
-    }
-    // benim gönderdiğim dosyanın durumu
-    case 'fa': {
-      const o = outgoing.get(m.fid);
-      if (o) { o.acked = Math.max(o.acked, m.n || 0); if (o.wake) o.wake(); }
-      break;
-    }
-    case 'fd': {
-      const o = outgoing.get(m.fid);
-      if (o) { o.done = true; if (o.wake) o.wake(); }
-      break;
-    }
-    case 'fx': {
-      const o = outgoing.get(m.fid);
-      if (o) { o.err = m.msg || 'Dosya gönderilemedi.'; if (o.wake) o.wake(); }
-      else if (incoming.has(m.fid)) {
-        const f = incoming.get(m.fid);
-        f.dead = true;
-        incoming.delete(m.fid);
-        inDone(f, false);
-        if (f.id) fetch('/api/files/recv/abort?id=' + f.id, { method: 'POST' }).catch(() => {});
-        xferShow(null);
-        toast('Dosya aktarımı iptal edildi.');
-      }
-      break;
-    }
-  }
-}
-
-function cancelIncoming(fid) {
-  const f = incoming.get(fid);
-  if (!f) return;
-  f.dead = true;
-  incoming.delete(fid);
-  inDone(f, false);
-  send({ t: 'fx', fid });
-  if (f.id) fetch('/api/files/recv/abort?id=' + f.id, { method: 'POST' }).catch(() => {});
-  xferShow(null);
-  toast('Dosya alımı iptal edildi.');
-}
-async function sendFiles(list) {
-  for (let i = 0; i < list.length; i++) {
-    xferQueued = list.length - i - 1;
-    await sendFile(list[i]);
-  }
-  xferQueued = 0;
-}
-
-// ---- dosya listesi ----
-// Dosya seçilince içeriği gitmez: adı ve boyutu karşının listesine düşer, karşı taraf
-// "İndir"e basınca gönderilir. Bana sunulanlar da listede bekler (bkz. internal/host/files.go).
-const mine = new Map();   // oid -> { file, state: 'wait' | 'send' | 'done' | 'no', msg }
-const theirs = new Map(); // oid -> { name, size, state: 'wait' | 'get' | 'done', fid? (eski sürüm) }
-let helloWs = null, hostOffers = false, oseq = 0, sendChain = Promise.resolve();
-
-// Her yeni bağlantıda bir kez: liste sıfırlanır, karşı taraf listeyi biliyorsa 'fcap' ile yanıtlar.
-function fileHello() {
-  if (helloWs === ws) return;
-  helloWs = ws;
-  hostOffers = false;
-  theirs.clear();
-  incoming.clear();
-  send({ t: 'fcap' });
-  renderFiles();
-}
-function offer(oid, o) { send({ t: 'fo', oid, name: o.file.name, size: o.file.size }); }
-
-function onOffer(m) {
-  const o = mine.get(m.oid);
-  switch (m.t) {
-    case 'fcap':
-      hostOffers = true;
-      for (const [oid, x] of mine) if (x.state === 'wait' || x.state === 'send') { x.state = 'wait'; offer(oid, x); } // kopup geri geldi
-      break;
-    case 'fo':
-      if (!m.oid || theirs.has(m.oid) || theirs.size >= 300) return;
-      theirs.set(m.oid, { name: String(m.name || 'dosya'), size: m.size || 0, state: 'wait' });
-      filesNews(m.name);
-      break;
-    case 'fg':
-      if (!o || o.state === 'send') return;
-      o.state = 'send';
-      sendChain = sendChain.then(async () => {
-        if (mine.get(m.oid) !== o || o.state !== 'send') return;
-        const at = ws;
-        xferQueued = [...mine.values()].filter((x) => x.state === 'send').length - 1;
-        const ok = await sendFile(o.file, { oid: m.oid }).catch(() => false);
-        if (ok) o.state = 'done';
-        else if (at === ws && o.state === 'send') o.state = 'wait';
-        renderFiles();
-      });
-      break;
-    case 'fox':
-      if (o) {
-        if (o.state !== 'done') { o.state = 'no'; o.msg = m.msg || 'Karşı taraf almadı.'; toast(`${o.file.name}: ${o.msg}`); }
-      } else if (theirs.has(m.oid)) {
-        if (m.msg) toast(m.msg);
-        if (theirs.get(m.oid).state !== 'get' || m.msg) theirs.delete(m.oid);
-        else theirs.get(m.oid).gone = true; // inen tamamlanır, sonra listeden düşer
-      }
-      break;
-  }
-  renderFiles();
-}
-
-function startIncoming(fid, f) {
-  if (f.stream) {
-    f.chain = fetch('/api/files/recv/start?name=' + encodeURIComponent(f.name) + '&size=' + f.size, { method: 'POST' })
-      .then(async (r) => { if (!r.ok) throw new Error((await r.text()).trim() || 'Dosya kaydedilemiyor.'); f.id = (await r.json()).id; })
-      .catch((e) => recvFail(fid, f, e.message || 'Dosya kaydedilemiyor.'));
-  }
-  send({ t: 'fa', fid, n: 0 });
-  xferShow({ dir: 'in', name: f.name, done: 0, total: f.size, rate: 0, cancel: () => cancelIncoming(fid) });
-}
-
-// inDone: gelen dosya bitti ya da yarıda kaldı (kalırsa yeniden indirilebilir; eski sürümde düşer).
-function inDone(f, ok) {
-  const o = theirs.get(f.oid);
-  if (!o) return;
-  if (ok) o.state = 'done';
-  else if (o.fid || o.gone) theirs.delete(f.oid);
-  else o.state = 'wait';
-  renderFiles();
-}
-
-function getFile(oid) {
-  const o = theirs.get(oid);
-  if (!o || o.state === 'get' || !connected) return;
-  if (o.fid) {
-    const f = incoming.get(o.fid);
-    if (!f || !f.hold) { theirs.delete(oid); renderFiles(); return; }
-    const held = f.hold;
-    if (Date.now() - f.at > 55000 && !held.some((m) => m.t === 'fe')) { // karşı taraf vazgeçti
-      dropTheirs(oid);
-      toast('Dosyanın süresi doldu; karşı taraf yeniden göndersin.');
-      return;
-    }
-    f.hold = null;
-    o.state = 'get';
-    startIncoming(o.fid, f);
-    for (const m of held) onFileMsg(m);
-  } else {
-    o.state = 'get';
-    send({ t: 'fg', oid });
-  }
-  renderFiles();
-}
-function dropTheirs(oid) {
-  const o = theirs.get(oid);
-  if (!o) return;
-  for (const [fid, f] of [...incoming]) if (f.oid === oid) cancelIncoming(fid);
-  theirs.delete(oid);
-  renderFiles();
-}
-function dropMine(oid) {
-  const o = mine.get(oid);
-  if (!o) return;
-  mine.delete(oid);
-  if (o.state === 'send') for (const x of outgoing.values()) if (x.file === o.file) { x.err = 'İptal edildi.'; if (x.wake) x.wake(); }
-  if (o.state === 'wait' || o.state === 'send') send({ t: 'fox', oid });
-  renderFiles();
-}
-
-function offerFiles(list) {
-  if (!connected || !list.length) return;
-  if (!filesAllowed) { toast('Karşı taraf dosya almayı kapatmış.'); return; }
-  if (!hostOffers) { sendFiles(list); return; } // karşıdaki eski sürüm listeyi bilmiyor
-  for (const file of list.slice(0, 100)) {
-    const oid = 'v' + (++oseq), o = { file, state: 'wait' };
-    mine.set(oid, o);
-    offer(oid, o);
-  }
-  if (list.length > 100) toast('Bir seferde en çok 100 dosya eklenir.');
-  renderFiles();
-  setFiles(true);
-}
-
-function filesNews(name) {
-  if (!filesOpen()) toast(`Yeni dosya listede: ${name} (Dosya düğmesinden indir)`, 5000);
-}
-const filesOpen = () => !$('filePanel').classList.contains('hidden');
-function setFiles(open) {
-  $('filePanel').classList.toggle('hidden', !open);
-  document.body.classList.toggle('files-open', open);
-  $('fileBtnV').classList.toggle('on', open);
-  if (open) setMenu(false);
-}
-function renderFiles() {
-  const item = (name, meta, ...acts) => {
-    const li = document.createElement('li');
-    li.className = 'recv-item';
-    const t = document.createElement('span'), n = document.createElement('span'), s = document.createElement('span');
-    t.className = 'recv-text'; n.className = 'recv-name'; s.className = 'recv-meta';
-    n.textContent = n.title = name;
-    s.textContent = meta;
-    t.append(n, s);
-    li.append(t, ...acts);
-    return li;
-  };
-  const btn = (text, title, fn, cls) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'small ' + (cls || ''); b.textContent = text; b.title = title;
-    b.setAttribute('aria-label', title);
-    b.onclick = fn;
-    return b;
-  };
-  $('fpIn').replaceChildren(...[...theirs].map(([oid, o]) => item(o.name,
-    fmtBytes(o.size) + (o.state === 'get' ? ' · indiriliyor' : o.state === 'done' ? ' · indirildi' : ''),
-    ...(o.state === 'get' ? [] : [btn(o.state === 'done' ? 'Yine indir' : 'İndir', `${o.name} dosyasını indir`, () => getFile(oid), o.state === 'done' ? 'ghost' : '')].filter(() => !(o.fid && o.state === 'done'))),
-    btn('✕', 'Listeden kaldır', () => dropTheirs(oid), 'ghost recv-x'))));
-  const st = { wait: 'karşının indirmesi bekleniyor', send: 'gönderiliyor', done: 'indirildi' };
-  $('fpOut').replaceChildren(...[...mine].map(([oid, o]) => item(o.file.name,
-    `${fmtBytes(o.file.size)} · ${o.state === 'no' ? o.msg : st[o.state]}`, btn('✕', 'Listeden kaldır', () => dropMine(oid), 'ghost recv-x'))));
-  $('fpInBox').classList.toggle('hidden', !theirs.size);
-  $('fpOutBox').classList.toggle('hidden', !mine.size);
-  $('fpEmpty').classList.toggle('hidden', theirs.size + mine.size > 0);
-  const n = [...theirs.values()].filter((o) => o.state === 'wait').length;
-  $('fileBadge').textContent = n > 9 ? '9+' : String(n);
-  $('fileBadge').classList.toggle('hidden', !n);
-}
-$('fileBtnV').onclick = (e) => { e.currentTarget.blur(); setFiles(!filesOpen()); };
-$('fileClose').onclick = () => setFiles(false);
-$('fileAdd').onclick = () => $('fileInputV').click();
-$('fileInputV').onchange = (e) => { offerFiles([...e.target.files]); e.target.value = ''; };
-(function viewerDrop() {
-  let depth = 0;
-  const zone = $('vdrop');
-  const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
-  window.addEventListener('dragenter', (e) => { if (!connected || !hasFiles(e)) return; depth++; zone.classList.remove('hidden'); });
-  window.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; zone.classList.add('hidden'); } });
-  window.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
-  window.addEventListener('drop', (e) => {
-    depth = 0;
-    zone.classList.add('hidden');
-    if (!hasFiles(e)) return;
-    e.preventDefault();
-    if (connected) offerFiles([...e.dataTransfer.files]);
-  });
-})();
-
-// Sunum penceresi (başkasının paylaştığı ekran): yalnızca izleme, toplantı araçları gizli.
-if (isStageWindow()) document.body.classList.add('stage-view');
-
-// ---- ayarlar: açılır listeler gruplu düğme ----
-// Liste gizli kalır (değeri ve onchange'i olduğu gibi çalışır); düğmeler ona yazar. Kod listenin
-// değerini değiştirince (sel.value = ...) düğmeler de güncellenir.
-(function segmentSelects() {
-  const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
-  for (const sel of document.querySelectorAll('.vset-pop select')) {
-    const box = document.createElement('div');
-    box.className = 'seg';
-    box.setAttribute('role', 'group');
-    const sync = () => {
-      for (const b of box.children) {
-        const o = sel.options[b.dataset.i];
-        b.classList.toggle('on', o.selected);
-        b.setAttribute('aria-pressed', o.selected ? 'true' : 'false');
-        b.disabled = o.disabled;
-      }
-    };
-    [...sel.options].forEach((o, i) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.dataset.i = i;
-      b.textContent = o.dataset.s || o.textContent;
-      b.title = o.textContent;
-      b.onclick = (e) => {
-        e.preventDefault();
-        if (o.disabled || (o.selected && !box.classList.contains('off'))) return;
-        desc.set.call(sel, o.value);
-        sync();
-        sel.dispatchEvent(new Event('change', { bubbles: true }));
-      };
-      box.appendChild(b);
-    });
-    Object.defineProperty(sel, 'value', { configurable: true, get() { return desc.get.call(this); }, set(v) { desc.set.call(this, v); sync(); } });
-    sel.addEventListener('change', sync);
-    sel.classList.add('has-seg');
-    sel.after(box);
-    sync();
-    box._sync = sync;
-  }
-})();

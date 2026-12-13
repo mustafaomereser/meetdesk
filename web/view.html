@@ -92,6 +92,7 @@
           <label class="vrow col touch-only" id="rsSensRow"><span>Kaydırma hassasiyeti <b id="rsSensVal" class="mono">50</b></span>
             <input type="range" id="rsSens" min="1" max="100" step="1" value="50">
           </label>
+          <label class="vrow"><span>Oyun titreşimi</span><input type="checkbox" class="switch" id="rumSw" checked></label>
           <label class="vrow" title="Panoyu (kopyala/yapıştır) iki yönlü senkronize et"><span>Pano paylaşımı</span><input type="checkbox" class="switch" id="clipSync" checked></label>
           <div class="vgroup">Toplantı</div>
           <label class="vrow" title="Karşı bilgisayarın ekranı kararır; sen görmeye devam edersin"><span>Gizlilik modu</span><input type="checkbox" class="switch" id="privSw"></label>
@@ -237,5 +238,9 @@
   <div id="toast" class="toast"></div>
   <script src="rtc.js"></script>
   <script src="view.js"></script>
+  <script src="view-pad.js"></script>
+  <script src="view-ink.js"></script>
+  <script src="view-files.js"></script>
+  <script src="view-boot.js"></script>
 </body>
 </html>

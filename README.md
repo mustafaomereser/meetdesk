@@ -104,6 +104,8 @@ Open `Meetdesk.exe` (`Meetdesk.app` on macOS). The main window shows this comput
   - Only the handshake (one offer, one answer) passes through the rendezvous server.
   - If it cannot be established, the tunnel (WebSocket) is used.
   - The viewer's status line shows which one is in use (*Doğrudan* = direct, *Tünel* = tunnel).
+- **Comes back on its own:** If you move from Wi-Fi to mobile data or the network drops for a moment, the last picture stays on screen and the connection is retried for 2 minutes. No password or approval is asked again; chat, permissions and the virtual gamepad (40 s) are kept. This uses a random, one-time key handed out when the session starts (kept in memory only). Someone who was disconnected by the host, or who left, cannot come back this way.
+- **Stays awake:** While someone is connected the computer does not go to sleep on its own and its display stays on; the viewing phone's screen does not dim either (if the browser supports it).
 - **Multiple connections:** Each device opens in its own window and you can switch between them. You can **connect to a whole group or team at once**.
 
 ### Teams and groups
@@ -201,6 +203,7 @@ A friend can connect from a browser (phone or computer) and play the games on th
     - **Swipe (mouse):** The swipe is sent as relative mouse movement (mouse look in PC games); finger movement maps one-to-one to the camera and is not limited by the game's stick speed. With a Windows host.
     - **Swipe (stick):** Finger speed is converted into how far the right stick is pushed: the camera stops when the finger stops and turns back immediately when you reverse. After a flick the turn continues briefly (about 0.2 s at most), and touching again stops it at once. The turning speed is limited by the game's own stick sensitivity. Only for games played with a gamepad.
 - **Audio:** On a direct connection (even with game mode off), the sound playing on the computer (a copy of the Windows audio output, WASAPI) is encoded to Opus and sent over the WebRTC audio channel; it also keeps playing on the computer. Packets are sent with RED (each packet also carries a copy of the previous two, so packets lost on mobile data are recovered; browsers without RED get plain Opus). Audio is a separate stream, so the browser does not disturb it by trying to sync it to the video. To test a bad network, use a `-tags netsim` build with `RD_NETSIM="loss=0.02,jitter=30,stall=200,every=4000"`. Everyone connected shares a single capture and a single encoder. It can be turned off in the viewer's menu with *Bilgisayarın sesi* (nothing is sent while it is off). It is not sent to a viewer during a voice call (the call's voices play on the computer, which would cause an echo). Phone browsers start audio after the first touch. Not available on macOS yet.
+- **Rumble:** The game's rumble is passed on to the plugged-in controller; with the on-screen gamepad an Android phone vibrates itself (iPhone browsers do not allow it). Can be turned off under Settings > Game rumble (*Ayarlar > Oyun titreşimi*).
 - **Physical gamepad:** An Xbox or PlayStation controller plugged into the computer running the browser (the browser's "standard" layout) is read automatically. It is detected when you press a button.
 - **Rules:**
   - Each person gets their own virtual gamepad, 4 people at most.

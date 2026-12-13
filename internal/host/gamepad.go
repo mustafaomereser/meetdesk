@@ -20,10 +20,12 @@ const padTimeout = 2500 * time.Millisecond
 type padSlot struct {
 	mu    sync.Mutex
 	pad   *input.Pad
-	at    time.Time // son "pad" mesajı
-	zero  bool      // kola en son sıfır durumu gönderildi
-	retry time.Time // kol takılamadıysa bir sonraki deneme
-	err   string    // izleyiciye bildirilen son hata
+	at    time.Time   // son "pad" mesajı
+	zero  bool        // kola en son sıfır durumu gönderildi
+	retry time.Time   // kol takılamadıysa bir sonraki deneme
+	err   string      // izleyiciye bildirilen son hata
+	gone  bool        // oturum bitti: kol artık bu oturumun değil
+	rum   chan rumble // oyunun titreşimi (en yenisi; rumble.go)
 }
 
 func clampAxis(v int) int16 { return int16(min(max(v, -32768), 32767)) }
@@ -37,6 +39,10 @@ func (s *session) handlePad(ctx context.Context, m *message) {
 	}
 	g := &s.gp
 	g.mu.Lock()
+	if g.gone {
+		g.mu.Unlock()
+		return
+	}
 	g.at = time.Now()
 	var notify map[string]any
 	if g.pad == nil {
@@ -59,6 +65,7 @@ func (s *session) handlePad(ctx context.Context, m *message) {
 			return
 		}
 		g.pad, g.err = p, ""
+		p.OnRumble(g.rumble)
 		log.Printf("%s: sanal oyun kolu takıldı", s.name)
 		s.padEvent(true)
 		notify = map[string]any{"t": "padstat", "ok": true}
@@ -84,21 +91,55 @@ func (s *session) padReset() {
 	}
 }
 
-// padLoop, mesajlar kesilirse kolu sıfırlar; oturum bitince kolu çıkarır.
+// takePad, biten oturumdan kolu (sıfırlanmış olarak) alır.
+func (s *session) takePad() *input.Pad {
+	g := &s.gp
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	p := g.pad
+	g.pad, g.gone = nil, true
+	if p != nil {
+		p.OnRumble(nil)
+		if !g.zero {
+			p.Update(input.PadState{})
+		}
+	}
+	return p
+}
+
+func closePad(s *session, p *input.Pad) {
+	if p == nil {
+		return
+	}
+	p.Close()
+	log.Printf("%s: sanal oyun kolu çıkarıldı", s.name)
+	s.padEvent(false)
+}
+
+// givePad, kopup dönen kişiye bekletilen kolunu geri verir (oyun açısından kol hiç çıkmadı).
+func (s *Server) givePad(sess *session, e *resumeEntry) {
+	s.mu.Lock()
+	p := e.pad
+	e.pad = nil
+	s.mu.Unlock()
+	if p == nil {
+		return
+	}
+	g := &sess.gp
+	g.mu.Lock()
+	g.pad, g.zero, g.at = p, true, time.Now()
+	g.mu.Unlock()
+	p.OnRumble(g.rumble)
+	if s.OnPad != nil {
+		s.OnPad(e.padUser, e.name, false)
+	}
+	sess.padEvent(true)
+}
+
+// padLoop, mesajlar kesilirse kolu sıfırlar (kolu oturum sonunda Server.park alır).
 func (s *session) padLoop(ctx context.Context) {
 	t := time.NewTicker(500 * time.Millisecond)
 	defer t.Stop()
-	defer func() {
-		g := &s.gp
-		g.mu.Lock()
-		if g.pad != nil {
-			g.pad.Close()
-			g.pad = nil
-			log.Printf("%s: sanal oyun kolu çıkarıldı", s.name)
-			s.padEvent(false)
-		}
-		g.mu.Unlock()
-	}()
 	for {
 		select {
 		case <-ctx.Done():

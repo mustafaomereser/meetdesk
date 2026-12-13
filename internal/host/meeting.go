@@ -752,13 +752,10 @@ func (s *Server) sendMeetingState(ctx context.Context, sess *session) {
 
 // KickGuests, toplantı anahtarıyla bağlanmış herkesin bağlantısını keser (paylaşım bitti).
 func (s *Server) KickGuests() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, m := range s.sessions {
-		if m.sess != nil && m.sess.guest {
-			m.cancel()
-		}
-	}
+	go func() {
+		s.endAll("Ekran paylaşımı bitti.", func(m *member) bool { return m.sess != nil && m.sess.guest })
+		s.dropResumes(func(e *resumeEntry) bool { return e.guestKey != "" })
+	}()
 }
 
 // SetSpeaking, sesli görüşmede o an konuşanları herkese bildirir (0: bu bilgisayarın başındaki

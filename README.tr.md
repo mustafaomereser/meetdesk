@@ -102,6 +102,8 @@ sequenceDiagram
   - Buluşma sunucusundan yalnızca el sıkışma (bir teklif, bir yanıt) geçer.
   - Kurulamazsa tünel (WebSocket) kullanılır.
   - İzleme penceresinin durum satırında hangisinin kullanıldığı yazar ("Doğrudan" / "Tünel").
+- **Kopunca kendiliğinden döner:** Wi-Fi'dan mobil veriye geçiş ya da kısa bir kesintide son görüntü ekranda kalır, bağlantı 2 dakika boyunca yeniden denenir. Şifre ya da onay yeniden sorulmaz; sohbet, izinler ve sanal oyun kolu (40 sn) korunur. Bunun için oturum başında rastgele, tek kullanımlık bir anahtar verilir (yalnızca bellekte durur). Bağlantısı kesilen ya da ayrılan kişi bu yolla dönemez.
+- **Bağlıyken uyumaz:** Biri bağlıyken bilgisayar kendiliğinden uykuya geçmez ve ekranı kapanmaz; izleyen telefonun ekranı da kararmaz (tarayıcı destekliyorsa).
 - **Birden fazla bağlantı:** Her cihaz ayrı bir pencerede açılır, aralarında geçiş yapılabilir. Bir gruba ya da takıma **toplu bağlanılabilir**.
 
 ### Takımlar ve gruplar
@@ -199,6 +201,7 @@ Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardak
     - **Parmakla kaydır (fare):** Kaydırma göreli fare hareketi olarak gider (PC oyunlarında fareyle bakma); parmak hareketi birebir kameraya geçer, oyunun çubuk hız sınırına takılmaz. Windows'ta.
     - **Parmakla kaydır (çubuk):** Parmağın hızı sağ çubuğun itilme miktarına çevrilir: parmak durunca kamera durur, ters yöne çekince hemen döner. Fırlatıp bırakınca dönüş kısa bir süre (en çok 0,2 sn kadar) sürer; yeniden dokununca hemen durur. Dönüş hızının üst sınırı oyunun kendi çubuk hassasiyetidir. Yalnızca kolla oynanan oyunlar için.
 - **Ses:** Doğrudan bağlantıda (oyun modu açık olmasa da) bilgisayarda çalan ses (Windows ses çıkışının kopyası, WASAPI) Opus'a kodlanıp WebRTC ses kanalıyla gider; bilgisayarda da duyulmaya devam eder. Paketler RED ile gider (her paket önceki ikisinin kopyasını da taşır; mobil veride kaybolan paketler kopyadan geri gelir, RED desteklemeyen tarayıcıya düz Opus). Ses ayrı bir akıştır, tarayıcı onu görüntüye eşlemeye çalışıp bozmaz. Kötü ağ denemesi için `-tags netsim` derlemesi ve `RD_NETSIM="loss=0.02,jitter=30,stall=200,every=4000"`. Bağlı herkese tek yakalama ve tek kodlayıcı paylaştırılır. İzleyicide menüde "Bilgisayarın sesi" ile kapatılabilir (kapalıyken hiç gönderilmez). Sesli görüşme sürerken o izleyiciye gelmez (görüşmedeki sesler bilgisayarda çaldığından yankı olurdu). Telefon tarayıcıları sesi ilk dokunuştan sonra başlatır. macOS'ta henüz yok.
+- **Titreşim:** Oyunun titreşimi takılı kola iletilir; ekran üstü kolda Android telefonun kendisi titrer (iPhone tarayıcısı buna izin vermez). Ayarlar > Oyun titreşimi ile kapatılır.
 - **Gerçek kol:** Tarayıcının bağlı olduğu bilgisayara takılı Xbox ya da PlayStation kolu (tarayıcının "standard" düzeni) kendiliğinden okunur. Bir düğmeye basınca algılanır.
 - **Kurallar:**
   - Her bağlanan kişiye ayrı bir sanal kol takılır, en fazla 4 kişi.

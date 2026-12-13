@@ -431,6 +431,9 @@ body.drawing canvas.ink { pointer-events: auto; cursor: crosshair; }
   background: var(--bg); color: var(--muted); font-size: 15px; padding: 24px; text-align: center;
 }
 .overlay.err { color: var(--bad); }
+.overlay { flex-direction: column; gap: 16px; z-index: 6; }
+.overlay.err { z-index: 41; } /* oyun kolunun da üstünde: düğmesine basılabilsin */
+.overlay.over { background: rgba(17, 17, 19, .72); color: var(--text); } /* yeniden bağlanırken son görüntü arkada kalır */
 
 body.fs .vbar {
   position: fixed; top: 0; left: 50%; max-width: calc(100% - 24px);

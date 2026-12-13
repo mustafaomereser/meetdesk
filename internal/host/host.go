@@ -81,6 +81,8 @@ type Server struct {
 	Guest func(pw string) bool
 	// OnStage, toplantıda biri ekranını açınca/kapatınca çağrılır (id boş: bitti).
 	OnStage func(id, name string)
+	// OnIdle, kimse bağlı kalmayınca (kopup dönmesi beklenen de yoksa) çağrılır.
+	OnIdle func()
 	// Video, H.264 için ffmpeg hazırsa yolunu ve kodlayıcıyı döner (nil olabilir).
 	Video VideoInfo
 	// Concurrent, "aynı anda kullanım" (simülasyon modu) açıksa true döner (nil olabilir).
@@ -100,8 +102,9 @@ type Server struct {
 	chatLog    []ChatMsg // toplantının sohbet geçmişi (herkes çıkınca silinir)
 	fails      int
 	lockUntil  time.Time
-	unauthed   int // henüz şifresini göndermemiş bağlantı sayısı
-	rtcPending int // el sıkışmadaki WebRTC bağlantıları
+	unauthed   int                     // henüz şifresini göndermemiş bağlantı sayısı
+	resumes    map[string]*resumeEntry // kopanların dönüş anahtarları (resume.go)
+	rtcPending int                     // el sıkışmadaki WebRTC bağlantıları
 	lastReq    time.Time
 }
 
@@ -166,25 +169,26 @@ type Perms struct {
 }
 
 type message struct {
-	T     string          `json:"t"`
-	Pw    string          `json:"pw,omitempty"`
-	X     int             `json:"x,omitempty"`
-	Y     int             `json:"y,omitempty"`
-	B     int             `json:"b,omitempty"`
-	D     bool            `json:"d,omitempty"`
-	DX    int             `json:"dx,omitempty"`
-	DY    int             `json:"dy,omitempty"`
-	C     string          `json:"c,omitempty"`
-	V     int             `json:"v,omitempty"`
-	I     int             `json:"i,omitempty"`
-	H264  bool            `json:"h264,omitempty"`
-	Codec string          `json:"codec,omitempty"`
-	TS    float64         `json:"ts,omitempty"`
-	Text  string          `json:"text,omitempty"`
-	Name  string          `json:"name,omitempty"`
-	Ch    string          `json:"ch,omitempty"`    // tuşun ürettiği karakter (simülasyon modu için)
-	RTC   json.RawMessage `json:"rtc,omitempty"`   // sesli görüşme sinyali (WebRTC)
-	Caret bool            `json:"caret,omitempty"` // dokunmatik: bu tıklamadan sonra yazı alanı kontrolü iste
+	T      string          `json:"t"`
+	Pw     string          `json:"pw,omitempty"`
+	Resume string          `json:"resume,omitempty"` // kopan bağlantıya dönüş anahtarı (resume.go)
+	X      int             `json:"x,omitempty"`
+	Y      int             `json:"y,omitempty"`
+	B      int             `json:"b,omitempty"`
+	D      bool            `json:"d,omitempty"`
+	DX     int             `json:"dx,omitempty"`
+	DY     int             `json:"dy,omitempty"`
+	C      string          `json:"c,omitempty"`
+	V      int             `json:"v,omitempty"`
+	I      int             `json:"i,omitempty"`
+	H264   bool            `json:"h264,omitempty"`
+	Codec  string          `json:"codec,omitempty"`
+	TS     float64         `json:"ts,omitempty"`
+	Text   string          `json:"text,omitempty"`
+	Name   string          `json:"name,omitempty"`
+	Ch     string          `json:"ch,omitempty"`    // tuşun ürettiği karakter (simülasyon modu için)
+	RTC    json.RawMessage `json:"rtc,omitempty"`   // sesli görüşme sinyali (WebRTC)
+	Caret  bool            `json:"caret,omitempty"` // dokunmatik: bu tıklamadan sonra yazı alanı kontrolü iste
 	// Ekrana çizim
 	K    int    `json:"k,omitempty"`    // çizgi numarası (izleyiciye göre)
 	Tool string `json:"tool,omitempty"` // pen | laser
@@ -254,7 +258,9 @@ func (s *Server) Handler() http.Handler {
 		}
 	}
 	mux.HandleFunc("GET /{$}", page("view.html", "text/html; charset=utf-8"))
-	mux.HandleFunc("GET /view.js", page("view.js", "text/javascript; charset=utf-8"))
+	for _, js := range []string{"view.js", "view-pad.js", "view-ink.js", "view-files.js", "view-boot.js"} {
+		mux.HandleFunc("GET /"+js, page(js, "text/javascript; charset=utf-8"))
+	}
 	mux.HandleFunc("GET /style.css", page("style.css", "text/css; charset=utf-8"))
 	mux.HandleFunc("GET /rtc.js", page("rtc.js", "text/javascript; charset=utf-8"))
 	mux.HandleFunc("GET /titlebar.js", page("titlebar.js", "text/javascript; charset=utf-8"))
@@ -316,7 +322,10 @@ type member struct {
 	sess   *session
 	name   string
 	remote string
-	color  string // kişiye atanan renk (çizim, işaret, sohbet)
+	color  string        // kişiye atanan renk (çizim, işaret, sohbet)
+	done   chan struct{} // oturum bütünüyle bitti
+	ended  bool          // bağlantısı bilerek kesildi: geri dönemez
+	resume *resumeEntry
 }
 
 // palette: bağlanan kişilere sırayla atanan renkler.
@@ -380,23 +389,24 @@ func (s *Server) live() map[int]*session {
 }
 
 // Kick tüm oturumları sonlandırır.
-func (s *Server) Kick() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, m := range s.sessions {
-		m.cancel()
-	}
+func (s *Server) Kick() { s.KickAll("Bağlantın karşı taraftan kesildi.") }
+
+// KickAll tüm oturumları, bağlananlara nedenini söyleyerek sonlandırır.
+func (s *Server) KickAll(msg string) {
+	s.endAll(msg, nil)
+	s.dropResumes(nil)
 }
 
 // KickSession, tek bir kişinin bağlantısını keser.
 func (s *Server) KickSession(sid int) bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if m := s.sessions[sid]; m != nil {
-		m.cancel()
-		return true
+	m := s.sessions[sid]
+	s.mu.Unlock()
+	if m == nil {
+		return false
 	}
-	return false
+	s.end(m, "Bağlantın karşı taraftan kesildi.")
+	return true
 }
 
 // SetDraw, tek bir kişinin çizim/işaret iznini açar ya da kapatır (genel ayardan bağımsız).
@@ -548,14 +558,33 @@ func (s *Server) serve(c Conn, remote string) {
 		s.leaveAuth()
 		return
 	}
+	// Kopan bağlantıya dönüş: anahtar 256 bit rastgele ve tek kullanımlık, şifre ve onay sorulmaz.
+	var back *resumeEntry
+	if m.Resume != "" {
+		s.leaveAuth()
+		if back = s.takeResume(m.Resume); back == nil {
+			wctx, wcancel := context.WithTimeout(ctx, 5*time.Second)
+			c.WriteJSON(wctx, map[string]string{"t": "err", "code": "resume", "msg": "Bağlantının süresi doldu. Yeniden bağlan."})
+			wcancel()
+			c.Close("")
+			return
+		}
+		defer s.dropPad(back) // oturum başlamadan vazgeçilirse kol takılı kalmasın
+	}
 	// Şifresiz bağlantı = istek: karşı tarafta "Kabul et / Reddet" çıkar.
 	// Şifreyle (tek kullanımlık ya da sabit) gelen doğrudan bağlanır.
-	request := m.Pw == ""
+	request := m.Pw == "" && back == nil
 	var ok, locked bool
 	// Toplantı anahtarıyla gelen (bu bilgisayar ekranını toplantıda paylaşıyor): onaysız,
 	// yalnızca izleme.
-	guest := !request && s.Guest != nil && s.Guest(m.Pw)
-	if guest {
+	guestKey := ""
+	if back != nil {
+		guestKey = back.guestKey
+	} else if !request && s.Guest != nil && s.Guest(m.Pw) {
+		guestKey = m.Pw
+	}
+	guest := guestKey != ""
+	if guest || back != nil {
 		ok = true
 	} else if !request {
 		ok, _, locked = s.tryAuth(m.Pw)
@@ -564,8 +593,13 @@ func (s *Server) serve(c Conn, remote string) {
 		log.Printf("hatalı şifre denemesi: %s", remote)
 		time.Sleep(time.Second) // bu bağlantı şifre aşaması kotasını tutmaya devam eder
 	}
-	s.leaveAuth()
+	if back == nil {
+		s.leaveAuth()
+	}
 	name = cleanName(m.Name)
+	if back != nil {
+		name = back.name
+	}
 	if name == "" {
 		name = "Uzak kullanıcı"
 	}
@@ -593,8 +627,12 @@ func (s *Server) serve(c Conn, remote string) {
 		}
 	}
 
-	sid, full := s.claim(cancel, name, remote)
-	if full {
+	color := ""
+	if back != nil {
+		color = back.color
+	}
+	sid, mb := s.claim(cancel, name, remote, color)
+	if mb == nil {
 		if s.maxViewers() <= 1 {
 			sendErr(ctx, c, "Bu bilgisayara şu anda başka biri bağlı.")
 		} else {
@@ -630,25 +668,28 @@ func (s *Server) serve(c Conn, remote string) {
 	if guest {
 		sess.noControl.Store(true)
 	}
+	if back != nil {
+		sess.noControl.Store(back.noControl)
+		sess.drawSet.Store(back.drawSet)
+		s.givePad(sess, back)
+	}
 	if s.OnRTC != nil {
 		sess.onRTC = func(msg json.RawMessage) { s.OnRTC(sid, msg) }
 	}
 	s.mu.Lock()
-	if mb := s.sessions[sid]; mb != nil {
-		mb.sess = sess
-	}
+	mb.sess = sess
 	s.mu.Unlock()
 	if s.OnSession != nil {
 		s.OnSession(sid, remote, name, true)
 		defer s.OnSession(sid, remote, name, false)
 	}
+	defer s.park(sess, mb) // OnSession(false) ve release'den önce: dönüşü bekleniyor mu bilinsin
+	s.issueResume(ctx, sess, mb, guestKey)
 	s.sendPeople()
 	defer func() {
 		// Ayrılan kişi listeden düşsün, kalanlara güncel liste gitsin.
 		s.mu.Lock()
-		if mb := s.sessions[sid]; mb != nil {
-			mb.sess = nil
-		}
+		mb.sess = nil
 		s.mu.Unlock()
 		s.filesGone(sess)
 		s.sessionGone(sid)
@@ -656,7 +697,9 @@ func (s *Server) serve(c Conn, remote string) {
 	}()
 	s.ink.replay(ctx, sess)
 	s.sendMeetingState(ctx, sess)
-	if request {
+	if back != nil {
+		log.Printf("koptuğu yerden devam ediyor: %s", remote)
+	} else if request {
 		log.Printf("bağlantı isteği kabul edildi: %s", remote)
 	} else {
 		log.Printf("şifreyle bağlanıldı: %s", remote)
@@ -683,33 +726,35 @@ func (s *Server) maxViewers() int {
 	return min(max(s.MaxViewers(), 1), 30)
 }
 
-// claim, yeni bir kişi için yer ayırır; yer yoksa full=true.
-func (s *Server) claim(cancel context.CancelFunc, name, remote string) (sid int, full bool) {
+// claim, yeni bir kişi için yer ayırır; yer yoksa nil döner. color boşsa yeni renk seçilir.
+func (s *Server) claim(cancel context.CancelFunc, name, remote, color string) (sid int, mb *member) {
 	limit := s.maxViewers()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.sessions) >= limit {
-		return 0, true
+		return 0, nil
 	}
 	if s.sessions == nil {
 		s.sessions = map[int]*member{}
 	}
 	s.nextSID++
-	s.sessions[s.nextSID] = &member{cancel: cancel, name: name, remote: remote, color: s.pickColor()}
-	return s.nextSID, false
+	if color == "" {
+		color = s.pickColor()
+	}
+	mb = &member{cancel: cancel, name: name, remote: remote, color: color, done: make(chan struct{})}
+	s.sessions[s.nextSID] = mb
+	return s.nextSID, mb
 }
 
 func (s *Server) release(sid int) {
 	s.mu.Lock()
+	m := s.sessions[sid]
 	delete(s.sessions, sid)
-	empty := len(s.sessions) == 0
 	s.mu.Unlock()
-	if empty {
-		s.ClearInk() // herkes çıkınca ekrandaki çizimler de silinir
-		s.mu.Lock()
-		s.chatLog = nil
-		s.mu.Unlock()
+	if m != nil {
+		close(m.done)
 	}
+	s.idleCheck() // herkes çıkınca (dönmesi beklenen de yoksa) çizimler ve sohbet silinir
 }
 
 // gameMode, oyun modunun açık olup olmadığını döner (srv nil olabilir: testler).

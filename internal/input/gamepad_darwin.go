@@ -19,5 +19,6 @@ func NewPad() (*Pad, error)          { return nil, ErrNoPadDriver }
 
 type Pad struct{}
 
-func (p *Pad) Update(PadState) error { return ErrNoPadDriver }
-func (p *Pad) Close()                {}
+func (p *Pad) Update(PadState) error           { return ErrNoPadDriver }
+func (p *Pad) OnRumble(func(big, small uint8)) {}
+func (p *Pad) Close()                          {}

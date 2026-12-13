@@ -205,7 +205,7 @@ func (s *Server) HandleOffer(offer string) (string, error) {
 		}
 		go func() {
 			s.serve(d, remote)
-			d.shut()
+			d.Close("") // son mesaj (ör. bağlantının kesilme nedeni) yola çıksın
 		}()
 	}
 	pc.OnDataChannel(func(dc *webrtc.DataChannel) {

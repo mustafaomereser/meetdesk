@@ -248,7 +248,7 @@ func New(o Options) *App {
 		Video: a.videoInfo, Concurrent: a.concurrent, Perms: a.permissions,
 		Browser: a.browserAllowed, WebFS: web.FS, OnRTC: a.pushRTC, MaxViewers: a.maxViewers,
 		OnChat: a.onChat, OnAsk: a.onAsk, OnFile: a.onFile, OnFileProgress: a.onFileProgress, OnFiles: a.onFiles, AutoFiles: a.autoFiles, OnPrivacy: a.onPrivacy, FileDir: fileDir,
-		Guest: a.isMeetingKey, PasswordOnly: a.passwordOnly, OnStage: a.onStage, GameMode: a.gameMode, OnPad: a.onPad, Displays: a.filterDisplays,
+		Guest: a.isMeetingKey, PasswordOnly: a.passwordOnly, OnStage: a.onStage, GameMode: a.gameMode, OnPad: a.onPad, Displays: a.filterDisplays, OnIdle: a.onIdle,
 	}
 	a.peers.load(o.DataDir)
 	if sysutil.PermissionsNeeded() {
@@ -346,7 +346,7 @@ func (a *App) Run() error {
 	if a.browser != nil {
 		closeBrowser(a.browser)
 	}
-	a.host.Kick()
+	a.host.KickAll("Karşı bilgisayarda Meetdesk kapatıldı.")
 	a.host.UnshareFile("") // paylaşılan dosyaların geçici kopyaları silinsin
 	cancel()
 	select {
@@ -420,11 +420,24 @@ func (a *App) onSession(sid int, remote, name string, active bool) {
 		}
 		s.Sessions = out
 		after = len(out)
-		if len(out) == 0 {
-			s.Chat = nil // toplantı bitti
-		}
 	})
 	a.sessionsChanged(before, after)
+}
+
+// onIdle: kimse bağlı değil, kopup dönmesi beklenen de yok. Toplantı bitti.
+func (a *App) onIdle() {
+	a.update(func(s *State) {
+		if len(s.Sessions) == 0 {
+			s.Chat = nil
+		}
+	})
+	sysutil.KeepAwake(a.sessionCount() > 0)
+}
+
+func (a *App) sessionCount() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return len(a.st.Sessions)
 }
 
 // setSessionControl, tek bir kişinin fare/klavye iznini değiştirir.
@@ -1270,6 +1283,9 @@ func (a *App) showPanel() {
 
 // sessionsChanged: biri bağlanınca panel açılır, herkes çıkınca kapanır.
 func (a *App) sessionsChanged(before, after int) {
+	if after > 0 {
+		sysutil.KeepAwake(true) // bağlıyken bilgisayar uyumasın, ekranı kapanmasın (onIdle bırakır)
+	}
 	if after == 0 && before > 0 {
 		// Görüntü tamponları (kare başına ~8 MB) bırakıldı: kullanılmayan bellek sisteme geri verilsin.
 		time.AfterFunc(20*time.Second, func() {
