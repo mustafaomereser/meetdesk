@@ -16,7 +16,15 @@ import (
 
 func init() { runtime.LockOSThread() }
 
-func TestMain(m *testing.M) { RunMain(func() { os.Exit(m.Run()) }) }
+func TestMain(m *testing.M) {
+	RunMain(func() {
+		select { // AppKit ana iş parçacığında hazır olsun
+		case <-mainReadyCh:
+		case <-time.After(10 * time.Second):
+		}
+		os.Exit(m.Run())
+	})
+}
 
 // redWindow: Cocoa koordinatında (sol alt) kırmızı, her şeyin üstünde bir pencere.
 func redWindow(x, y, w, h float64, sharing int) uintptr {
