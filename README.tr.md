@@ -225,6 +225,10 @@ Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardak
 - **macOS:** Sanal kol yok (bağlanan kişiye "desteklenmiyor" bildirilir). Oyun modunun görüntü ayarları çalışır.
 
 ### Diğer
+- **Dil:** Türkçe ve İngilizce.
+  - Uygulama sistemin diliyle açılır; Ayarlar > Genel > Dil'den değiştirilir.
+  - İzleme sayfası tarayıcının diliyle açılır; izleme ekranındaki ayar menüsünden değiştirilir.
+  - Adlar, sohbet mesajları ve dosya adları çevrilmez.
 - **Bildirim alanı simgesi** (Windows):
   - Ana pencere kapanınca uygulama arka planda bağlantı almaya devam eder.
   - Simgeye sağ tıklayınca menü açılır.
@@ -276,7 +280,7 @@ Bağlantı şeması için [Bağlantı nasıl kuruluyor?](#bağlantı-nasıl-kuru
 | `internal/hub` | Buluşma sunucusu istemcisi (tek kalıcı bağlantı, takım işlemleri) |
 | `internal/app` | Durum, ayarlar, yerel API, cihaz listesi, güncelleme |
 | `server/` | Buluşma sunucusu (Cloudflare Worker) |
-| `web/` | Gömülü arayüz: ana pencere ve izleme penceresi |
+| `web/` | Gömülü arayüz: ana pencere ve izleme penceresi; `i18n.js` + `i18n-en.js` çevirir (anahtar Türkçe metindir) |
 
 ## Bilinen sınırlar
 

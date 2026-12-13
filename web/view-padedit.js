@@ -4,11 +4,11 @@
 // Her düzen yalnızca varsayılandan farkları tutar: { düğme: {x, y, s, off} } (birimler PAD_LAYOUT
 // ile aynı). Düzenler bu cihazda saklanır; oyun başına bir tane yapılabilir.
 
-const LAY_MAIN = 'Standart';
+const LAY_MAIN = L('Standart');
 const LAY_NAMES = {
-  lt: 'LT', lb: 'LB', rb: 'RB', rt: 'RT', up: 'Yukarı', down: 'Aşağı', left: 'Sol', right: 'Sağ',
-  y: 'Y', a: 'A', x: 'X', b: 'B', ls: 'Sol çubuk', rs: 'Sağ çubuk', l3: 'L3', r3: 'R3',
-  fill: 'Ekran oranı', back: 'Back', hide: 'Kolu gizle', start: 'Start', snd: 'Ses', menu: 'Menü',
+  lt: 'LT', lb: 'LB', rb: 'RB', rt: 'RT', up: L('Yukarı'), down: L('Aşağı'), left: L('Sol'), right: L('Sağ'),
+  y: 'Y', a: 'A', x: 'X', b: 'B', ls: L('Sol çubuk'), rs: L('Sağ çubuk'), l3: 'L3', r3: 'R3',
+  fill: L('Ekran oranı'), back: L('Back'), hide: L('Kolu gizle'), start: L('Start'), snd: L('Ses'), menu: L('Menü'),
 };
 const LAY_KEEP = new Set(['menu', 'hide']); // gizlenirse koldan çıkılamaz
 const LAY_MIN = 6, LAY_MAX = 50;
@@ -59,7 +59,7 @@ $('padDelBtn').onclick = () => {
   const name = lay.cur;
   delete lay.list[name];
   useLayout(LAY_MAIN);
-  toast(`"${name}" düzeni silindi`);
+  toast(L("\"{0}\" düzeni silindi", name));
 };
 $('padNewBtn').onclick = () => {
   $('padNewForm').classList.toggle('hidden');
@@ -69,7 +69,7 @@ $('padNewForm').onsubmit = (e) => {
   e.preventDefault();
   const name = $('padNewName').value.trim().slice(0, 24);
   if (!name) return;
-  if (Object.hasOwn(lay.list, name) || name === '__proto__') { toast('Bu adda bir düzen var.'); return; }
+  if (Object.hasOwn(lay.list, name) || name === '__proto__') { toast(L('Bu adda bir düzen var.')); return; }
   lay.list[name] = structuredClone(lay.list[lay.cur]); // açık olan düzenin kopyasıyla başlar
   $('padNewName').value = '';
   $('padNewName').blur();
@@ -107,12 +107,12 @@ function select(k) {
   edit.sel = k;
   for (const [n, el] of Object.entries(ctlEls)) el.classList.toggle('sel', n === k);
   const c = k && layOf(k);
-  $('peName').textContent = k ? LAY_NAMES[k] + (c.off ? ' (gizli)' : '') : 'Taşımak için sürükle, boyut için dokun';
+  $('peName').textContent = k ? LAY_NAMES[k] + (c.off ? ' (gizli)' : '') : L('Taşımak için sürükle, boyut için dokun');
   $('peMinus').disabled = !k || c.s <= LAY_MIN;
   $('pePlus').disabled = !k || c.s >= LAY_MAX;
   $('peHide').disabled = !k || LAY_KEEP.has(k);
-  $('peHide').textContent = c && c.off ? 'Göster' : 'Gizle';
-  $('peReset').textContent = k ? 'Sıfırla' : 'Hepsini sıfırla';
+  $('peHide').textContent = c && c.off ? L('Göster') : L('Gizle');
+  $('peReset').textContent = k ? L('Sıfırla') : L('Hepsini sıfırla');
 }
 function change(k, d) {
   const c = layOf(k), r = (v) => Math.round(v * 10) / 10;
@@ -159,6 +159,6 @@ $('peReset').onclick = () => {
   select(k);
 };
 $('peCancel').onclick = () => endPadEdit(false);
-$('peSave').onclick = () => { endPadEdit(true); toast(`Düzen kaydedildi: ${lay.cur}`); };
+$('peSave').onclick = () => { endPadEdit(true); toast(L("Düzen kaydedildi: {0}", lay.cur)); };
 applyLayout();
 renderLayouts();

@@ -5,6 +5,8 @@ package app
 import (
 	"sync"
 
+	"remotedesk/internal/i18n"
+
 	"remotedesk/internal/desktop"
 )
 
@@ -29,7 +31,7 @@ func openPanel(url, dataDir string) {
 	}
 	panelMu.Unlock()
 	var me uintptr
-	w, ok := desktop.OpenPanelWindow(url, AppName+" · Oturum", 360, 560, func() {
+	w, ok := desktop.OpenPanelWindow(url, AppName+" · "+i18n.T("Oturum"), 360, 560, func() {
 		panelMu.Lock()
 		if panelWin == me {
 			panelWin = 0
@@ -72,8 +74,8 @@ func panelOpen() bool {
 
 func viewerDataDir(dataDir string) string { return "" }
 
-// trayWhere: bildirimlerde simgenin yeri.
-const trayWhere = "menü çubuğundaki"
+// bgNote: pencere kapanınca arka planda çalıştığını söyleyen bildirim.
+const bgNote = "Bağlantı almaya devam ediyor. Açmak ya da çıkmak için menü çubuğundaki simgeyi kullan."
 
 // setQuitHook: Cmd+Q uygulamayı tamamen kapatsın (pencereyi kapatmak yalnızca arka plana alır).
 func setQuitHook(f func()) { desktop.QuitApp = f }

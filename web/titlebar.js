@@ -24,7 +24,7 @@
     const b = document.querySelector('.winctl [data-w="max"]');
     if (b) {
       b.innerHTML = st === 'max' ? ICON.restore : ICON.max;
-      b.title = st === 'max' ? 'Önceki boyut' : 'Büyüt';
+      b.title = st === 'max' ? L('Önceki boyut') : L('Büyüt');
     }
   };
 
@@ -37,9 +37,9 @@
     // Sağ alttaki oturum paneli: yalnızca kapat (bildirim alanı simgesinden yeniden açılır).
     const panel = new URLSearchParams(location.search).get('panel') === '1';
     ctl.innerHTML = panel
-      ? `<button type="button" data-w="close" class="close" title="Kapat (saatin yanındaki simgeden yeniden açılır)">${ICON.close}</button>`
-      : `<button type="button" data-w="min" title="Simge durumuna küçült">${ICON.min}</button>` +
-        `<button type="button" data-w="max" title="Büyüt">${ICON.max}</button>` +
+      ? L("<button type=\"button\" data-w=\"close\" class=\"close\" title=\"Kapat (saatin yanındaki simgeden yeniden açılır)\">{0}</button>", ICON.close)
+      : L("<button type=\"button\" data-w=\"min\" title=\"Simge durumuna küçült\">{0}</button>", ICON.min) +
+        L("<button type=\"button\" data-w=\"max\" title=\"Büyüt\">{0}</button>", ICON.max) +
         `<button type="button" data-w="close" class="close" title="Kapat">${ICON.close}</button>`;
     ctl.addEventListener('click', (e) => {
       const b = e.target.closest('button');

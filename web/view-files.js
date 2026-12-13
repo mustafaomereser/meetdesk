@@ -21,25 +21,25 @@ function fmtBytes(n) {
 }
 function fmtLeft(sec) {
   if (!isFinite(sec) || sec <= 0) return '';
-  if (sec < 60) return Math.ceil(sec) + ' sn kaldı';
+  if (sec < 60) return Math.ceil(sec) + L(' sn kaldı');
   const m = Math.floor(sec / 60), x = Math.round(sec % 60);
-  return m < 60 ? `${m} dk ${x} sn kaldı` : `${Math.floor(m / 60)} sa ${m % 60} dk kaldı`;
+  return m < 60 ? L("{0} dk {1} sn kaldı", m, x) : L("{0} sa {1} dk kaldı", Math.floor(m / 60), m % 60);
 }
 // x: null (gizle) ya da { dir: 'out'|'in', name, done, total, rate (bayt/ms), cancel }
 function xferShow(x) {
   const box = $('xfer');
   if (!x) { box.classList.add('hidden'); xferCancel = null; return; }
   if (!box.firstChild) {
-    box.innerHTML = '<div class="xf-top"><span class="xf-title"></span><button type="button" class="xf-x" title="İptal et" aria-label="Aktarımı iptal et">✕</button></div><div class="xf-bar"><i></i></div><div class="xf-sub"></div>';
+    box.innerHTML = L('<div class="xf-top"><span class="xf-title"></span><button type="button" class="xf-x" title="İptal et" aria-label="Aktarımı iptal et">✕</button></div><div class="xf-bar"><i></i></div><div class="xf-sub"></div>');
     box.querySelector('.xf-x').onclick = () => { if (xferCancel) xferCancel(); };
   }
   xferCancel = x.cancel || null;
   const pct = x.total ? Math.min(100, (x.done / x.total) * 100) : 0;
-  box.querySelector('.xf-title').textContent = (x.dir === 'out' ? 'Gönderiliyor: ' : 'Alınıyor: ') + x.name;
+  box.querySelector('.xf-title').textContent = (x.dir === 'out' ? L('Gönderiliyor: ') : L('Alınıyor: ')) + x.name;
   box.querySelector('.xf-bar i').style.width = pct.toFixed(1) + '%';
   const parts = [`${fmtBytes(x.done)} / ${fmtBytes(x.total)}`];
   if (x.rate > 0) parts.push(fmtBytes(x.rate * 1000) + '/sn', fmtLeft((x.total - x.done) / x.rate / 1000));
-  if (x.dir === 'out' && xferQueued > 0) parts.push(`sırada ${xferQueued} dosya`);
+  if (x.dir === 'out' && xferQueued > 0) parts.push(L("sırada {0} dosya", xferQueued));
   box.querySelector('.xf-sub').textContent = parts.filter(Boolean).join(' · ');
   box.classList.remove('hidden');
 }
@@ -68,7 +68,7 @@ function unb64(s) {
 // Dosyanın içeriğini gönderir; tamamlandıysa true döner.
 async function sendFile(file, extra) {
   if (!connected) return false;
-  if (!filesAllowed) { toast('Karşı taraf dosya almayı kapatmış.'); return false; }
+  if (!filesAllowed) { toast(L('Karşı taraf dosya almayı kapatmış.')); return false; }
   const fid = 'v' + (++fseq), at = ws;
   const alive = () => connected && ws === at; // kopup dönüldüyse bu aktarım eski bağlantıda kaldı
   const o = { file, sent: 0, acked: -1, err: null, wake: null };
@@ -76,9 +76,9 @@ async function sendFile(file, extra) {
   const wait = () => new Promise((r) => { o.wake = r; setTimeout(r, 1000); });
   let rate = 0; // bayt/ms (kayan ortalama)
   const meter = rateMeter();
-  const cancel = () => { o.err = 'İptal edildi.'; if (o.wake) o.wake(); };
+  const cancel = () => { o.err = L('İptal edildi.'); if (o.wake) o.wake(); };
   send(Object.assign({ t: 'fs', fid, name: file.name, size: file.size }, extra || {}));
-  xferShow({ dir: 'out', name: file.name, done: 0, total: file.size, rate: 0, cancel: () => { o.err = 'İptal edildi.'; if (o.wake) o.wake(); } });
+  xferShow({ dir: 'out', name: file.name, done: 0, total: file.size, rate: 0, cancel: () => { o.err = L('İptal edildi.'); if (o.wake) o.wake(); } });
   // İlk onay (alıcı hazır) beklenir
   for (let i = 0; i < 30 && o.acked < 0 && !o.err && alive(); i++) await wait();
   try {
@@ -102,11 +102,11 @@ async function sendFile(file, extra) {
     for (let i = 0; i < 60 && !o.done && !o.err && alive(); i++) await wait();
     if (o.err) throw new Error(o.err);
     if (!alive() && !o.done) throw new Error('Bağlantı koptu.');
-    toast(`Gönderildi: ${file.name}`);
+    toast(L("Gönderildi: {0}", file.name));
     return true;
   } catch (err) {
     if (alive()) send({ t: 'fx', fid });
-    toast(err.message || 'Dosya gönderilemedi');
+    toast(err.message || L('Dosya gönderilemedi'));
     return false;
   } finally {
     outgoing.delete(fid);
@@ -139,10 +139,10 @@ function recvFlush(fid, f) {
   f.chain = f.chain.then(async () => {
     if (f.dead) return;
     const r = await fetch('/api/files/recv/append?id=' + f.id, { method: 'POST', body: new Blob(parts) });
-    if (!r.ok) throw new Error((await r.text()).trim() || 'Dosya yazılamadı.');
+    if (!r.ok) throw new Error((await r.text()).trim() || L('Dosya yazılamadı.'));
     f.written += n;
     recvAck(fid, f);
-  }).catch((e) => recvFail(fid, f, e.message || 'Dosya yazılamadı.'));
+  }).catch((e) => recvFail(fid, f, e.message || L('Dosya yazılamadı.')));
 }
 async function saveIncoming(f) {
   const blob = new Blob(f.parts);
@@ -151,7 +151,7 @@ async function saveIncoming(f) {
       const r = await fetch('/api/files/save?name=' + encodeURIComponent(f.name), { method: 'POST', body: blob });
       if (!r.ok) throw new Error();
       const j = await r.json();
-      toast(`Dosya alındı: ${j.name} (İndirilenler/Meetdesk)`);
+      toast(L("Dosya alındı: {0} (İndirilenler/Meetdesk)", j.name));
       return;
     } catch {}
   }
@@ -161,7 +161,7 @@ async function saveIncoming(f) {
   document.body.appendChild(a);
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
-  toast(`Dosya alındı: ${f.name}`);
+  toast(L("Dosya alındı: {0}", f.name));
 }
 
 function onFileMsg(m) {
@@ -197,7 +197,7 @@ function onFileMsg(m) {
       }
       const u = unb64(m.data || '');
       f.n += u.length;
-      if (f.n > f.size) { recvFail(m.fid, f, 'Dosya bozuk geldi.'); return; }
+      if (f.n > f.size) { recvFail(m.fid, f, L('Dosya bozuk geldi.')); return; }
       if (f.stream) {
         f.buf.push(u); f.bufN += u.length;
         if (f.bufN >= RECV_FLUSH) recvFlush(m.fid, f);
@@ -211,7 +211,7 @@ function onFileMsg(m) {
       if (!f) break;
       if (f.hold) { f.hold.push(m); break; }
       if (!f.stream) {
-        if (f.n !== f.size) { recvFail(m.fid, f, 'Dosya eksik geldi.'); break; }
+        if (f.n !== f.size) { recvFail(m.fid, f, L('Dosya eksik geldi.')); break; }
         incoming.delete(m.fid);
         inDone(f, true);
         xferShow(null);
@@ -224,14 +224,14 @@ function onFileMsg(m) {
         if (f.dead) return;
         if (f.written !== f.size) throw new Error('Dosya eksik geldi.');
         const r = await fetch('/api/files/recv/end?id=' + f.id, { method: 'POST' });
-        if (!r.ok) throw new Error((await r.text()).trim() || 'Dosya kaydedilemedi.');
+        if (!r.ok) throw new Error((await r.text()).trim() || L('Dosya kaydedilemedi.'));
         const j = await r.json();
         incoming.delete(m.fid);
         inDone(f, true);
         xferShow(null);
         send({ t: 'fa', fid: m.fid, n: f.n });
-        toast(`Dosya alındı: ${j.name} (İndirilenler/Meetdesk)`);
-      }).catch((e) => recvFail(m.fid, f, e.message || 'Dosya kaydedilemedi.'));
+        toast(L("Dosya alındı: {0} (İndirilenler/Meetdesk)", j.name));
+      }).catch((e) => recvFail(m.fid, f, e.message || L('Dosya kaydedilemedi.')));
       break;
     }
     // benim gönderdiğim dosyanın durumu
@@ -247,7 +247,7 @@ function onFileMsg(m) {
     }
     case 'fx': {
       const o = outgoing.get(m.fid);
-      if (o) { o.err = m.msg || 'Dosya gönderilemedi.'; if (o.wake) o.wake(); }
+      if (o) { o.err = m.msg || L('Dosya gönderilemedi.'); if (o.wake) o.wake(); }
       else if (incoming.has(m.fid)) {
         const f = incoming.get(m.fid);
         f.dead = true;
@@ -255,7 +255,7 @@ function onFileMsg(m) {
         inDone(f, false);
         if (f.id) fetch('/api/files/recv/abort?id=' + f.id, { method: 'POST' }).catch(() => {});
         xferShow(null);
-        toast('Dosya aktarımı iptal edildi.');
+        toast(L('Dosya aktarımı iptal edildi.'));
       }
       break;
     }
@@ -271,7 +271,7 @@ function cancelIncoming(fid) {
   send({ t: 'fx', fid });
   if (f.id) fetch('/api/files/recv/abort?id=' + f.id, { method: 'POST' }).catch(() => {});
   xferShow(null);
-  toast('Dosya alımı iptal edildi.');
+  toast(L('Dosya alımı iptal edildi.'));
 }
 async function sendFiles(list) {
   for (let i = 0; i < list.length; i++) {
@@ -327,7 +327,7 @@ function onOffer(m) {
       break;
     case 'fox':
       if (o) {
-        if (o.state !== 'done') { o.state = 'no'; o.msg = m.msg || 'Karşı taraf almadı.'; toast(`${o.file.name}: ${o.msg}`); }
+        if (o.state !== 'done') { o.state = 'no'; o.msg = m.msg || L('Karşı taraf almadı.'); toast(`${o.file.name}: ${o.msg}`); }
       } else if (theirs.has(m.oid)) {
         if (m.msg) toast(m.msg);
         if (theirs.get(m.oid).state !== 'get' || m.msg) theirs.delete(m.oid);
@@ -341,8 +341,8 @@ function onOffer(m) {
 function startIncoming(fid, f) {
   if (f.stream) {
     f.chain = fetch('/api/files/recv/start?name=' + encodeURIComponent(f.name) + '&size=' + f.size, { method: 'POST' })
-      .then(async (r) => { if (!r.ok) throw new Error((await r.text()).trim() || 'Dosya kaydedilemiyor.'); f.id = (await r.json()).id; })
-      .catch((e) => recvFail(fid, f, e.message || 'Dosya kaydedilemiyor.'));
+      .then(async (r) => { if (!r.ok) throw new Error((await r.text()).trim() || L('Dosya kaydedilemiyor.')); f.id = (await r.json()).id; })
+      .catch((e) => recvFail(fid, f, e.message || L('Dosya kaydedilemiyor.')));
   }
   send({ t: 'fa', fid, n: 0 });
   xferShow({ dir: 'in', name: f.name, done: 0, total: f.size, rate: 0, cancel: () => cancelIncoming(fid) });
@@ -367,7 +367,7 @@ function getFile(oid) {
     const held = f.hold;
     if (Date.now() - f.at > 55000 && !held.some((m) => m.t === 'fe')) { // karşı taraf vazgeçti
       dropTheirs(oid);
-      toast('Dosyanın süresi doldu; karşı taraf yeniden göndersin.');
+      toast(L('Dosyanın süresi doldu; karşı taraf yeniden göndersin.'));
       return;
     }
     f.hold = null;
@@ -391,27 +391,27 @@ function dropMine(oid) {
   const o = mine.get(oid);
   if (!o) return;
   mine.delete(oid);
-  if (o.state === 'send') for (const x of outgoing.values()) if (x.file === o.file) { x.err = 'İptal edildi.'; if (x.wake) x.wake(); }
+  if (o.state === 'send') for (const x of outgoing.values()) if (x.file === o.file) { x.err = L('İptal edildi.'); if (x.wake) x.wake(); }
   if (o.state === 'wait' || o.state === 'send') send({ t: 'fox', oid });
   renderFiles();
 }
 
 function offerFiles(list) {
   if (!connected || !list.length) return;
-  if (!filesAllowed) { toast('Karşı taraf dosya almayı kapatmış.'); return; }
+  if (!filesAllowed) { toast(L('Karşı taraf dosya almayı kapatmış.')); return; }
   if (!hostOffers) { sendFiles(list); return; } // karşıdaki eski sürüm listeyi bilmiyor
   for (const file of list.slice(0, 100)) {
     const oid = 'v' + (++oseq), o = { file, state: 'wait' };
     mine.set(oid, o);
     offer(oid, o);
   }
-  if (list.length > 100) toast('Bir seferde en çok 100 dosya eklenir.');
+  if (list.length > 100) toast(L('Bir seferde en çok 100 dosya eklenir.'));
   renderFiles();
   setFiles(true);
 }
 
 function filesNews(name) {
-  if (!filesOpen()) toast(`Yeni dosya listede: ${name} (Dosya düğmesinden indir)`, 5000);
+  if (!filesOpen()) toast(L("Yeni dosya listede: {0} (Dosya düğmesinden indir)", name), 5000);
 }
 const filesOpen = () => !$('filePanel').classList.contains('hidden');
 function setFiles(open) {
@@ -440,12 +440,12 @@ function renderFiles() {
     return b;
   };
   $('fpIn').replaceChildren(...[...theirs].map(([oid, o]) => item(o.name,
-    fmtBytes(o.size) + (o.state === 'get' ? ' · indiriliyor' : o.state === 'done' ? ' · indirildi' : ''),
-    ...(o.state === 'get' ? [] : [btn(o.state === 'done' ? 'Yine indir' : 'İndir', `${o.name} dosyasını indir`, () => getFile(oid), o.state === 'done' ? 'ghost' : '')].filter(() => !(o.fid && o.state === 'done'))),
-    btn('✕', 'Listeden kaldır', () => dropTheirs(oid), 'ghost recv-x'))));
-  const st = { wait: 'karşının indirmesi bekleniyor', send: 'gönderiliyor', done: 'indirildi' };
+    fmtBytes(o.size) + (o.state === 'get' ? L(' · indiriliyor') : o.state === 'done' ? L(' · indirildi') : ''),
+    ...(o.state === 'get' ? [] : [btn(o.state === 'done' ? L('Yine indir') : L('İndir'), L("{0} dosyasını indir", o.name), () => getFile(oid), o.state === 'done' ? 'ghost' : '')].filter(() => !(o.fid && o.state === 'done'))),
+    btn('✕', L('Listeden kaldır'), () => dropTheirs(oid), L('ghost recv-x')))));
+  const st = { wait: L('karşının indirmesi bekleniyor'), send: L('gönderiliyor'), done: 'indirildi' };
   $('fpOut').replaceChildren(...[...mine].map(([oid, o]) => item(o.file.name,
-    `${fmtBytes(o.file.size)} · ${o.state === 'no' ? o.msg : st[o.state]}`, btn('✕', 'Listeden kaldır', () => dropMine(oid), 'ghost recv-x'))));
+    `${fmtBytes(o.file.size)} · ${o.state === 'no' ? o.msg : st[o.state]}`, btn('✕', L('Listeden kaldır'), () => dropMine(oid), L('ghost recv-x')))));
   $('fpInBox').classList.toggle('hidden', !theirs.size);
   $('fpOutBox').classList.toggle('hidden', !mine.size);
   $('fpEmpty').classList.toggle('hidden', theirs.size + mine.size > 0);

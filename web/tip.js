@@ -9,7 +9,7 @@
   function ensure() {
     if (box) return box;
     box = document.createElement('div');
-    box.className = 'tip hidden';
+    box.className = L('tip hidden');
     box.id = 'tip';
     box.setAttribute('role', 'tooltip');
     document.body.append(box);

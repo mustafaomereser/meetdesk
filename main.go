@@ -3,6 +3,8 @@
 package main
 
 import (
+	"remotedesk/internal/i18n"
+
 	"flag"
 	"fmt"
 	"io"
@@ -20,7 +22,7 @@ import (
 )
 
 // appVersion, sürüm paketlerinde (scripts/build-release.sh) kullanılır.
-const appVersion = "0.13.0"
+const appVersion = "0.14.0"
 
 func dataDir() string {
 	if runtime.GOOS == "windows" {
@@ -73,7 +75,7 @@ func run() {
 	fail := func(msg string) {
 		log.Printf("HATA: %s", msg)
 		if !*headless {
-			sysutil.Alert("Meetdesk başlatılamadı", msg+"\n\nAyrıntılar: "+filepath.Join(dir, "remotedesk.log"))
+			sysutil.Alert(i18n.T("Meetdesk başlatılamadı"), msg+"\n\n"+i18n.T("Ayrıntılar:")+" "+filepath.Join(dir, "remotedesk.log"))
 		}
 		os.Exit(1)
 	}

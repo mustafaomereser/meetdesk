@@ -1,6 +1,9 @@
 package app
 
 import (
+	"fmt"
+	"remotedesk/internal/i18n"
+
 	"encoding/json"
 	"io"
 	"net/http"
@@ -48,7 +51,7 @@ func (a *App) onChat(m host.ChatMsg) {
 		if len(text) > 120 {
 			text = append(text[:120], '…')
 		}
-		a.attention("chat", m.Name+" yazdı", string(text), false)
+		a.attention("chat", fmt.Sprintf(i18n.T("%s yazdı"), m.Name), string(text), false)
 	}
 }
 
@@ -56,7 +59,7 @@ func (a *App) onChat(m host.ChatMsg) {
 func (a *App) onFiles(in []host.FileOffer, out []host.SharedFile, fresh *host.FileOffer) {
 	a.update(func(s *State) { s.Offers, s.Shared = in, out })
 	if fresh != nil {
-		a.attention("file", AppName, fresh.Peer+" bir dosya gönderiyor: "+fresh.Name, false)
+		a.attention("file", AppName, fmt.Sprintf(i18n.T("%s bir dosya gönderiyor: %s"), fresh.Peer, fresh.Name), false)
 	}
 }
 
@@ -97,7 +100,7 @@ func (a *App) handleFileUnshare(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) onFile(sid int, from, path string, size int64) {
-	a.attention("file", AppName, from+" kişisinden indirildi: "+filepath.Base(path), false)
+	a.attention("file", AppName, fmt.Sprintf(i18n.T("%s kişisinden indirildi: %s"), from, filepath.Base(path)), false)
 	a.update(func(s *State) {
 		s.Received = append(s.Received, RecvFile{Name: filepath.Base(path), Path: path, From: from, Size: size, TS: time.Now().UnixMilli()})
 		if len(s.Received) > 20 {

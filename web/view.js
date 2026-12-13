@@ -28,7 +28,7 @@ function showOverlay(text, isErr, retry) {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'primary';
-  b.textContent = 'Yeniden bağlan';
+  b.textContent = L('Yeniden bağlan');
   b.onclick = () => {
     failed = everConnected = false;
     if (webMode) showWebLogin(); else connect(window.__conn);
@@ -132,12 +132,12 @@ async function connect({ id, pw, name, label }) {
   target = { id, name };
   resumeKey = '';
   recon = null;
-  document.title = label + ' · Meetdesk';
+  document.title = label + L(' · Meetdesk');
   if (window.rdSetTitle) window.rdSetTitle(document.title);
   $('vTitle').textContent = label;
 
   if (!webMode || hubMode) {
-    showOverlay('Bağlanıyor…');
+    showOverlay(L('Bağlanıyor…'));
     const direct = await tryDirect(id);
     if (direct && direct.refused) {
       // Karşı cihaz açıkça reddetti (çevrimdışı, tarayıcıdan erişim kapalı): tünel denenmez.
@@ -154,12 +154,12 @@ async function connect({ id, pw, name, label }) {
   if (hubMode) {
     // Doğrudan bağlantı kurulamadı (ağ engeli): cihazın tüneli üzerinden.
     transportKind = 'tunnel';
-    showOverlay('Doğrudan bağlantı kurulamadı, alternatif yol hazırlanıyor…');
+    showOverlay(L('Doğrudan bağlantı kurulamadı, alternatif yol hazırlanıyor…'));
     try {
       openSocket(await tunnelURL(id), pw, name, 15); // yeni tünelin adresi birkaç saniye içinde erişilebilir olur
     } catch (e) {
       failed = true;
-      showWebLogin(e.message || 'Bağlanılamadı.');
+      showWebLogin(e.message || L('Bağlanılamadı.'));
     }
     return;
   }
@@ -168,7 +168,7 @@ async function connect({ id, pw, name, label }) {
   let addr = id;
   let retries = 0;
   if (!webMode && isHubId(id)) {
-    showOverlay('Karşı cihaza ulaşılıyor…');
+    showOverlay(L('Karşı cihaza ulaşılıyor…'));
     try {
       addr = await tunnelURL(id);
       retries = 15; // yeni tünelin DNS kaydının yayılması ~10-20 sn sürebilir
@@ -176,7 +176,7 @@ async function connect({ id, pw, name, label }) {
       // Sunucuda yoksa ve tünel adresine benziyorsa (kelime-kelime-kelime) öyle dene.
       if (/^\d+$/.test(id) || !id.includes('-')) {
         failed = true;
-        showOverlay(e.message || 'Bağlanılamadı.', true);
+        showOverlay(e.message || L('Bağlanılamadı.'), true);
         return;
       }
     }
@@ -192,16 +192,16 @@ async function tunnelURL(id) {
   const t = await r.text();
   let j = {};
   try { j = JSON.parse(t); } catch {}
-  if (!r.ok || !j.url) throw new Error(j.error || (hubMode ? '' : t.trim()) || 'Bağlanılamadı.');
+  if (!r.ok || !j.url) throw new Error(j.error || (hubMode ? '' : t.trim()) || L('Bağlanılamadı.'));
   return j.url;
 }
 
 function openSocket(target, pw, name, retries) {
-  showOverlay('Bağlanıyor…');
+  showOverlay(L('Bağlanıyor…'));
   const sock = new WebSocket(wsURL(target));
   sock.binaryType = 'arraybuffer';
   attach(sock, pw, name, retries > 0
-    ? () => { showOverlay('Bağlantı hazırlanıyor…'); setTimeout(() => openSocket(target, pw, name, retries - 1), 1500); }
+    ? () => { showOverlay(L('Bağlantı hazırlanıyor…')); setTimeout(() => openSocket(target, pw, name, retries - 1), 1500); }
     : null);
 }
 
@@ -211,7 +211,7 @@ function attach(sock, pw, name, onEarlyFail) {
   let opened = false;
   const start = async () => {
     opened = true;
-    showOverlay('Kimlik doğrulanıyor…');
+    showOverlay(L('Kimlik doğrulanıyor…'));
     h264Supported = await checkH264();
     $('codec').querySelector('option[value=h264]').disabled = !h264Supported;
     $('codec').nextElementSibling?._sync?.();
@@ -229,8 +229,8 @@ function attach(sock, pw, name, onEarlyFail) {
     if (!opened && onEarlyFail) { onEarlyFail(); return; }
     if (everConnected && resumeKey) { reconnect(); return; }
     showOverlay(everConnected
-      ? 'Bağlantı kapandı.'
-      : 'Bağlanılamadı. ID doğru mu, karşı taraf çevrimiçi mi?', true, true);
+      ? L('Bağlantı kapandı.')
+      : L('Bağlanılamadı. ID doğru mu, karşı taraf çevrimiçi mi?'), true, true);
   };
   if (sock.readyState === WebSocket.OPEN) start();
   else sock.onopen = start;
@@ -254,10 +254,10 @@ async function reconnect() {
   for (let n = 0; recon === r; n++) {
     if (Date.now() - t0 > RECON_MS) {
       recon = null;
-      showOverlay('Bağlantı koptu ve yeniden kurulamadı.', true, true);
+      showOverlay(L('Bağlantı koptu ve yeniden kurulamadı.'), true, true);
       return;
     }
-    showOverlay('Bağlantı koptu, yeniden bağlanılıyor…');
+    showOverlay(L('Bağlantı koptu, yeniden bağlanılıyor…'));
     if (await tryAgain(r, (n % 2 === 0) === direct)) return;
     if (recon !== r) return;
     // Ağ geri gelince beklemeden dene.
@@ -327,7 +327,7 @@ function resumed() {
   overlay.classList.remove('over');
   gp.last = '';
   if (wasPrivate) send({ t: 'privacy', on: true });
-  toast('Yeniden bağlanıldı');
+  toast(L('Yeniden bağlanıldı'));
 }
 // İzleyici kendisi ayrılıyor: karşı taraf dönmesini beklemesin.
 function leave() {
@@ -480,13 +480,13 @@ function renderWarnings() {
   // Telefonda ve dar pencerede üst çubuktaki "Yalnızca izleme" rozeti görünmez: burada yazılır.
   if (!controlAllowed && !document.body.classList.contains('stage-view') &&
     (document.body.classList.contains('touch') || window.innerWidth <= 700)) {
-    msgs.push('Yalnızca izliyorsun: karşı taraf fare ve klavye iznini kapattı.');
+    msgs.push(L('Yalnızca izliyorsun: karşı taraf fare ve klavye iznini kapattı.'));
   }
   if (secureOn && secureSee) {
-    if (!secureUse) msgs.unshift('Karşıda kilit ekranı ya da yönetici onayı açık. Bunu görme yetkin yok; karşı taraf Ayarlar > Güvenlik’ten verebilir.');
+    if (!secureUse) msgs.unshift(L('Karşıda kilit ekranı ya da yönetici onayı açık. Bunu görme yetkin yok; karşı taraf Ayarlar > Güvenlik’ten verebilir.'));
   } else if (secureOn) {
-    msgs.unshift('Karşı tarafta UAC onay ekranı ya da kilit ekranı açık. Windows bu ekranı korur: ' +
-      'görüntü ve kontrol, ekran kapanınca geri gelir. Onayı karşı bilgisayarın başındaki kişi vermeli.');
+    msgs.unshift(L('Karşı tarafta UAC onay ekranı ya da kilit ekranı açık. Windows bu ekranı korur: ') +
+      L('görüntü ve kontrol, ekran kapanınca geri gelir. Onayı karşı bilgisayarın başındaki kişi vermeli.'));
   }
   for (const t of msgs) {
     const d = document.createElement('div');
@@ -503,7 +503,7 @@ function onMessage(ev) {
     try { m = JSON.parse(ev.data); } catch { return; }
     switch (m.t) {
       case 'wait':
-        showOverlay('Bağlantı isteği gönderildi. Karşı tarafın kabul etmesi bekleniyor…');
+        showOverlay(L('Bağlantı isteği gönderildi. Karşı tarafın kabul etmesi bekleniyor…'));
         break;
       case 'init':
         // Boyut aynıysa tuvale dokunma: width/height atamak tuvali siler. Karşı taraf kodlayıcıyı
@@ -521,7 +521,7 @@ function onMessage(ev) {
         try {
           if (touchUI && !localStorage.getItem('touchTip')) {
             localStorage.setItem('touchTip', '1');
-            toast('Basılı tut: sağ tık · İki kez dokun: çift tık · İki parmak: kaydır, yakınlaştır', 8000);
+            toast(L('Basılı tut: sağ tık · İki kez dokun: çift tık · İki parmak: kaydır, yakınlaştır'), 8000);
           }
         } catch {}
         break;
@@ -538,8 +538,8 @@ function onMessage(ev) {
         failed = true;
         resumeKey = '';
         if (recon) { const r = recon; recon = null; r.wake(false); }
-        if (webMode && !everConnected) showWebLogin(m.msg || 'Bağlanılamadı.');
-        else showOverlay(m.msg || 'Hata', true, true);
+        if (webMode && !everConnected) showWebLogin(m.msg || L('Bağlanılamadı.'));
+        else showOverlay(m.msg || L('Hata'), true, true);
         break;
       case 'rtc':
         call.handle(m.rtc);
@@ -548,7 +548,7 @@ function onMessage(ev) {
         controlAllowed = !!m.control;
         $('permBadge').classList.toggle('hidden', !!m.control);
         renderWarnings();
-        $('permBadge').title = 'Karşı taraf fare ve klavye iznini kapattı; ekranı yalnızca izleyebilirsin.';
+        $('permBadge').title = L('Karşı taraf fare ve klavye iznini kapattı; ekranı yalnızca izleyebilirsin.');
         clipAllowed = !!m.clipboard;
         imgOK = !!m.clipimg;
         renderClip();
@@ -627,16 +627,16 @@ function onMessage(ev) {
         // Karşı taraf bilgisayarı kullanıyor: girişin ya bekletiliyor ya da simülasyon modunda.
         const b = $('busy');
         if (m.mode === 'wait') {
-          b.textContent = 'Karşı taraf kullanıyor · girişin bekletiliyor';
+          b.textContent = L('Karşı taraf kullanıyor · girişin bekletiliyor');
           b.className = 'badge';
-          b.title = 'Karşı taraf fareyi/klavyeyi bıraktıktan 1 sn sonra kontrol sana döner.';
+          b.title = L('Karşı taraf fareyi/klavyeyi bıraktıktan 1 sn sonra kontrol sana döner.');
         } else if (m.mode === 'sim') {
-          b.textContent = 'Aynı anda kullanım · hayalet imleç';
-          b.className = 'badge sim';
-          b.title = 'Karşı tarafın imleci oynamıyor; senin kendi (hayalet) imlecin var ve tıkladığın pencereye doğrudan komut gönderiliyor. ' +
-            'Klasik uygulamalarda tıklama ve yazı çalışır; tarayıcılar, Electron uygulamaları, kısayollar ve sürükle-bırak çalışmaz.';
+          b.textContent = L('Aynı anda kullanım · hayalet imleç');
+          b.className = L('badge sim');
+          b.title = L('Karşı tarafın imleci oynamıyor; senin kendi (hayalet) imlecin var ve tıkladığın pencereye doğrudan komut gönderiliyor. ') +
+            L('Klasik uygulamalarda tıklama ve yazı çalışır; tarayıcılar, Electron uygulamaları, kısayollar ve sürükle-bırak çalışmaz.');
         } else {
-          b.className = 'badge hidden';
+          b.className = L('badge hidden');
         }
         break;
       }
@@ -753,7 +753,7 @@ function makeDecoder(codec) {
       decodeErrors++;
       closeDecoder();
       if (decodeErrors >= 3) {
-        toast('H.264 çözülemiyor, JPEG\'e geçiliyor');
+        toast(L('H.264 çözülemiyor, JPEG\'e geçiliyor'));
         send({ t: 'codec', codec: 'jpeg' });
       } else {
         requestKeyframe();
@@ -821,7 +821,7 @@ function renderDisplays(list, cur) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'vdisp-b' + (i === (cur | 0) ? ' on' : '');
-    b.title = `${i + 1}. monitör · ${d.w}×${d.h}${d.primary ? ' · ana monitör' : ''}`;
+    b.title = L("{0}. monitör · {1}×{2}{3}", i + 1, d.w, d.h, d.primary ? L(' · ana monitör') : '');
     b.setAttribute('aria-pressed', i === (cur | 0) ? 'true' : 'false');
     b.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1.5"/><path d="M6 14h4M8 11v3"/></svg>' +
       `<b>${i + 1}.</b><small class="mono">${d.w}×${d.h}</small>`;
@@ -886,23 +886,22 @@ setInterval(() => {
   if (!connected) { $('vStat').textContent = ''; $('padFps').textContent = ''; return; }
   const r = rtt == null ? '–' : Math.round(rtt) + ' ms';
   const codec = mode === 'h264' || mode === 'rtp'
-    ? 'H.264' + (encoderName ? ' ' + encoderName.replace('h264_', '') : '') + (mode === 'rtp' ? ' (video kanalı)' : '')
+    ? 'H.264' + (encoderName ? ' ' + encoderName.replace('h264_', '') : '') + (mode === 'rtp' ? L(' (video kanalı)') : '')
     : 'JPEG';
   let host = '';
   if (hostStat) {
-    host = `
-Karşı taraf: ${hostStat.fps.toFixed(1)} kare/sn üretiyor, ekran yakalama ortalama ${hostStat.cap.toFixed(1)} ms, ` +
-      `${hostStat.w}×${hostStat.h}, kare gecikmesi ${hostStat.rtt} ms, yolda en fazla ${hostStat.win} kare` +
-      (hostStat.br ? `, hedef bit hızı ${(hostStat.br / 1e6).toFixed(1)} Mbps (bağlantıya göre ayarlanır).` : '.');
+    host = L("\nKarşı taraf: {0} kare/sn üretiyor, ekran yakalama ortalama {1} ms, ", hostStat.fps.toFixed(1), hostStat.cap.toFixed(1)) +
+      L("{0}×{1}, kare gecikmesi {2} ms, yolda en fazla {3} kare", hostStat.w, hostStat.h, hostStat.rtt, hostStat.win) +
+      (hostStat.br ? L(", hedef bit hızı {0} Mbps (bağlantıya göre ayarlanır).", (hostStat.br / 1e6).toFixed(1)) : '.');
   }
   const mbps = (bytes * 8 / 1e6).toFixed(1);
-  const via = transportKind === 'direct' ? 'Doğrudan' : transportKind === 'tunnel' ? 'Tünel' : '';
+  const via = transportKind === 'direct' ? L('Doğrudan') : transportKind === 'tunnel' ? L('Tünel') : '';
   $('vStat').textContent = `${via ? via + ' · ' : ''}${frames} fps · ${r} · ${mbps} Mbps`;
   // Oyun kolu açıkken üst çubuk gizli: sağ üstte küçük fps göstergesi.
   const pf = $('padFps');
   pf.textContent = `${frames} fps · ${r}`;
   pf.className = 'pad-fps ' + (frames >= 50 ? 'ok' : frames >= 30 ? 'mid' : 'low');
-  $('vStat').title = (via === 'Doğrudan' ? 'Doğrudan bağlantı (WebRTC): görüntü iki bilgisayar arasında doğrudan akıyor.\n' : via === 'Tünel' ? 'Tünel üzerinden (Cloudflare): doğrudan bağlantı kurulamadı ya da desteklenmiyor.\n' : '') +
+  $('vStat').title = (transportKind === 'direct' ? L('Doğrudan bağlantı (WebRTC): görüntü iki bilgisayar arasında doğrudan akıyor.\n') : transportKind === 'tunnel' ? L('Tünel üzerinden (Cloudflare): doğrudan bağlantı kurulamadı ya da desteklenmiyor.\n') : '') +
     `${codec} · ${frames} fps · gecikme ${r} · ${mbps} Mbps${host}`;
   frames = 0;
   bytes = 0;
@@ -1001,8 +1000,8 @@ window.addEventListener('keydown', (e) => {
     pasteCheck().then((files) => {
       if (files) pasteFiles(files);
       else {
-        send({ t: 'k', c: 'KeyV', d: true, ch: '' });
-        if (ctx.up) send({ t: 'k', c: 'KeyV', d: false });
+        send({ t: 'k', c: L('KeyV'), d: true, ch: '' });
+        if (ctx.up) send({ t: 'k', c: L('KeyV'), d: false });
         else pressedKeys.add('KeyV');
       }
       if (vPending === ctx) vPending = null;
@@ -1025,14 +1024,14 @@ async function pasteCheck() {
     try { await pollClipboard(); } catch {} // metin değiştiyse V'den önce gönderilir
     return null;
   }
-  if (!filesAllowed) { toast('Karşı taraf dosya almayı kapatmış.'); return null; }
+  if (!filesAllowed) { toast(L('Karşı taraf dosya almayı kapatmış.')); return null; }
   return files;
 }
 // Kopyalanmış dosyaları karşıya gönderir; hepsi gelince karşı bilgisayar onları kendi panosuna
 // koyup Ctrl+V basar (uzaktaki kişinin baktığı klasöre ya da masaüstüne kopyalanır).
 async function pasteFiles(files) {
   const group = 'p' + Date.now().toString(36);
-  toast(files.length === 1 ? `Yapıştırılıyor: ${files[0].name}` : `${files.length} dosya yapıştırılıyor…`);
+  toast(files.length === 1 ? L("Yapıştırılıyor: {0}", files[0].name) : L("{0} dosya yapıştırılıyor…", files.length));
   for (let k = 0; k < files.length; k++) {
     const f = files[k];
     const src = {
@@ -1130,7 +1129,7 @@ $('fs').onclick = async (e) => {
 document.addEventListener('fullscreenchange', () => {
   const on = !!document.fullscreenElement;
   document.body.classList.toggle('fs', on);
-  setLbl($('fs'), on ? 'Tam ekrandan çık' : 'Tam ekran');
+  setLbl($('fs'), on ? L('Tam ekrandan çık') : L('Tam ekran'));
   if (!on && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
 });
 
@@ -1151,22 +1150,22 @@ function renderCall(state, info) {
   if (c !== inCall) { inCall = c; applySound(); }
   const btn = $('callBtn');
   btn.classList.toggle('danger', state !== 'idle' && state !== 'error' && state !== 'incoming');
-  setLbl(btn, state === 'calling' ? 'Aramayı iptal et'
-    : state === 'connecting' || state === 'active' ? 'Görüşmeyi kapat'
-    : 'Sesli görüşme');
+  setLbl(btn, state === 'calling' ? L('Aramayı iptal et')
+    : state === 'connecting' || state === 'active' ? L('Görüşmeyi kapat')
+    : L('Sesli görüşme'));
   btn.classList.toggle('hidden', state === 'incoming');
   $('muteBtn').classList.toggle('hidden', state !== 'active');
-  if (state !== 'active') setLbl($('muteBtn'), 'Sessize al');
+  if (state !== 'active') setLbl($('muteBtn'), L('Sessize al'));
   const bar = $('callBar');
   if (state === 'incoming') {
-    $('callText').textContent = 'Karşı taraf sesli görüşme başlatmak istiyor.';
+    $('callText').textContent = L('Karşı taraf sesli görüşme başlatmak istiyor.');
     $('callAccept').classList.remove('hidden');
-    $('callReject').textContent = 'Reddet';
+    $('callReject').textContent = L('Reddet');
     bar.classList.remove('hidden');
   } else if (info && (state === 'error' || state === 'idle' || state === 'calling' || state === 'connecting')) {
     $('callText').textContent = info;
     $('callAccept').classList.add('hidden');
-    $('callReject').textContent = state === 'calling' || state === 'connecting' ? 'İptal' : 'Tamam';
+    $('callReject').textContent = state === 'calling' || state === 'connecting' ? L('İptal') : L('Tamam');
     bar.classList.remove('hidden');
     if (state === 'error' || state === 'idle') setTimeout(() => { if (call.state === state) bar.classList.add('hidden'); }, 6000);
   } else {
@@ -1182,7 +1181,7 @@ $('callBtn').onclick = (e) => {
   canvas.focus();
 };
 $('muteBtn').onclick = (e) => {
-  setLbl($('muteBtn'), call.toggleMute() ? 'Sesi aç' : 'Sessize al');
+  setLbl($('muteBtn'), call.toggleMute() ? L('Sesi aç') : L('Sessize al'));
   e.target.blur();
   canvas.focus();
 };
@@ -1203,23 +1202,23 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1797131792';
+const VIEW_VER = '1797134927';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
-  const os = /iPhone|iPad|iPod/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : 'diğer';
+  const os = /iPhone|iPad|iPod/.test(ua) ? 'iOS' : /Android/.test(ua) ? L('Android') : /Windows/.test(ua) ? L('Windows') : /Mac OS/.test(ua) ? 'macOS' : L('diğer');
   const br = /EdgA?\/(\d+)/.exec(ua) ? 'Edge ' + /EdgA?\/(\d+)/.exec(ua)[1]
     : /CriOS\/(\d+)/.exec(ua) ? 'Chrome(iOS) ' + /CriOS\/(\d+)/.exec(ua)[1]
       : /Chrome\/(\d+)/.exec(ua) ? 'Chrome ' + /Chrome\/(\d+)/.exec(ua)[1]
         : /Version\/([\d.]+).*Safari/.exec(ua) ? 'Safari ' + /Version\/([\d.]+)/.exec(ua)[1]
           : /Firefox\/(\d+)/.exec(ua) ? 'Firefox ' + /Firefox\/(\d+)/.exec(ua)[1] : 'bilinmiyor';
-  const pwa = (navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches) ? ', ana ekran' : '';
-  return `${VIEW_VER} · ${os} ${br}${pwa} · video alıcısı: ${rxState} · rVFC: ${rv.requestVideoFrameCallback ? 'var' : 'yok'}`;
+  const pwa = (navigator.standalone === true || window.matchMedia(L('(display-mode: standalone)')).matches || window.matchMedia(L('(display-mode: fullscreen)')).matches) ? L(', ana ekran') : '';
+  return L("{0} · {1} {2}{3} · video alıcısı: {4} · rVFC: {5}", VIEW_VER, os, br, pwa, rxState, rv.requestVideoFrameCallback ? 'var' : 'yok');
 }
 
 function addVideoReceiver(pc) {
   try {
-    rxState = 'açılıyor';
+    rxState = L('açılıyor');
     const tr = pc.addTransceiver('video', { direction: 'recvonly' });
     // Yalnızca H.264 (paketleme kipi 1); High profil önce.
     const caps = window.RTCRtpReceiver && RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities('video');
@@ -1243,7 +1242,7 @@ function addVideoReceiver(pc) {
       rv.srcObject = (e.streams && e.streams[0]) || new MediaStream([e.track]);
       rv.play().catch(() => {});
     };
-    rxState = 'açık';
+    rxState = L('açık');
   } catch (e) {
     rxState = 'hata: ' + ((e && (e.name + ' ' + e.message)) || e);
     console.log('video alıcısı açılamadı:', e && e.message);
@@ -1271,7 +1270,7 @@ function setSound(on, announce) {
   document.body.classList.toggle('snd-muted', !soundOn);
   applySound();
   playSound();
-  if (announce) toast(soundOn ? 'Bilgisayarın sesi açık' : 'Bilgisayarın sesi kapalı');
+  if (announce) toast(soundOn ? L('Bilgisayarın sesi açık') : L('Bilgisayarın sesi kapalı'));
 }
 $('sndSw').onchange = (e) => setSound(e.target.checked, false);
 $('sndBar').onclick = () => setSound(!soundOn, true);
@@ -1302,7 +1301,7 @@ if (rv.requestVideoFrameCallback) rv.requestVideoFrameCallback(onRVFrame);
 //   iki parmakla kaydır = fare tekerleği, yatay da (yakınlaştırılmışsa görüntüyü gezdirir)
 //   iki parmakla sıkıştır = yakınlaştır / uzaklaştır
 
-const touchUI = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+const touchUI = window.matchMedia(L('(pointer: coarse)')).matches || 'ontouchstart' in window;
 if (touchUI) document.body.classList.add('touch');
 if (!document.fullscreenEnabled) $('fs').classList.add('hidden');
 
@@ -1580,7 +1579,7 @@ $('menuClose').onclick = () => setMenu(false);
 // Telefonun ekranı (ör. 19,5:9) karşı ekrandan (16:9) uzunsa "Sığdır" yanlarda siyah boşluk
 // bırakır. "Doldur" görüntüyü boşluk kalmayacak kadar büyütüp taşan kenarı kırpar, "Uzat"
 // görüntüyü ekrana gerer. Dokunma/tıklama konumu tuvalin ekrandaki gerçek yerinden hesaplanır.
-const FILL_NAMES = { fit: 'Sığdır', cover: 'Doldur (kenarı kırp)', stretch: 'Uzat' };
+const FILL_NAMES = { fit: L('Sığdır'), cover: L('Doldur (kenarı kırp)'), stretch: L('Uzat') };
 let fillMode = 'fit';
 try { fillMode = FILL_NAMES[localStorage.getItem('fill')] ? localStorage.getItem('fill') : 'fit'; } catch {}
 $('fillMode').value = fillMode;
@@ -1618,9 +1617,15 @@ function setFill(mode, announce) {
   // Oran seçmek gerçek boyutu kapatır: yoksa Doldur / Sığdır hiçbir şey yapmıyor, küçük gelen
   // görüntünün (Hızlı: 720p) çevresi siyah kalıyordu.
   setNative(false);
-  if (announce) toast('Ekran oranı: ' + FILL_NAMES[mode]);
+  if (announce) toast(L('Ekran oranı: ') + FILL_NAMES[mode]);
 }
 function cycleFill() { setFill({ fit: 'cover', cover: 'stretch', stretch: 'fit' }[fillMode], true); }
+// Dil: bu tarayıcıda saklanır; değişince sayfa yenilenir (bağlıysa yeniden şifre sorulur).
+try { $('langSel').value = localStorage.getItem('lang') || ''; } catch {}
+$('langSel').onchange = (e) => {
+  try { if (e.target.value) localStorage.setItem('lang', e.target.value); else localStorage.removeItem('lang'); } catch {}
+  location.reload();
+};
 $('fillMode').onchange = (e) => { setFill(e.target.value, false); e.target.blur(); };
 if (window.ResizeObserver) new ResizeObserver(applyFill).observe($('stage'));
 window.addEventListener('resize', applyFill);
@@ -1653,7 +1658,7 @@ for (const el of [canvas, $('gpad')]) {
 // iOS'ta tarayıcı tam ekran yapamaz; ana ekrana eklenen sayfa ise çubuksuz, tam ekran açılır.
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = navigator.standalone === true ||
-  window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches;
+  window.matchMedia(L('(display-mode: standalone)')).matches || window.matchMedia(L('(display-mode: fullscreen)')).matches;
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
@@ -1663,8 +1668,8 @@ window.addEventListener('beforeinstallprompt', (e) => {
 window.addEventListener('appinstalled', () => { installEvt = null; $('installBtn').classList.add('hidden'); });
 if (webMode && isIOS && !standalone) $('installBtn').classList.remove('hidden');
 function iosInstallHint() {
-  toast('Tam ekran için: Safari\'de Paylaş düğmesi (kare ve yukarı ok) → "Ana Ekrana Ekle". ' +
-    'Ana ekrandaki Meetdesk simgesinden açınca tarayıcı çubukları olmadan tam ekran açılır.', 9000);
+  toast(L('Tam ekran için: Safari\'de Paylaş düğmesi (kare ve yukarı ok) → "Ana Ekrana Ekle". ') +
+    L('Ana ekrandaki Meetdesk simgesinden açınca tarayıcı çubukları olmadan tam ekran açılır.'), 9000);
 }
 $('installBtn').onclick = async () => {
   setMenu(false);
@@ -1683,8 +1688,8 @@ function renderPeople(list, me) {
   mySid = me;
   const b = $('people');
   b.classList.toggle('hidden', list.length < 2);
-  b.textContent = `${list.length} kişi`;
-  b.title = 'Bu bilgisayara bağlı olanlar:\n' + list.map((p) => (p.id === me ? p.name + ' (sen)' : p.name)).join('\n');
+  b.textContent = L("{0} kişi", list.length);
+  b.title = L('Bu bilgisayara bağlı olanlar:\n') + list.map((p) => (p.id === me ? p.name + ' (sen)' : p.name)).join('\n');
 }
 
 // =====================================================================
@@ -1710,16 +1715,16 @@ const _renderPeopleBase = renderPeople;
 renderPeople = function (list, me) {
   _renderPeopleBase(list, me);
   people = list;
-  $('sideCount').textContent = list.length > 1 ? `· ${list.length} kişi` : '';
+  $('sideCount').textContent = list.length > 1 ? L("· {0} kişi", list.length) : '';
   const ul = $('vPeople');
   ul.innerHTML = '';
   // Karşı bilgisayarın başındaki kişi (sohbet ve sesli görüşmede o da var)
-  const hostRow = [{ id: 0, name: 'Bilgisayarın başındaki kişi', color: '#f5f5f7', host: true }];
+  const hostRow = [{ id: 0, name: L('Bilgisayarın başındaki kişi'), color: '#f5f5f7', host: true }];
   for (const p of hostRow.concat(list)) {
     const li = document.createElement('li');
     li.dataset.id = p.id;
     const av = document.createElement('span');
-    av.className = 'avatar sm';
+    av.className = L('avatar sm');
     av.style.setProperty('--c', p.color || '#777b84');
     av.textContent = p.host ? '' : (p.name || '?').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
     if (p.host) av.classList.add('host');
@@ -1729,7 +1734,7 @@ renderPeople = function (list, me) {
     nm.textContent = p.name + (p.id === me ? ' (sen)' : '');
     const st = document.createElement('span');
     st.className = 'vp-meta';
-    st.textContent = p.host ? 'ev sahibi' : p.control ? 'kontrol' : 'izliyor';
+    st.textContent = p.host ? L('ev sahibi') : p.control ? 'kontrol' : 'izliyor';
     li.append(av, nm, st);
     ul.appendChild(li);
   }
@@ -1799,7 +1804,7 @@ function onChat(m) {
 (function chatEmpty() {
   const d = document.createElement('div');
   d.className = 'chat-empty';
-  d.textContent = 'Yazdığın mesajı bağlı herkes ve karşı bilgisayardaki kişi görür.';
+  d.textContent = L('Yazdığın mesajı bağlı herkes ve karşı bilgisayardaki kişi görür.');
   $('vChat').appendChild(d);
 })();
 $('vChatForm').onsubmit = (e) => {
@@ -1822,7 +1827,7 @@ function onMeeting(m) {
       $('privSw').checked = !!m.on;
       if (!m.on) privMine = false;
       $('privBadge').classList.toggle('hidden', !m.on);
-      if (m.n) toast(m.on ? `${m.n} gizlilik modunu açtı` : 'Gizlilik modu kapandı');
+      if (m.n) toast(m.on ? L("{0} gizlilik modunu açtı", m.n) : L('Gizlilik modu kapandı'));
       break;
     case 'follow':
       if (!m.on) {
@@ -1837,14 +1842,14 @@ function onMeeting(m) {
       }
       $('followBadge').classList.toggle('hidden', !following);
       $('followBadge').textContent = following ? `${following.n} sunuyor` : '';
-      $('followBadge').title = following ? `${following.n} monitör değiştirince sen de o monitörü görürsün.` : '';
+      $('followBadge').title = following ? L("{0} monitör değiştirince sen de o monitörü görürsün.", following.n) : '';
       break;
     case 'stage':
       onStage(m);
       break;
     case 'askpresent':
-      if (webMode) { toast(`${m.n || 'Toplantı sahibi'} ekranını göstermeni istiyor (uygulamada çalışır)`); break; }
-      $('askText').textContent = `${m.n || 'Toplantı sahibi'} ekranını herkese göstermeni istiyor.`;
+      if (webMode) { toast(L("{0} ekranını göstermeni istiyor (uygulamada çalışır)", m.n || L('Toplantı sahibi'))); break; }
+      $('askText').textContent = L("{0} ekranını herkese göstermeni istiyor.", m.n || L('Toplantı sahibi'));
       $('askBar').classList.remove('hidden');
       break;
   }
@@ -1862,15 +1867,15 @@ async function setPresent(on) {
       const j = await r.json();
       send({ t: 'present', id: j.id, pw: j.pw });
       presenting = true;
-      toast('Ekranın toplantıdakilere açıldı');
-    } catch (err) { toast(err.message || 'Ekran paylaşılamadı'); return; }
+      toast(L('Ekranın toplantıdakilere açıldı'));
+    } catch (err) { toast(err.message || L('Ekran paylaşılamadı')); return; }
   } else {
     send({ t: 'present', id: '' });
     fetch('/api/meeting/present', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"on":false}' }).catch(() => {});
     presenting = false;
-    toast('Ekran paylaşımı bitti');
+    toast(L('Ekran paylaşımı bitti'));
   }
-  $('presentBtn').textContent = presenting ? 'Paylaşımı bitir' : 'Göster';
+  $('presentBtn').textContent = presenting ? L('Paylaşımı bitir') : L('Göster');
   $('presentBtn').classList.toggle('danger', presenting);
 }
 $('presentBtn').onclick = () => setPresent(!presenting);
@@ -1889,10 +1894,10 @@ function onStage(m) {
     return;
   }
   stageWanted = { id: m.id, pw: m.pw, n: m.n };
-  $('stageText').textContent = `${m.n} ekranını toplantıdakilere gösteriyor.`;
+  $('stageText').textContent = L("{0} ekranını toplantıdakilere gösteriyor.", m.n);
   $('stageBar').classList.remove('hidden');
   $('stageBtn').classList.toggle('hidden', webMode);
-  if (webMode) { $('stageText').textContent += ' (İzlemek için Meetdesk uygulaması gerekir.)'; return; }
+  if (webMode) { $('stageText').textContent += L(' (İzlemek için Meetdesk uygulaması gerekir.)'); return; }
   openStage();
 }
 function openStage() {

@@ -14,6 +14,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#000000">
   <link rel="stylesheet" href="style.css">
+  <script src="i18n-en.js"></script>
+  <script src="i18n.js"></script>
   <script src="titlebar.js"></script>
 </head>
 <body class="viewer">
@@ -84,6 +86,13 @@
                 <option value="jpeg">JPEG</option>
               </select>
               <small class="vhint">H.264 akıcıdır. JPEG'i yalnızca görüntü gelmezse dene.</small>
+            </label>
+            <label class="vrow col"><span translate="no">Dil · Language</span>
+              <select id="langSel">
+                <option value="">Otomatik (tarayıcı dili)</option>
+                <option value="tr" translate="no">Türkçe</option>
+                <option value="en" translate="no">English</option>
+              </select>
             </label>
             <div class="vgroup touch-only">Dokunma</div>
             <dl class="touch-help touch-only">

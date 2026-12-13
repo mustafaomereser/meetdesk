@@ -40,7 +40,7 @@ function padFlush(force) {
   if (!controlAllowed) {
     if (key !== ZERO_KEY && Date.now() - gp.permWarn > 5000) {
       gp.permWarn = Date.now();
-      toast('Karşı taraf fare/klavye iznini kapattı: oyun kolu kullanılamaz.');
+      toast(L('Karşı taraf fare/klavye iznini kapattı: oyun kolu kullanılamaz.'));
     }
     return;
   }
@@ -48,7 +48,7 @@ function padFlush(force) {
     // Karşı taraf zaten yok sayar; kolu kullanan neden çalışmadığını bilsin (bir kez).
     if (key !== ZERO_KEY && !gp.gameWarn) {
       gp.gameWarn = true;
-      toast('Oyun kolu yalnızca karşı bilgisayarda oyun modu açıkken çalışır.');
+      toast(L('Oyun kolu yalnızca karşı bilgisayarda oyun modu açıkken çalışır.'));
     }
     return;
   }
@@ -161,7 +161,7 @@ function setPadPhys(on) {
   if (on === document.body.classList.contains('pad-phys')) return;
   document.body.classList.toggle('pad-phys', on);
   if (on) padReset(); // ekranda basılı kalan düğme olmasın
-  else if (gp.open) toast('Oyun kolu ayrıldı: ekrandaki kol geri geldi.');
+  else if (gp.open) toast(L('Oyun kolu ayrıldı: ekrandaki kol geri geldi.'));
 }
 function schedulePad() {
   gp.raf = requestAnimationFrame(padPoll);
@@ -170,10 +170,10 @@ function schedulePad() {
 function startPadPoll() { if (!gp.raf && !document.hidden) schedulePad(); }
 
 window.addEventListener('gamepadconnected', (e) => {
-  const name = (e.gamepad.id || 'Oyun kolu').replace(/\s*\(.*$/, '').slice(0, 40);
+  const name = (e.gamepad.id || L('Oyun kolu')).replace(/\s*\(.*$/, '').slice(0, 40);
   toast(e.gamepad.mapping === 'standard'
-    ? `Oyun kolu algılandı: ${name}`
-    : `Oyun kolu algılandı (${name}) ama düğme düzeni tanınmadı; Xbox ya da PlayStation kolu dene.`);
+    ? L("Oyun kolu algılandı: {0}", name)
+    : L("Oyun kolu algılandı ({0}) ama düğme düzeni tanınmadı; Xbox ya da PlayStation kolu dene.", name));
   startPadPoll();
 });
 window.addEventListener('gamepaddisconnected', () => startPadPoll());
@@ -252,12 +252,12 @@ const PAD_LAYOUT = [
   { k: 'rs', side: 'r', x: 31, y: 21, s: 30, stick: 'r' },
   { k: 'l3', side: 'l', x: 7, y: 8, s: 10, t: 'L3', bit: XB.l3 },
   { k: 'r3', side: 'r', x: 7, y: 8, s: 10, t: 'R3', bit: XB.r3 },
-  { k: 'fill', side: 'c', x: -28, y: 91, s: 9, fill: true, title: 'Ekran oranı (siyah boşluklar)' },
-  { k: 'back', side: 'c', x: -14, y: 91, s: 9, t: '◀', bit: XB.back, title: 'Back' },
-  { k: 'hide', side: 'c', x: 0, y: 91, s: 9, hide: true, title: 'Kolu gizle' },
-  { k: 'start', side: 'c', x: 14, y: 91, s: 9, t: '▶', bit: XB.start, title: 'Start' },
-  { k: 'snd', side: 'c', x: 28, y: 91, s: 9, snd: true, title: 'Bilgisayarın sesi (aç/kapat)' },
-  { k: 'menu', side: 'c', x: 42, y: 91, s: 9, menu: true, title: 'Menü ve ayarlar' },
+  { k: 'fill', side: 'c', x: -28, y: 91, s: 9, fill: true, title: L('Ekran oranı (siyah boşluklar)') },
+  { k: 'back', side: 'c', x: -14, y: 91, s: 9, t: '◀', bit: XB.back, title: L('Back') },
+  { k: 'hide', side: 'c', x: 0, y: 91, s: 9, hide: true, title: L('Kolu gizle') },
+  { k: 'start', side: 'c', x: 14, y: 91, s: 9, t: '▶', bit: XB.start, title: L('Start') },
+  { k: 'snd', side: 'c', x: 28, y: 91, s: 9, snd: true, title: L('Bilgisayarın sesi (aç/kapat)') },
+  { k: 'menu', side: 'c', x: 42, y: 91, s: 9, menu: true, title: L('Menü ve ayarlar') },
 ];
 
 // placeCtl, bir düğmeyi c'deki yere ve boya koyar (düzenleyici de kullanır: view-padedit.js).
@@ -329,9 +329,9 @@ try {
 const rsGain = () => 3 * Math.pow(8, (rsSens - 50) / 50);
 const RS_DEAD = 0.26; // oyunlar çubuğun küçük sapmalarını yok sayar (≈%25): hep bu eşiğin üstünden başlar
 const RS_HINTS = {
-  stick: 'Ekranda normal sağ çubuk durur.',
-  mouse: 'Sağ yarıda parmağını kaydır, fare gibi döner. PC oyunlarında en iyisi.',
-  swipe: 'Sağ yarıda parmağını kaydır, sağ çubuk itilir. Fareyi tanımayan oyunlar için.',
+  stick: L('Ekranda normal sağ çubuk durur.'),
+  mouse: L('Sağ yarıda parmağını kaydır, fare gibi döner. PC oyunlarında en iyisi.'),
+  swipe: L('Sağ yarıda parmağını kaydır, sağ çubuk itilir. Fareyi tanımayan oyunlar için.'),
 };
 const swiping = () => rsMode === 'swipe' || rsMode === 'mouse';
 function applyRsMode() {
@@ -512,8 +512,8 @@ function setPad(open) {
   if (open) {
     if (document.activeElement === kb) kb.blur();
     if (zoom.s !== 1) { zoom.s = 1; applyZoom(); }
-    if (window.matchMedia('(orientation: portrait)').matches) {
-      toast('Telefonu yatay çevirirsen kol daha rahat kullanılır.');
+    if (window.matchMedia(L('(orientation: portrait)')).matches) {
+      toast(L('Telefonu yatay çevirirsen kol daha rahat kullanılır.'));
     }
   } else padReset();
 }
@@ -530,7 +530,7 @@ function setGameAllowed(on) {
   $('gameOff').classList.toggle('hidden', on);
   if (!on && gp.open) {
     setPad(false);
-    toast('Karşı taraf oyun modunu kapattı: oyun kolu kullanılamaz.');
+    toast(L('Karşı taraf oyun modunu kapattı: oyun kolu kullanılamaz.'));
   }
 }
 
@@ -538,9 +538,9 @@ function setGameAllowed(on) {
 function onPadStat(m) {
   if (m.ok) {
     padWarn = '';
-    toast('Oyun kolu bağlandı: karşı bilgisayarda Xbox 360 kolu olarak görünüyor.');
+    toast(L('Oyun kolu bağlandı: karşı bilgisayarda Xbox 360 kolu olarak görünüyor.'));
   } else {
-    padWarn = m.msg || 'Oyun kolu bağlanamadı.';
+    padWarn = m.msg || L('Oyun kolu bağlanamadı.');
     toast(padWarn);
   }
   renderWarnings();

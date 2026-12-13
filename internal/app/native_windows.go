@@ -3,6 +3,8 @@
 package app
 
 import (
+	"remotedesk/internal/i18n"
+
 	"log"
 	"path/filepath"
 	"sync"
@@ -76,7 +78,7 @@ func openPanel(url, dataDir string) {
 	var me frame.Window
 	var meMu sync.Mutex
 	w, err := frame.Open(frame.Options{
-		URL: url, Title: AppName + " · Oturum", W: 360, H: 560, MinW: 320, MinH: 420,
+		URL: url, Title: AppName + " · " + i18n.T("Oturum"), W: 360, H: 560, MinW: 320, MinH: 420,
 		DataDir: filepath.Join(dataDir, "webview"), Corner: true,
 		OnClose: func() {
 			meMu.Lock()
@@ -147,7 +149,7 @@ func closePanel() {
 
 func viewerDataDir(dataDir string) string { return filepath.Join(dataDir, "webview") }
 
-// trayWhere: bildirimlerde simgenin yeri.
-const trayWhere = "saatin yanındaki"
+// bgNote: pencere kapanınca arka planda çalıştığını söyleyen bildirim.
+const bgNote = "Bağlantı almaya devam ediyor. Açmak ya da çıkmak için saatin yanındaki simgeyi kullan."
 
 func setQuitHook(func()) {}

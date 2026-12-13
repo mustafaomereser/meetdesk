@@ -69,8 +69,8 @@ class VoiceCall {
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
       if (s === 'connected') this.set('active');
-      else if (s === 'failed') { this.cleanup(); this.set('error', 'Ses bağlantısı kurulamadı (ağ engeli olabilir).'); }
-      else if (s === 'disconnected') this.set('connecting', 'Ses bağlantısı koptu, yeniden deneniyor…');
+      else if (s === 'failed') { this.cleanup(); this.set('error', L('Ses bağlantısı kurulamadı (ağ engeli olabilir).')); }
+      else if (s === 'disconnected') this.set('connecting', L('Ses bağlantısı koptu, yeniden deneniyor…'));
     };
     this.pc = pc;
     return pc;
@@ -79,7 +79,7 @@ class VoiceCall {
   // start: görüşmeyi bu taraf başlatır.
   async start() {
     if (this.state !== 'idle' && this.state !== 'error') return;
-    this.set('calling', 'Karşı tarafın kabul etmesi bekleniyor…');
+    this.set('calling', L('Karşı tarafın kabul etmesi bekleniyor…'));
     try {
       this.stream = this.getStream ? await this.getStream() : await this.micStream();
       const pc = this.newPeer();
@@ -96,7 +96,7 @@ class VoiceCall {
   // accept: gelen görüşmeyi kabul eder.
   async accept() {
     if (this.state !== 'incoming' || !this.pendingOffer) return;
-    this.set('connecting', 'Bağlanıyor…');
+    this.set('connecting', L('Bağlanıyor…'));
     try {
       this.stream = this.getStream ? await this.getStream() : await this.micStream();
       const pc = this.newPeer();
@@ -147,7 +147,7 @@ class VoiceCall {
         break;
       case 'answer':
         if (this.pc && this.state === 'calling') {
-          this.set('connecting', 'Bağlanıyor…');
+          this.set('connecting', L('Bağlanıyor…'));
           await this.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => {});
         }
         break;
@@ -158,11 +158,11 @@ class VoiceCall {
         break;
       case 'reject':
         this.cleanup();
-        this.set('error', m.busy ? 'Karşı taraf başka bir görüşmede.' : 'Karşı taraf görüşmeyi reddetti.');
+        this.set('error', m.busy ? L('Karşı taraf başka bir görüşmede.') : L('Karşı taraf görüşmeyi reddetti.'));
         break;
       case 'bye':
         this.cleanup();
-        this.set('idle', 'Görüşme bitti.');
+        this.set('idle', L('Görüşme bitti.'));
         break;
     }
   }

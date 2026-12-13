@@ -227,6 +227,10 @@ A friend can connect from a browser (phone or computer) and play the games on th
 - **macOS:** No virtual gamepad (the person connecting is told it is not supported). Game mode's video settings do work.
 
 ### Other
+- **Language:** Turkish and English.
+  - The app follows the system language; change it under Settings > General > Language (*Dil*).
+  - The viewer page opens in the browser's language; it can be changed in the viewer's settings menu.
+  - Names, chat messages and file names are never translated.
 - **Notification area icon** (Windows):
   - When the main window is closed, the app keeps accepting connections in the background.
   - Right-click the icon for the menu.
@@ -278,7 +282,7 @@ For the connection diagram see [How does the connection work?](#how-does-the-con
 | `internal/hub` | Rendezvous server client (one permanent connection, team operations) |
 | `internal/app` | State, settings, local API, device list, updates |
 | `server/` | Rendezvous server (Cloudflare Worker) |
-| `web/` | Embedded interface: main window and viewer window |
+| `web/` | Embedded interface: main window and viewer window; `i18n.js` + `i18n-en.js` translate it (Turkish text is the key) |
 
 ## Known limits
 

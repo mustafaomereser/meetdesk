@@ -22,7 +22,7 @@ function setDrawMode(on) {
   document.body.classList.toggle('drawing', on);
   $('inkBar').classList.toggle('hidden', !on);
   $('drawBtn').classList.toggle('on', on);
-  setLbl($('drawBtn'), on ? 'Çizimi bitir' : 'Çiz');
+  setLbl($('drawBtn'), on ? L('Çizimi bitir') : L('Çiz'));
   if (on) {
     $('inkBar').style.setProperty('--vbar-h', $('bar').getBoundingClientRect().bottom + 'px');
     if (typeof setMenu === 'function') setMenu(false);
@@ -39,11 +39,11 @@ function setDrawAllowed(on) {
   const was = drawAllowed;
   drawAllowed = on;
   $('drawBtn').classList.toggle('locked', !on);
-  $('drawBtn').title = on ? 'Çiz ve işaret et: bağlı herkes ve karşı taraf görür' : 'Çizim için karşı tarafın izni gerekiyor: tıklayınca izin istenir';
+  $('drawBtn').title = on ? L('Çiz ve işaret et: bağlı herkes ve karşı taraf görür') : L('Çizim için karşı tarafın izni gerekiyor: tıklayınca izin istenir');
   if (!on && drawMode) setDrawMode(false);
   if (on && !was && drawAskedAt) {
     drawAskedAt = 0;
-    toast('Çizim izni verildi');
+    toast(L('Çizim izni verildi'));
     if (connected && !drawMode) setDrawMode(true);
   }
 }
@@ -51,10 +51,10 @@ $('drawBtn').onclick = (e) => {
   e.currentTarget.blur();
   if (!drawAllowed && !drawMode) {
     if (!connected) return;
-    if (Date.now() - drawAskedAt < 10000) { toast('İzin bekleniyor…'); return; }
+    if (Date.now() - drawAskedAt < 10000) { toast(L('İzin bekleniyor…')); return; }
     drawAskedAt = Date.now();
     send({ t: 'askdraw' });
-    toast('Çizim izni istendi. Karşı taraf onaylayınca çizebilirsin.');
+    toast(L('Çizim izni istendi. Karşı taraf onaylayınca çizebilirsin.'));
     return;
   }
   if (connected || drawMode) setDrawMode(!drawMode);

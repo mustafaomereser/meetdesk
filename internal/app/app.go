@@ -2,6 +2,8 @@
 package app
 
 import (
+	"remotedesk/internal/i18n"
+
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -145,6 +147,8 @@ type State struct {
 	HiddenApps    []HiddenApp `json:"hiddenApps"`    // bağlananlara karartılan programlar
 	PasswordOnly  bool        `json:"passwordOnly"`  // şifresiz bağlantı isteği kabul edilmez
 	TempPass      bool        `json:"tempPass"`      // değişken şifre açık (kapalıyken onunla girilemez)
+	Lang          string      `json:"lang"`          // geçerli arayüz dili (tr / en)
+	LangSetting   string      `json:"langSetting"`   // ayardaki dil ("" otomatik)
 	CallIn        *CallIn     `json:"callIn"`        // gelen sesli görüşme isteği (sağ alttaki panelde)
 	Asks          []Ask       `json:"asks"`          // bekleyen izin istekleri (ör. çizim)
 	HideSupported bool        `json:"hideSupported"` // program gizleme bu sistemde var mı
@@ -1186,7 +1190,7 @@ func (a *App) openUI() {
 		}
 		// Tepsi simgesi varken pencereyi kapatmak uygulamayı kapatmaz.
 		if !a.bgNoted.Swap(true) {
-			tray.Notify(AppName+" arka planda çalışıyor", "Bağlantı almaya devam ediyor. Açmak ya da çıkmak için "+trayWhere+" simgeyi kullan.")
+			tray.Notify(fmt.Sprintf(i18n.T("%s arka planda çalışıyor"), AppName), i18n.T(bgNote))
 		}
 	}
 	if openNativeWindow(url, a.opts.DataDir, onClose, a.opts.AutoStart && !a.trayOn || a.openMin.Swap(false)) {
@@ -1290,22 +1294,22 @@ func (a *App) startTray() {
 			a.mu.Lock()
 			online, n := a.st.Online, len(a.st.Sessions)
 			a.mu.Unlock()
-			items := []tray.Item{{Label: AppName + "'i aç", Bold: true, OnClick: a.showMain}}
+			items := []tray.Item{{Label: fmt.Sprintf(i18n.T("%s'i aç"), AppName), Bold: true, OnClick: a.showMain}}
 			if n > 0 {
-				label := fmt.Sprintf("Oturum panelini aç (%d kişi bağlı)", n)
+				label := fmt.Sprintf(i18n.T("Oturum panelini aç (%d kişi bağlı)"), n)
 				if panelOpen() {
-					label = "Oturum panelini kapat"
+					label = i18n.T("Oturum panelini kapat")
 				}
 				items = append(items, tray.Item{Label: label, OnClick: a.togglePanel})
 			}
 			items = append(items,
 				tray.Item{},
-				tray.Item{Label: "Gelen bağlantılara açık", Checked: online, OnClick: func() { a.setOnline(!a.isOnline()) }},
+				tray.Item{Label: i18n.T("Gelen bağlantılara açık"), Checked: online, OnClick: func() { a.setOnline(!a.isOnline()) }},
 			)
 			if n > 0 {
-				items = append(items, tray.Item{Label: "Herkesin bağlantısını kes", OnClick: a.host.Kick})
+				items = append(items, tray.Item{Label: i18n.T("Herkesin bağlantısını kes"), OnClick: a.host.Kick})
 			}
-			return append(items, tray.Item{}, tray.Item{Label: "Çıkış", OnClick: a.Quit})
+			return append(items, tray.Item{}, tray.Item{Label: i18n.T("Çıkış"), OnClick: a.Quit})
 		},
 	})
 	if a.trayOn {
@@ -1379,7 +1383,7 @@ func (a *App) sessionsChanged(before, after int) {
 	if after == 0 {
 		tray.SetTooltip(AppName)
 	} else {
-		tray.SetTooltip(fmt.Sprintf("%s · %d kişi bağlı", AppName, after))
+		tray.SetTooltip(fmt.Sprintf(i18n.T("%s · %d kişi bağlı"), AppName, after))
 	}
 	if !a.trayOn {
 		return

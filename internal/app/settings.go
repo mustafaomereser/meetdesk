@@ -1,6 +1,8 @@
 package app
 
 import (
+	"remotedesk/internal/i18n"
+
 	"crypto/pbkdf2"
 	"crypto/sha256"
 	"encoding/hex"
@@ -19,21 +21,22 @@ import (
 
 // Settings, kullanıcının kalıcı ayarlarıdır (veri klasöründe settings.json).
 type Settings struct {
-	OnlineAtStart  bool `json:"onlineAtStart"`  // uygulama açılınca gelen bağlantılara açık
-	AutoAccept     bool `json:"autoAccept"`     // tek kullanımlık şifreyle gelene de onay sorma
-	Concurrent     bool `json:"concurrent"`     // aynı anda kullanım
-	AllowControl   bool `json:"allowControl"`   // bağlanan kişi fare/klavye kullanabilir
-	AllowClipboard bool `json:"allowClipboard"` // pano paylaşımı
-	AllowBrowser   bool `json:"allowBrowser"`   // tünel adresi tarayıcıda açılabilir (şifreyle)
-	MaxViewers     int  `json:"maxViewers"`     // aynı anda bağlanabilecek kişi (0: varsayılan)
-	AllowFiles     bool `json:"allowFiles"`     // bağlanan kişi dosya gönderebilir
-	QuitOnClose    bool `json:"quitOnClose"`    // ana pencere kapanınca uygulamadan çık (varsayılan: arka planda çalış)
-	AutoFiles      bool `json:"autoFiles"`      // gelen dosyalar sorulmadan indirilir (varsayılan: kapalı)
-	AllowDraw      bool `json:"allowDraw"`      // bağlananlar izin istemeden çizebilir (varsayılan: kapalı)
-	GameMode       bool `json:"gameMode"`       // oyun modu: düşük gecikmeli, yüksek bit hızlı görüntü
-	PasswordOnly   bool `json:"passwordOnly"`   // yalnızca şifreyle bağlanılır (şifresiz istek reddedilir)
-	NoTempPass     bool `json:"noTempPass"`     // değişken şifre kapalı: yalnızca sabit şifreyle ya da onayla girilir
-	ShowSelf       bool `json:"showSelf"`       // Meetdesk'in kendi pencereleri bağlananlara görünür (varsayılan: karartılır)
+	OnlineAtStart  bool   `json:"onlineAtStart"`  // uygulama açılınca gelen bağlantılara açık
+	AutoAccept     bool   `json:"autoAccept"`     // tek kullanımlık şifreyle gelene de onay sorma
+	Concurrent     bool   `json:"concurrent"`     // aynı anda kullanım
+	AllowControl   bool   `json:"allowControl"`   // bağlanan kişi fare/klavye kullanabilir
+	AllowClipboard bool   `json:"allowClipboard"` // pano paylaşımı
+	AllowBrowser   bool   `json:"allowBrowser"`   // tünel adresi tarayıcıda açılabilir (şifreyle)
+	MaxViewers     int    `json:"maxViewers"`     // aynı anda bağlanabilecek kişi (0: varsayılan)
+	AllowFiles     bool   `json:"allowFiles"`     // bağlanan kişi dosya gönderebilir
+	QuitOnClose    bool   `json:"quitOnClose"`    // ana pencere kapanınca uygulamadan çık (varsayılan: arka planda çalış)
+	AutoFiles      bool   `json:"autoFiles"`      // gelen dosyalar sorulmadan indirilir (varsayılan: kapalı)
+	AllowDraw      bool   `json:"allowDraw"`      // bağlananlar izin istemeden çizebilir (varsayılan: kapalı)
+	GameMode       bool   `json:"gameMode"`       // oyun modu: düşük gecikmeli, yüksek bit hızlı görüntü
+	PasswordOnly   bool   `json:"passwordOnly"`   // yalnızca şifreyle bağlanılır (şifresiz istek reddedilir)
+	NoTempPass     bool   `json:"noTempPass"`
+	Lang           string `json:"lang,omitempty"` // arayüz dili: "" otomatik (sistem), "tr", "en"     // değişken şifre kapalı: yalnızca sabit şifreyle ya da onayla girilir
+	ShowSelf       bool   `json:"showSelf"`       // Meetdesk'in kendi pencereleri bağlananlara görünür (varsayılan: karartılır)
 
 	NoWake bool `json:"noWake"` // uzaktan uyandırma kapalı (açıksa da yalnızca sabit şifre varken)
 
@@ -68,6 +71,7 @@ func (a *App) loadSettings() Settings {
 		}
 	}
 	s.upgradeAccess()
+	i18n.Set(s.Lang)
 	return s
 }
 
@@ -96,6 +100,7 @@ func (a *App) syncStateLocked() {
 	a.st.QuitOnClose = a.set.QuitOnClose
 	a.st.PasswordOnly = a.set.PasswordOnly
 	a.st.TempPass = !a.set.NoTempPass
+	a.st.Lang, a.st.LangSetting = i18n.Lang(), a.set.Lang
 	a.st.GameMode = a.set.GameMode
 	a.st.ShowSelf = a.set.ShowSelf
 	a.st.AllowWake = !a.set.NoWake
@@ -168,19 +173,20 @@ func (a *App) isOnline() bool {
 
 func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Online        *bool `json:"online"`
-		OnlineAtStart *bool `json:"onlineAtStart"`
-		AutoAccept    *bool `json:"autoAccept"`
-		Concurrent    *bool `json:"concurrent"`
-		AllowBrowser  *bool `json:"allowBrowser"`
-		QuitOnClose   *bool `json:"quitOnClose"`
-		PasswordOnly  *bool `json:"passwordOnly"`
-		TempPass      *bool `json:"tempPass"`
-		GameMode      *bool `json:"gameMode"`
-		ShowSelf      *bool `json:"showSelf"`
-		AllowWake     *bool `json:"allowWake"`
-		MaxViewers    *int  `json:"maxViewers"`
-		AutoStart     *bool `json:"autoStart"`
+		Online        *bool   `json:"online"`
+		OnlineAtStart *bool   `json:"onlineAtStart"`
+		AutoAccept    *bool   `json:"autoAccept"`
+		Concurrent    *bool   `json:"concurrent"`
+		AllowBrowser  *bool   `json:"allowBrowser"`
+		QuitOnClose   *bool   `json:"quitOnClose"`
+		PasswordOnly  *bool   `json:"passwordOnly"`
+		TempPass      *bool   `json:"tempPass"`
+		Lang          *string `json:"lang"`
+		GameMode      *bool   `json:"gameMode"`
+		ShowSelf      *bool   `json:"showSelf"`
+		AllowWake     *bool   `json:"allowWake"`
+		MaxViewers    *int    `json:"maxViewers"`
+		AutoStart     *bool   `json:"autoStart"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		http.Error(w, err.Error(), 400)
@@ -206,6 +212,10 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	set(&a.set.AllowBrowser, body.AllowBrowser)
 	set(&a.set.QuitOnClose, body.QuitOnClose)
 	set(&a.set.PasswordOnly, body.PasswordOnly)
+	if body.Lang != nil && (*body.Lang == "" || *body.Lang == "tr" || *body.Lang == "en") {
+		a.set.Lang = *body.Lang
+		i18n.Set(a.set.Lang)
+	}
 	if body.TempPass != nil {
 		a.set.NoTempPass = !*body.TempPass
 		if *body.TempPass {

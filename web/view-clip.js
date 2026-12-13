@@ -39,8 +39,8 @@ function onClipImage(m) {
   if (webMode) { onWebClip({ blob }); return; }
   fetch('/api/clipboard/image', { method: 'POST', body: blob }).then(async (r) => {
     if (!r.ok) throw new Error(await r.text());
-    toast('Karşıda kopyalanan resim panona kondu');
-  }).catch((e) => toast(e.message.trim() || 'Resim panoya konamadı.'));
+    toast(L('Karşıda kopyalanan resim panona kondu'));
+  }).catch((e) => toast(e.message.trim() || L('Resim panoya konamadı.')));
 }
 
 // sendImage: PNG'yi karşı bilgisayarın panosuna koyar; konunca döner, olmazsa hata fırlatır.
@@ -60,7 +60,7 @@ async function sendImage(blob) {
       const buf = await blob.slice(i, i + CIM_CHUNK).arrayBuffer();
       send({ t: 'cimd', n: i, size: blob.size, data: b64(buf) });
     }
-    const t = setTimeout(() => finish('Karşı bilgisayar yanıt vermedi.'), 15000);
+    const t = setTimeout(() => finish(L('Karşı bilgisayar yanıt vermedi.')), 15000);
     const e = await done;
     clearTimeout(t);
     if (e) throw new Error(e);
@@ -76,7 +76,7 @@ async function sendLocalImage(hash) {
     const r = await fetch('/api/clipboard/image');
     if (!r.ok) return;
     const blob = await r.blob();
-    if (blob.size > 2 * 1024 * 1024) toast('Kopyaladığın resim karşıya gönderiliyor…');
+    if (blob.size > 2 * 1024 * 1024) toast(L('Kopyaladığın resim karşıya gönderiliyor…'));
     await sendImage(blob);
   } catch (e) { toast(e.message); }
 }
@@ -84,10 +84,10 @@ async function sendLocalImage(hash) {
 // ---- web ----
 function renderClip() {
   $('clipPut').disabled = $('clipGet').disabled = !clipAllowed;
-  $('clipGet').textContent = webClip ? 'Panoma kopyala' : 'Karşının panosunu al';
+  $('clipGet').textContent = webClip ? L('Panoma kopyala') : L('Karşının panosunu al');
   $('clipHint').textContent = clipAllowed
-    ? 'Metin ve resim geçer. Koyduktan sonra karşıda yapıştırabilirsin.'
-    : 'Karşı taraf pano paylaşımını kapatmış.';
+    ? L('Metin ve resim geçer. Koyduktan sonra karşıda yapıştırabilirsin.')
+    : L('Karşı taraf pano paylaşımını kapatmış.');
 }
 function onWebClip(c) {
   webClip = c;
@@ -101,11 +101,11 @@ async function putRemote(c) {
     if (c.text.length > 1000000) throw new Error('Metin çok uzun.');
     lastClip = c.text;
     send({ t: 'clip', text: c.text });
-    return 'Metin';
+    return L('Metin');
   }
   if (!imgOK) throw new Error('Karşıdaki Meetdesk eski sürüm: resim için güncellenmeli.');
   await sendImage(c.blob.type === 'image/png' ? c.blob : await toPNG(c.blob));
-  return 'Resim';
+  return L('Resim');
 }
 async function toPNG(blob) {
   const bmp = await createImageBitmap(blob);
@@ -127,9 +127,9 @@ $('clipPut').onclick = async () => {
       if (found && (found.text || found.blob)) break;
     }
     if (!found || !(found.text || found.blob)) throw new Error('Panonda metin ya da resim yok.');
-    toast(`${await putRemote(found)} karşının panosuna kondu`);
+    toast(L("{0} karşının panosuna kondu", await putRemote(found)));
   } catch (e) {
-    toast(e.name === 'NotAllowedError' ? 'Pano izni verilmedi.' : e.message);
+    toast(e.name === 'NotAllowedError' ? L('Pano izni verilmedi.') : e.message);
   }
 };
 
@@ -141,9 +141,9 @@ $('clipGet').onclick = async () => {
     if (!webClip) {
       b.disabled = true;
       const c = await new Promise((res) => {
-        let t = setTimeout(() => res({ err: 'Karşı bilgisayar yanıt vermedi.' }), 8000);
+        let t = setTimeout(() => res({ err: L('Karşı bilgisayar yanıt vermedi.') }), 8000);
         wantClip = (x) => { clearTimeout(t); res(x); };
-        wantClip.tick = () => { clearTimeout(t); t = setTimeout(() => res({ err: 'Aktarım yarıda kaldı.' }), 8000); };
+        wantClip.tick = () => { clearTimeout(t); t = setTimeout(() => res({ err: L('Aktarım yarıda kaldı.') }), 8000); };
         send({ t: 'cimget' });
       });
       wantClip = null;
@@ -151,10 +151,10 @@ $('clipGet').onclick = async () => {
     }
     if (webClip.text) await navigator.clipboard.writeText(webClip.text);
     else await navigator.clipboard.write([new ClipboardItem({ 'image/png': webClip.blob })]);
-    toast(webClip.text ? 'Metin panona kopyalandı' : 'Resim panona kopyalandı');
+    toast(webClip.text ? L('Metin panona kopyalandı') : L('Resim panona kopyalandı'));
     webClip = null;
   } catch (e) {
-    toast(e.name === 'NotAllowedError' ? 'Hazır: kopyalamak için "Panoma kopyala"ya dokun.' : e.message);
+    toast(e.name === 'NotAllowedError' ? L('Hazır: kopyalamak için "Panoma kopyala"ya dokun.') : e.message);
   } finally {
     wantClip = null;
     renderClip();
@@ -171,8 +171,8 @@ function webPaste() {
     if (v.done) return;
     v.done = true;
     webV = null;
-    send({ t: 'k', c: 'KeyV', d: true, ch: '' });
-    if (v.up) send({ t: 'k', c: 'KeyV', d: false }); else pressedKeys.add('KeyV');
+    send({ t: 'k', c: L('KeyV'), d: true, ch: '' });
+    if (v.up) send({ t: 'k', c: L('KeyV'), d: false }); else pressedKeys.add('KeyV');
   };
   v.timer = setTimeout(v.go, 150);
 }
@@ -226,13 +226,13 @@ $('wlWake').onclick = async () => {
     const w = JSON.parse(localStorage.getItem('wake:' + hubID));
     const r = await fetch('/wake', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: hubID, key: w.key, macs: w.macs }) });
     const j = await r.json();
-    if (!r.ok) throw new Error(j.error || 'Uyandırılamadı.');
-    b.textContent = 'Uyandırılıyor…';
+    if (!r.ok) throw new Error(j.error || L('Uyandırılamadı.'));
+    b.textContent = L('Uyandırılıyor…');
     for (let i = 0; i < 24; i++) {
       await sleepMs(5000);
       if (await hubOnline().catch(() => false)) {
         b.classList.add('hidden');
-        toast('Bilgisayar uyandı, bağlanabilirsin.');
+        toast(L('Bilgisayar uyandı, bağlanabilirsin.'));
         return;
       }
     }

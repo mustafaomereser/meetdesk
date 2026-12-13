@@ -56,5 +56,5 @@
     conn = takeConnection();
   }
   if (conn) { window.__conn = conn; if (conn.stage) document.body.classList.add('stage-view'); connect(conn); }
-  else showOverlay('Bağlantı bilgisi bulunamadı. Bu pencereyi ana pencereden açmalısın.', true);
+  else showOverlay(L('Bağlantı bilgisi bulunamadı. Bu pencereyi ana pencereden açmalısın.'), true);
 })();

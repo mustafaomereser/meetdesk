@@ -6,6 +6,8 @@
   <title>Meetdesk</title>
   <link rel="icon" href="icon.png">
   <link rel="stylesheet" href="style.css">
+  <script src="i18n-en.js"></script>
+  <script src="i18n.js"></script>
   <script src="titlebar.js"></script>
 </head>
 <body class="app">
@@ -423,6 +425,21 @@
         </nav>
         <div class="settings">
 
+          <section data-set="general" class="card" id="setLang">
+            <div class="rows">
+              <label class="row">
+                <span class="row-text">
+                  <span class="row-title" translate="no">Dil · Language</span>
+                  <span class="row-hint">Uygulamanın dili. Bağlananların ekranı kendi tarayıcılarının diline göre açılır.</span>
+                </span>
+                <select id="langSel" class="compact">
+                  <option value="">Otomatik (sistem dili)</option>
+                  <option value="tr" translate="no">Türkçe</option>
+                  <option value="en" translate="no">English</option>
+                </select>
+              </label>
+            </div>
+          </section>
           <section data-set="general" class="card" id="setAccess">
             <div class="card-head"><div><h2>Erişim</h2><p>Bu bilgisayara ne zaman ve nasıl bağlanılabileceği.</p></div></div>
             <div class="rows">
