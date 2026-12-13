@@ -1467,3 +1467,6 @@ body.no-hide .perm-win { display: none !important; }
 @media (pointer: coarse) { .set-nav button { height: 40px; } }
 @media (pointer: coarse) { button.small { min-height: 40px; } input[type=text], input[type=password], input:not([type]) { min-height: 40px; } }
 @media (pointer: coarse) { .explain summary { padding: 10px 0; } }
+.pass-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pass-empty { padding: 32px 20px; margin-top: 4px; }
+.pass-empty .empty-text { margin-bottom: 6px; }

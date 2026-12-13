@@ -906,7 +906,9 @@ function renderAccess(s) {
   $('sumPassword').textContent = 'Bağlan sayfasında yazan şifre. ' + permSummary(ac.password, 'password');
   $('sumRequest').textContent = 'Senin onayınla gelenler ve toplantıya katılanlar. ' + permSummary(ac.request, 'request');
   const list = s.passwords || [];
-  $('passAddTitle').textContent = list.length ? 'Başka bir sabit şifre ekle' : 'Sabit şifre ekle';
+  $('passRows').classList.toggle('hidden', !list.length);
+  $('passEmpty').classList.toggle('hidden', !!list.length);
+  $('passAddBtn').classList.toggle('hidden', !list.length); // boşken tek düğme: kutudaki
   const who = [...list.filter((p) => (p.perms || {}).hidden).map((p) => `“${p.name}”`), ...((ac.password || {}).hidden ? ['değişken şifre'] : [])];
   $('hideWho').textContent = who.length
     ? `Bunlar şu şifrelerle girenlere uygulanmaz: ${who.join(', ')}.`
@@ -923,7 +925,8 @@ function renderAccess(s) {
     const acts = el('span', 'row-acts');
     acts.append(
       smallBtn('Yetkileri düzenle', 'Bu şifrenin yetkileri, adı ve şifresi', () => openAccess({ how: 'fixed', pass: p.id })),
-      smallBtn('Sil', 'Bu şifreyle artık girilemez', () => confirmInline(row, `“${p.name}” silinsin mi? Bu şifreyle bağlı olanların fazladan yetkileri hemen düşer.`,
+      smallBtn('Sil', 'Bu şifreyle artık girilemez', () => askConfirm(`“${p.name}” silinsin mi?`,
+        'Bu şifreyle artık bağlanılamaz. Şu an bu şifreyle bağlı olanların fazladan yetkileri hemen düşer.', 'Sil',
         () => api('passwords', { op: 'remove', id: p.id }).then(() => toast('Şifre silindi'), (e) => toast(e.message))), 'danger'),
     );
     row.append(tx, acts);
@@ -981,13 +984,31 @@ function readPerms(box) {
   return p;
 }
 const NEW_PERMS = { control: true, clipboard: true, files: true };
-permChecks($('passAddPerms'), NEW_PERMS, 'fixed', 'chips');
+
+// askConfirm: geri alınamayan işlemler için onay penceresi.
+let askYes = null;
+function askConfirm(title, text, yesLabel, onYes) {
+  $('askTitle').textContent = title;
+  $('askText').textContent = text;
+  $('askYes').textContent = yesLabel;
+  askYes = onYes;
+  $('askModal').classList.remove('hidden');
+  $('askNo').focus();
+}
+function closeAsk() { askYes = null; $('askModal').classList.add('hidden'); }
+$('askNo').onclick = closeAsk;
+$('askYes').onclick = () => { const f = askYes; closeAsk(); if (f) f(); };
+$('askModal').onclick = (e) => { if (e.target === $('askModal')) closeAsk(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && askYes) closeAsk(); });
 
 let accTarget = null;
 function openAccess(t) {
   const s = state || {};
   let perms, title, lead;
-  if (t.how === 'fixed') {
+  if (t.how === 'new') {
+    perms = NEW_PERMS; title = 'Sabit şifre ekle'; lead = 'Bu şifreyi bilen kişi onay beklemeden bağlanır. Ne yapabileceğini aşağıdan seç.';
+    $('accName').value = ''; $('accPw').value = '';
+  } else if (t.how === 'fixed') {
     const fp = (s.passwords || []).find((x) => x.id === t.pass);
     if (!fp) return;
     perms = fp.perms; title = `“${fp.name}” şifresi`; lead = 'Bu şifreyle girenlerin yapabilecekleri. Adını ve şifresini de buradan değiştirirsin.';
@@ -1000,10 +1021,13 @@ function openAccess(t) {
   accTarget = t;
   $('accTitle').textContent = title;
   $('accLead').textContent = lead;
-  $('accFields').classList.toggle('hidden', t.how !== 'fixed');
-  permChecks($('accPerms'), perms, t.how, 'rows');
+  const pwField = t.how === 'fixed' || t.how === 'new';
+  $('accFields').classList.toggle('hidden', !pwField);
+  $('accPw').placeholder = t.how === 'new' ? 'Şifre (en az 8 karakter)' : 'Yeni şifre (boş bırakırsan değişmez)';
+  $('accSave').textContent = t.how === 'new' ? 'Ekle' : 'Kaydet';
+  permChecks($('accPerms'), perms, t.how === 'new' ? 'fixed' : t.how, 'rows');
   $('accModal').classList.remove('hidden');
-  (t.how === 'fixed' ? $('accName') : $('accSave')).focus();
+  (t.how === 'new' ? $('accPw') : t.how === 'fixed' ? $('accName') : $('accSave')).focus();
 }
 function closeAccess() { accTarget = null; $('accModal').classList.add('hidden'); }
 $('editPassword').onclick = () => openAccess({ how: 'password' });
@@ -1017,27 +1041,18 @@ $('accForm').onsubmit = async (e) => {
   if (!t) return;
   const perms = readPerms($('accPerms'));
   const pw = $('accPw').value;
-  if (t.how === 'fixed' && pw && pw.length < 8) { toast('Sabit şifre en az 8 karakter olmalı'); return; }
+  if ((t.how === 'fixed' && pw || t.how === 'new') && pw.length < 8) { toast('Sabit şifre en az 8 karakter olmalı'); $('accPw').focus(); return; }
   $('accSave').disabled = true;
   try {
-    if (t.how === 'fixed') await api('passwords', { op: 'edit', id: t.pass, name: $('accName').value, password: pw, perms });
+    if (t.how === 'new') await api('passwords', { op: 'add', name: $('accName').value, password: pw, perms });
+    else if (t.how === 'fixed') await api('passwords', { op: 'edit', id: t.pass, name: $('accName').value, password: pw, perms });
     else await api('access', { how: t.how, pass: '', perms });
-    toast(pw ? 'Kaydedildi, şifre değişti' : 'Kaydedildi');
+    toast(t.how === 'new' ? 'Sabit şifre eklendi' : pw ? 'Kaydedildi, şifre değişti' : 'Kaydedildi');
     closeAccess();
   } catch (err) { toast(err.message); }
   $('accSave').disabled = false;
 };
-$('passAdd').onsubmit = async (e) => {
-  e.preventDefault();
-  const v = $('passInput').value;
-  if (v.length < 8) { toast('Sabit şifre en az 8 karakter olmalı'); $('passInput').focus(); return; }
-  try {
-    await api('passwords', { op: 'add', name: $('passName').value, password: v, perms: readPerms($('passAddPerms')) });
-    $('passInput').value = ''; $('passName').value = '';
-    permChecks($('passAddPerms'), NEW_PERMS, 'fixed', 'chips');
-    toast('Sabit şifre eklendi');
-  } catch (err) { toast(err.message); }
-};
+$('passAddBtn').onclick = $('passAddBtn2').onclick = () => openAccess({ how: 'new' });
 
 $('padDriver').onclick = () => api('pad/driver', {}).catch((err) => toast(err.message));
 $('padFolder').onclick = () => api('pad/folder', {}).catch((err) => toast(err.message));

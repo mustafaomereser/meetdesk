@@ -484,22 +484,18 @@
                 <button class="small" type="button" id="editRequest">Yetkileri düzenle</button>
               </div>
             </div>
-            <div class="rows-label">Sabit şifreler <span class="muted">· gözetimsiz erişim: bilen kişi onay beklemeden bağlanır</span></div>
-            <div class="rows">
+            <div class="rows-label pass-head">
+              <span>Sabit şifreler <span class="muted">· bilen kişi onay beklemeden bağlanır</span></span>
+              <button class="small" type="button" id="passAddBtn">Sabit şifre ekle</button>
+            </div>
+            <div class="rows" id="passRows">
               <div id="passList"></div>
-              <form class="row static col" id="passAdd">
-                <span class="row-text">
-                  <span class="row-title" id="passAddTitle">Sabit şifre ekle</span>
-                  <span class="row-hint">Ad isteğe bağlı. Şifre en az 8 karakter.</span>
-                </span>
-                <div class="inline pass-form">
-                  <input id="passName" aria-label="Şifrenin adı (isteğe bağlı)" type="text" placeholder="Ad (isteğe bağlı, ör. Arkadaş)" maxlength="32" autocomplete="off">
-                  <input id="passInput" aria-label="Yeni sabit şifre" type="password" placeholder="Şifre" autocomplete="new-password" minlength="8">
-                </div>
-                <span class="row-hint">Bu şifreyle girenler:</span>
-                <div class="perm-chips" id="passAddPerms"></div>
-                <div class="pass-add-go"><button class="small primary" type="submit">Ekle</button></div>
-              </form>
+            </div>
+            <div class="empty pass-empty hidden" id="passEmpty">
+              <svg class="empty-ic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></g></svg>
+              <div class="empty-title">Henüz sabit şifre yok</div>
+              <div class="empty-text">Sabit şifre, bilgisayarın başında kimse yokken de bağlanabilmek için. Her şifreye ayrı ad ve yetki verebilirsin; örneğin kendine her şeyi, bir arkadaşına yalnızca izlemeyi.</div>
+              <button class="primary" type="button" id="passAddBtn2">Sabit şifre ekle</button>
             </div>
           </section>
 
@@ -739,6 +735,17 @@
         <button type="submit" class="primary" id="accSave">Kaydet</button>
       </div>
     </form>
+  </div>
+
+  <div id="askModal" class="modal hidden">
+    <div class="dialog" role="alertdialog" aria-labelledby="askTitle" aria-describedby="askText">
+      <h3 id="askTitle"></h3>
+      <p class="muted" id="askText"></p>
+      <div class="dialog-actions">
+        <button type="button" id="askNo">Vazgeç</button>
+        <button type="button" class="danger-ghost" id="askYes">Sil</button>
+      </div>
+    </div>
   </div>
 
   <div id="hideModal" class="modal hidden">
