@@ -77,7 +77,7 @@ sequenceDiagram
 
 | | Buluşma sunucusu |
 |---|---|
-| **Saklar** | Cihaz ID'si ile cihaz anahtarının özeti, kayıt tarihi; takım kullanıyorsan takım adı, davet kodu, üye ID'leri ve bilgisayar adları |
+| **Saklar** | Cihaz ID'si ile cihaz anahtarının özeti, kayıt tarihi; takım kullanıyorsan takım adı, davet kodu, üye ID'leri ve bilgisayar adları; çevrimiçiyken ağ adresinin tuzlanmış özeti (uzaktan uyandırma için: hangi cihazlar aynı ağda). Sabit şifren varsa ve uyandırma açıksa bu özet ve uyandırma anahtarının özeti çevrimdışıyken de kalır |
 | **İletir, saklamaz** | Bağlantı teklifi ve yanıtı (içinde iki tarafın IP adresleri bulunur), tünel adresi |
 | **Hiç görmez** | Görüntü, ses, klavye/fare, pano, sohbet, dosyalar, bağlantı şifresi |
 
@@ -159,7 +159,13 @@ sequenceDiagram
   - Donanım kodlayıcı sırayla denenir: NVENC → Quick Sync → AMF → x264 → Media Foundation; macOS'ta VideoToolbox → x264.
   - Uyarlamalı bit hızı: 1,5–20 Mbps arası (oyun modunda 30 Mbps'ye kadar), bağlantıya göre ayarlanır.
   - İzleyici WebCodecs ile çözer; desteklenmiyorsa JPEG karolar kullanılır.
-- **Çoklu monitör, pano senkronu, tam ekran** (tam ekranda Win/Alt+Tab da karşıya gider).
+- **Pano:** Kopyalanan metin ve resim iki tarafa da geçer. Uygulamada kendiliğinden olur. Tarayıcıda Ctrl+V çalışır; telefonda Menü > Toplantı altında "Panomu karşıya koy" ve "Karşının panosunu al" düğmeleri vardır (tarayıcı panoya yalnızca dokununca izin verir).
+- **Bağlantı geçmişi:** Ayarlar > Geçmiş'te bu bilgisayara kimin, ne zaman, ne kadar süre ve nasıl bağlandığı, hatalı şifre denemeleri görünür. Yalnızca bu bilgisayarda (`history.json`) durur, istediğinde temizlenir.
+- **Uzaktan uyandırma:** Uyuyan bilgisayar, cihaz listesindeki ya da tarayıcı sayfasındaki "Uyandır" düğmesiyle açılabilir.
+  - Önce bilgisayar açıkken bir kez sabit şifreyle bağlanmış olman gerekir; uyandırma yetkisi yalnızca o zaman verilir ve sabit şifre değişince düşer.
+  - Uyuyan bilgisayarla aynı ağda Meetdesk'i açık duran başka bir bilgisayar olmalı: sinyali (Wake-on-LAN) o gönderir. Sen de aynı ağdaysan uygulama sinyali kendisi yollar.
+  - Bilgisayarın BIOS'unda ve ağ kartı ayarında Wake on LAN açık olmalı. Ayarlar > Güvenlik altından kapatılabilir.
+- **Çoklu monitör, tam ekran** (tam ekranda Win/Alt+Tab da karşıya gider).
 
 ### Telefon ve tablet
 - **Dokunmatik kontrol:**
@@ -201,6 +207,7 @@ Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardak
     - **Parmakla kaydır (fare):** Kaydırma göreli fare hareketi olarak gider (PC oyunlarında fareyle bakma); parmak hareketi birebir kameraya geçer, oyunun çubuk hız sınırına takılmaz. Windows'ta.
     - **Parmakla kaydır (çubuk):** Parmağın hızı sağ çubuğun itilme miktarına çevrilir: parmak durunca kamera durur, ters yöne çekince hemen döner. Fırlatıp bırakınca dönüş kısa bir süre (en çok 0,2 sn kadar) sürer; yeniden dokununca hemen durur. Dönüş hızının üst sınırı oyunun kendi çubuk hassasiyetidir. Yalnızca kolla oynanan oyunlar için.
 - **Ses:** Doğrudan bağlantıda (oyun modu açık olmasa da) bilgisayarda çalan ses (Windows ses çıkışının kopyası, WASAPI) Opus'a kodlanıp WebRTC ses kanalıyla gider; bilgisayarda da duyulmaya devam eder. Paketler RED ile gider (her paket önceki ikisinin kopyasını da taşır; mobil veride kaybolan paketler kopyadan geri gelir, RED desteklemeyen tarayıcıya düz Opus). Ses ayrı bir akıştır, tarayıcı onu görüntüye eşlemeye çalışıp bozmaz. Kötü ağ denemesi için `-tags netsim` derlemesi ve `RD_NETSIM="loss=0.02,jitter=30,stall=200,every=4000"`. Bağlı herkese tek yakalama ve tek kodlayıcı paylaştırılır. İzleyicide menüde "Bilgisayarın sesi" ile kapatılabilir (kapalıyken hiç gönderilmez). Sesli görüşme sürerken o izleyiciye gelmez (görüşmedeki sesler bilgisayarda çaldığından yankı olurdu). Telefon tarayıcıları sesi ilk dokunuştan sonra başlatır. macOS'ta henüz yok.
+- **Kendi düzenin:** Menü > Oyun > Kol düzeni ile düğmeleri sürükleyip taşıyabilir, büyütüp küçültebilir, gizleyebilirsin. Her oyun için ayrı düzen kaydedilir (o cihazda durur).
 - **Titreşim:** Oyunun titreşimi takılı kola iletilir; ekran üstü kolda Android telefonun kendisi titrer (iPhone tarayıcısı buna izin vermez). Ayarlar > Oyun titreşimi ile kapatılır.
 - **Gerçek kol:** Tarayıcının bağlı olduğu bilgisayara takılı Xbox ya da PlayStation kolu (tarayıcının "standard" düzeni) kendiliğinden okunur. Bir düğmeye basınca algılanır.
 - **Kurallar:**
@@ -268,7 +275,7 @@ Bağlantı şeması için [Bağlantı nasıl kuruluyor?](#bağlantı-nasıl-kuru
 ## Bilinen sınırlar
 
 - Kilit ekranı ve Ctrl+Alt+Del: servis (SYSTEM) olarak çalışmak gerekir; şimdilik yok.
-- Pano yalnızca düz metin.
+- Pano metin, resim (en çok 16 MB) ve dosya taşır; biçimli metin (kalın, tablo) düz metin olarak geçer.
 - macOS'ta bağlanılan bilgisayarın ekranında çizim katmanı, işaret, gizlilik modu, bağlananlardan gizleme, oturum paneli ve yazı alanı algılama henüz yok. Çizimler izleyicilerde görünür.
 - Bağlananlardan gizleme pencere alanına göre çalışır: Windows'un kendi bildirimleri (ör. WhatsApp mesaj bildirimi) gizlenmez. Tarayıcıda "başlığında şu geçen" kuralı o sekme açıkken bütün pencereyi karartır.
 - Doğrudan bağlantı STUN ile kurulur; simetrik NAT gibi zor ağlarda tünel kullanılır (TURN yok).
@@ -281,3 +288,7 @@ bash scripts/build-release.sh    # sürüm paketleri -> dist/release/
 ```
 
 Sürüm betiği, macOS `.app` paketlerini `rcodesign` ile Developer ID'yle imzalar, Apple noterliğine gönderir ve onayı staple eder. Anahtarlar repo dışında, `~/.agentic-signing/apple` klasöründe durur. Hızlı yerel deneme için `MAC_SIGN=1` kullan: ad-hoc imza atılır, noterlik yapılmaz. Sürüm numarası `main.go` içindeki `appVersion`'dan alınır. İkon `go run ./cmd/mkicon` ile üretilir (macOS `.icns`, Windows `.ico`, arayüz için `web/icon.png`). Windows exe'ye gömülen ikon ve sürüm bilgisi `bash scripts/winres.sh` ile `rsrc_windows_amd64.syso` dosyasına yazılır (MinGW `windres` gerekir); sürüm betiği bunu kendisi çalıştırır.
+
+## Lisans
+
+[MIT + Commons Clause](LICENSE). Ücretsiz kullanabilir, değiştirebilir ve paylaşabilirsin (telif ve lisans notu kalmak şartıyla). **Satamazsın:** programı, değiştirilmiş hâlini ya da değerini esas olarak ondan alan bir ürün veya hizmeti (barındırma ve destek dahil) para karşılığı sunamazsın. Bağlayıcı olan `LICENSE` dosyasındaki İngilizce metindir. Birlikte gelen üçüncü taraf bileşenler kendi lisanslarıyla dağıtılır.

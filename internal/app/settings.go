@@ -37,6 +37,8 @@ type Settings struct {
 	PasswordOnly   bool `json:"passwordOnly"`   // yalnızca şifreyle bağlanılır (şifresiz istek reddedilir)
 	ShowSelf       bool `json:"showSelf"`       // Meetdesk'in kendi pencereleri bağlananlara görünür (varsayılan: karartılır)
 
+	NoWake bool `json:"noWake"` // uzaktan uyandırma kapalı (açıksa da yalnızca sabit şifre varken)
+
 	HiddenApps []HiddenApp `json:"hiddenApps,omitempty"` // bağlananlara karartılarak gösterilen programlar
 	// HiddenDisplays: bağlananlara kapalı monitörler ("x,y,g,y" konum ve boyut).
 	HiddenDisplays []string `json:"hiddenDisplays,omitempty"`
@@ -44,6 +46,7 @@ type Settings struct {
 	// Sabit şifre (gözetimsiz erişim): yalnızca PBKDF2 özeti saklanır.
 	FixedHash string `json:"fixedHash,omitempty"`
 	FixedSalt string `json:"fixedSalt,omitempty"`
+	WakeKey   string `json:"wakeKey,omitempty"` // uyandırma anahtarı (wake.go); sabit şifreyle birlikte değişir
 }
 
 func defaultSettings() Settings {
@@ -87,6 +90,7 @@ func (a *App) syncStateLocked() {
 	a.st.PasswordOnly = a.set.PasswordOnly
 	a.st.GameMode = a.set.GameMode
 	a.st.ShowSelf = a.set.ShowSelf
+	a.st.AllowWake = !a.set.NoWake
 	a.st.ShareWinOK = capture.ShareSupported
 	a.st.MaxViewers = a.maxViewersLocked()
 	a.applyHiddenLocked()
@@ -191,6 +195,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		PasswordOnly   *bool `json:"passwordOnly"`
 		GameMode       *bool `json:"gameMode"`
 		ShowSelf       *bool `json:"showSelf"`
+		AllowWake      *bool `json:"allowWake"`
 		MaxViewers     *int  `json:"maxViewers"`
 		AutoStart      *bool `json:"autoStart"`
 	}
@@ -225,6 +230,10 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	set(&a.set.PasswordOnly, body.PasswordOnly)
 	set(&a.set.GameMode, body.GameMode)
 	set(&a.set.ShowSelf, body.ShowSelf)
+	if body.AllowWake != nil {
+		a.set.NoWake = !*body.AllowWake
+		a.newWakeKeyLocked() // kapatıp açınca önceden verilmiş anahtarlar geçersiz olur
+	}
 	if body.MaxViewers != nil {
 		a.set.MaxViewers = min(max(*body.MaxViewers, 1), 30)
 	}
@@ -234,6 +243,9 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	if body.Online != nil {
 		a.setOnline(*body.Online)
+	}
+	if body.AllowWake != nil {
+		go a.hubHello()
 	}
 	if body.AllowDraw != nil {
 		go a.refreshDraw()
@@ -262,10 +274,12 @@ func (a *App) handleFixedPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Lock()
 	a.set.FixedHash, a.set.FixedSalt = h, saltHex
+	a.newWakeKeyLocked()
 	a.saveSettingsLocked()
 	a.syncStateLocked()
 	a.broadcastLocked()
 	a.mu.Unlock()
+	go a.hubHello()
 	writeOK(w)
 }
 

@@ -149,15 +149,17 @@ type State struct {
 	ShareWin      *ShareWin   `json:"shareWin"`      // yalnızca paylaşılan pencere (nil: bütün ekran)
 	ShareWinOK    bool        `json:"shareWinOk"`    // pencere paylaşma bu sistemde var mı
 
-	GameMode bool      `json:"gameMode"` // oyun modu (düşük gecikmeli görüntü)
-	ShowSelf bool      `json:"showSelf"` // Meetdesk pencereleri bağlananlara görünüyor
-	Pad      PadInfo   `json:"pad"`      // sanal oyun kolu (ViGEmBus) durumu
-	Pads     []PadUser `json:"pads"`     // şu an sanal kol kullanan bağlı kişiler
+	GameMode  bool      `json:"gameMode"`  // oyun modu (düşük gecikmeli görüntü)
+	AllowWake bool      `json:"allowWake"` // uzaktan uyandırma açık
+	ShowSelf  bool      `json:"showSelf"`  // Meetdesk pencereleri bağlananlara görünüyor
+	Pad       PadInfo   `json:"pad"`       // sanal oyun kolu (ViGEmBus) durumu
+	Pads      []PadUser `json:"pads"`      // şu an sanal kol kullanan bağlı kişiler
 }
 
 type App struct {
 	opts Options
 	host *host.Server
+	hist history // bağlantı geçmişi (history.go)
 
 	mu      sync.Mutex
 	st      State
@@ -249,7 +251,9 @@ func New(o Options) *App {
 		Browser: a.browserAllowed, WebFS: web.FS, OnRTC: a.pushRTC, MaxViewers: a.maxViewers,
 		OnChat: a.onChat, OnAsk: a.onAsk, OnFile: a.onFile, OnFileProgress: a.onFileProgress, OnFiles: a.onFiles, AutoFiles: a.autoFiles, OnPrivacy: a.onPrivacy, FileDir: fileDir,
 		Guest: a.isMeetingKey, PasswordOnly: a.passwordOnly, OnStage: a.onStage, GameMode: a.gameMode, OnPad: a.onPad, Displays: a.filterDisplays, OnIdle: a.onIdle,
+		OnEnter: a.hist.enter, OnFail: a.hist.fail, Wake: a.wakeInfo,
 	}
+	a.hist.load(o.DataDir)
 	a.peers.load(o.DataDir)
 	if sysutil.PermissionsNeeded() {
 		sysutil.RequestPermissions()
@@ -316,6 +320,7 @@ func (a *App) Run() error {
 	go a.videoSetup(ctx)
 	go a.permLoop(ctx)
 	go a.padWatch()
+	go a.resumeLoop(ctx)
 
 	if !a.opts.Headless {
 		ul, err := listenUI()
@@ -402,6 +407,7 @@ func (a *App) concurrent() bool {
 func (a *App) onSession(sid int, remote, name string, active bool) {
 	a.tunnelNeeded.Store(time.Now().UnixNano())
 	if !active {
+		a.hist.leave(sid)
 		a.pushRTC(sid, json.RawMessage(`{"type":"bye"}`)) // oturum bitti: açık görüşme kapansın
 	}
 	var before, after int
@@ -743,6 +749,11 @@ func (a *App) uiHandler() http.Handler {
 	mux.HandleFunc("GET /api/peers", a.handlePeers)
 	mux.HandleFunc("POST /api/peers", a.handlePeerSave)
 	mux.HandleFunc("POST /api/resolve", a.handleResolve)
+	mux.HandleFunc("GET /api/history", a.handleHistory)
+	mux.HandleFunc("POST /api/history/clear", a.handleHistoryClear)
+	mux.HandleFunc("POST /api/wake", a.handleWake)
+	mux.HandleFunc("POST /api/wake/save", a.handleWakeSave)
+	mux.HandleFunc("GET /api/wake/info", a.handleWakeInfo)
 	mux.HandleFunc("GET /api/teams", a.handleTeams)
 	mux.HandleFunc("POST /api/teams", a.handleTeamOp)
 	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) {
@@ -854,6 +865,8 @@ func (a *App) uiHandler() http.Handler {
 	mux.HandleFunc("GET /api/clipboard", a.handleClipboardGet)
 	mux.HandleFunc("POST /api/clipboard", a.handleClipboardSet)
 	mux.HandleFunc("GET /api/clipboard/file", a.handleClipboardFile)
+	mux.HandleFunc("GET /api/clipboard/image", a.handleClipImageGet)
+	mux.HandleFunc("POST /api/clipboard/image", a.handleClipImageSet)
 	mux.HandleFunc("POST /api/quit", func(w http.ResponseWriter, r *http.Request) {
 		writeOK(w)
 		go func() { time.Sleep(200 * time.Millisecond); a.Quit() }()
@@ -997,6 +1010,9 @@ func (a *App) handleClipboardGet(w http.ResponseWriter, r *http.Request) {
 			resp["text"] = text
 		}
 	}
+	if _, hash := clipboard.Image(); hash != "" {
+		resp["image"] = hash
+	}
 	// Kopyalanmış dosyalar (Gezgin): izleme penceresi Ctrl+V'de bunları karşıya gönderip orada
 	// yapıştırır. Yalnızca ad ve boyut verilir; içerik /api/clipboard/file ile, sırayla okunur.
 	if files := a.clipFiles(); len(files) > 0 {
@@ -1070,6 +1086,31 @@ func (a *App) handleClipboardSet(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := clipboard.Write(body.Text); err != nil {
 		http.Error(w, err.Error(), 500)
+		return
+	}
+	writeOK(w)
+}
+
+// GET /api/clipboard/image: bu bilgisayarın panosundaki resim (PNG).
+func (a *App) handleClipImageGet(w http.ResponseWriter, r *http.Request) {
+	b, _ := clipboard.Image()
+	if b == nil {
+		http.Error(w, "panoda resim yok", 404)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Write(b)
+}
+
+// POST /api/clipboard/image: karşıdan gelen resmi bu bilgisayarın panosuna koyar (gövde: PNG).
+func (a *App) handleClipImageSet(w http.ResponseWriter, r *http.Request) {
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, clipboard.MaxImage))
+	if err != nil {
+		http.Error(w, "geçersiz istek", 400)
+		return
+	}
+	if err := clipboard.WriteImage(b); err != nil {
+		http.Error(w, err.Error(), 400)
 		return
 	}
 	writeOK(w)

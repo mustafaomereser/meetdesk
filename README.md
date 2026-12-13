@@ -79,7 +79,7 @@ Both sides learn their public address from public STUN servers (Cloudflare, Goog
 
 | | Rendezvous server |
 |---|---|
-| **Stores** | The device ID with a hash of the device key, and the registration date; if you use teams, the team name, invite code, member IDs and computer names |
+| **Stores** | The device ID with a hash of the device key, and the registration date; if you use teams, the team name, invite code, member IDs and computer names; while online, a salted hash of the network address (for remote wake: which devices share a network). If you have a fixed password and remote wake is on, that hash and a hash of the wake key are also kept while offline |
 | **Forwards, does not store** | The connection offer and answer (which contain both sides' IP addresses), the tunnel address |
 | **Never sees** | Video, audio, keyboard/mouse, clipboard, chat, files, the connection password |
 
@@ -161,7 +161,13 @@ Open `Meetdesk.exe` (`Meetdesk.app` on macOS). The main window shows this comput
   - Encoders are tried in order: NVENC → Quick Sync → AMF → x264 → Media Foundation; on macOS VideoToolbox → x264.
   - Adaptive bitrate from 1.5 to 20 Mbps (up to 30 Mbps in game mode), adjusted to the connection.
   - The viewer decodes with WebCodecs; JPEG tiles are used when that is not supported.
-- **Multiple monitors, clipboard sync, full screen** (in full screen Win/Alt+Tab also go to the other side).
+- **Clipboard:** Copied text and images go both ways. In the app this happens on its own. In a browser Ctrl+V works; on a phone there are two buttons under Menu > Meeting (*Menü > Toplantı*): "put my clipboard there" and "get their clipboard" (browsers only allow clipboard access on a tap).
+- **Connection history:** Settings > History (*Ayarlar > Geçmiş*) shows who connected to this computer, when, for how long and how, plus wrong password attempts. It is kept only on this computer (`history.json`) and can be cleared at any time.
+- **Remote wake:** A sleeping computer can be woken with the "Wake" button (*Uyandır*) in the device list or on the browser page.
+  - You must have connected once with the fixed password while it was on; permission to wake is only given then, and is lost when the fixed password changes.
+  - Another computer running Meetdesk must be on the same network as the sleeping one: it sends the signal (Wake-on-LAN). If you are on the same network, the app sends it itself.
+  - Wake on LAN must be enabled in the computer's BIOS and network card settings. It can be turned off under Settings > Security (*Ayarlar > Güvenlik*).
+- **Multiple monitors, full screen** (in full screen Win/Alt+Tab also go to the other side).
 
 ### Phone and tablet
 - **Touch control:**
@@ -203,6 +209,7 @@ A friend can connect from a browser (phone or computer) and play the games on th
     - **Swipe (mouse):** The swipe is sent as relative mouse movement (mouse look in PC games); finger movement maps one-to-one to the camera and is not limited by the game's stick speed. With a Windows host.
     - **Swipe (stick):** Finger speed is converted into how far the right stick is pushed: the camera stops when the finger stops and turns back immediately when you reverse. After a flick the turn continues briefly (about 0.2 s at most), and touching again stops it at once. The turning speed is limited by the game's own stick sensitivity. Only for games played with a gamepad.
 - **Audio:** On a direct connection (even with game mode off), the sound playing on the computer (a copy of the Windows audio output, WASAPI) is encoded to Opus and sent over the WebRTC audio channel; it also keeps playing on the computer. Packets are sent with RED (each packet also carries a copy of the previous two, so packets lost on mobile data are recovered; browsers without RED get plain Opus). Audio is a separate stream, so the browser does not disturb it by trying to sync it to the video. To test a bad network, use a `-tags netsim` build with `RD_NETSIM="loss=0.02,jitter=30,stall=200,every=4000"`. Everyone connected shares a single capture and a single encoder. It can be turned off in the viewer's menu with *Bilgisayarın sesi* (nothing is sent while it is off). It is not sent to a viewer during a voice call (the call's voices play on the computer, which would cause an echo). Phone browsers start audio after the first touch. Not available on macOS yet.
+- **Your own layout:** Menu > Game > Gamepad layout (*Menü > Oyun > Kol düzeni*) lets you drag, resize and hide the buttons. A separate layout can be saved per game (kept on that device).
 - **Rumble:** The game's rumble is passed on to the plugged-in controller; with the on-screen gamepad an Android phone vibrates itself (iPhone browsers do not allow it). Can be turned off under Settings > Game rumble (*Ayarlar > Oyun titreşimi*).
 - **Physical gamepad:** An Xbox or PlayStation controller plugged into the computer running the browser (the browser's "standard" layout) is read automatically. It is detected when you press a button.
 - **Rules:**
@@ -270,7 +277,7 @@ For the connection diagram see [How does the connection work?](#how-does-the-con
 ## Known limits
 
 - Lock screen and Ctrl+Alt+Del: these require running as a service (SYSTEM); not available for now.
-- The clipboard is plain text only.
+- The clipboard carries text, images (up to 16 MB) and files; formatted text (bold, tables) arrives as plain text.
 - On a macOS host, the drawing overlay, pointing, privacy mode, hiding from viewers, the session panel and text field detection are not available yet. Drawings are visible to viewers.
 - Hiding from viewers works by window area: Windows' own notifications (e.g. a WhatsApp message notification) are not hidden. In a browser, the "title contains" rule covers the whole window while that tab is open.
 - Direct connections are set up with STUN; on difficult networks such as symmetric NAT the tunnel is used (no TURN).
@@ -283,3 +290,7 @@ bash scripts/build-release.sh    # release packages -> dist/release/
 ```
 
 The release script signs the macOS `.app` packages with a Developer ID using `rcodesign`, submits them to Apple for notarisation and staples the approval. The keys live outside the repo, in `~/.agentic-signing/apple`. For a quick local test use `MAC_SIGN=1`: it signs ad hoc and skips notarisation. The version number comes from `appVersion` in `main.go`. The icon is generated with `go run ./cmd/mkicon` (macOS `.icns`, Windows `.ico`, `web/icon.png` for the interface). The icon and version information embedded in the Windows exe are written to `rsrc_windows_amd64.syso` by `bash scripts/winres.sh` (requires MinGW `windres`); the release script runs this itself.
+
+## License
+
+[MIT + Commons Clause](LICENSE). You may use, modify and share it for free (keep the copyright and license notice). **You may not sell it:** you cannot charge for the program, a modified version, or a product or service (including hosting and support) whose value comes substantially from it. The text in `LICENSE` is what applies. Bundled third-party components are distributed under their own licenses.

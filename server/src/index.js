@@ -13,6 +13,9 @@
 //   POST /connect             {id}                -> {url}   (cihaza "tünel aç" der, adresi bekler)
 //   POST /rename              {id, secret, newId} -> {id}    (newId boşsa rastgele yeni ID)
 //   POST /signal              {id, sdp}           -> {sdp}   (WebRTC teklifini cihaza iletir, yanıtı döner)
+//   POST /wake                {id, key, macs}     -> {sent}  (uyuyan cihaz için aynı ağdaki açık cihazlara sinyal göndertir)
+//        sunucu -> cihaz: {t:"wake", macs}. Anahtarı yalnızca cihaza daha önce sabit şifreyle bağlanan bilir;
+//        burada anahtarın ve cihazın son ağ adresinin özetleri durur (cihaz uyandırmaya izin veriyorsa).
 //
 // Takımlar (cihaz bağlantısı üzerinden, kimliği doğrulanmış cihazlar):
 //        cihaz -> sunucu: {t:"team", op:"create"|"join"|"leave"|"kick"|"delete"|"code", req, name, code, tid, id}
@@ -115,13 +118,15 @@ export class Hub {
         case "/register":
           return await this.register(req, ip);
         case "/host":
-          return await this.host(req, url);
+          return await this.host(req, url, ip);
         case "/status":
           return this.status(url, ip);
         case "/connect":
           return await this.connect(req, ip);
         case "/rename":
           return await this.rename(req, ip);
+        case "/wake":
+          return await this.wake(req, ip);
         case "/signal":
           return await this.signal(req, ip);
         case "/":
@@ -217,6 +222,69 @@ export class Hub {
     return json({ sdp: m.sdp });
   }
 
+  // netKey: cihazın ağının özeti. Aynı ağdaki cihazlar internete aynı adresten çıkar (IPv6'da
+  // aynı /64). Adresin kendisi saklanmaz; özet, bu sunucuya özel rastgele bir tuzla alınır.
+  async netKey(ip) {
+    if (!this.salt) {
+      this.salt = await this.state.storage.get("salt");
+      if (!this.salt) {
+        this.salt = randomCode(32);
+        await this.state.storage.put("salt", this.salt);
+      }
+    }
+    let net = ip;
+    if (ip.includes(":")) {
+      const [head, tail] = ip.split("::");
+      const a = head ? head.split(":") : [];
+      const b = tail ? tail.split(":") : [];
+      const full = tail === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b];
+      net = full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":");
+    }
+    return (await sha256hex(this.salt + "|" + net)).slice(0, 32);
+  }
+
+  // wake: uyuyan cihazla aynı ağda açık duran Meetdesk'lere uyandırma sinyali göndertir.
+  async wake(req, ip) {
+    if (req.method !== "POST") return json({ error: "yöntem" }, 405);
+    const body = await req.json().catch(() => null);
+    const id = body && body.id;
+    const macs = body && body.macs;
+    if (!validId(id) || typeof body.key !== "string" || body.key.length > 64 || !Array.isArray(macs) || !macs.length || macs.length > 4 ||
+      !macs.every((m) => typeof m === "string" && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(m))) {
+      return json({ error: "Geçersiz istek." }, 400);
+    }
+    if (this.limited("wk:" + ip, 10, 60_000) || this.limited("wt:" + id, 10, 60_000)) {
+      return json({ error: "Çok fazla deneme. Biraz sonra tekrar dene." }, 429);
+    }
+    const dev = await this.state.storage.get("dev:" + id);
+    if (!dev || !dev.wk || !dev.net || !sameString(dev.wk, await sha256hex(body.key))) {
+      return json({ error: "Bu cihaz uyandırmaya izin vermiyor ya da sabit şifresi değişmiş. Açıkken yeniden bağlan." }, 403);
+    }
+    const now = Date.now();
+    const sent = new Set();
+    for (const ws of this.state.getWebSockets()) {
+      const att = ws.deserializeAttachment() || {};
+      if (att.id === id || att.net !== dev.net || sent.has(att.id) || !(att.caps || []).includes("wake")) continue;
+      const ping = this.state.getWebSocketAutoResponseTimestamp(ws);
+      if (now - Math.max(att.at || 0, ping ? ping.getTime() : 0) >= PING_STALE_MS) continue;
+      try { ws.send(JSON.stringify({ t: "wake", macs })); sent.add(att.id); } catch {}
+      if (sent.size >= 3) break;
+    }
+    if (!sent.size) return json({ error: "Onunla aynı ağda açık başka bir Meetdesk yok; sinyali gönderecek kimse bulunamadı." }, 404);
+    return json({ sent: sent.size });
+  }
+
+  // saveWake: cihazın uyandırma anahtarının özeti ve ağı (kapalıysa ikisi de silinir).
+  async saveWake(id, wk, net) {
+    const key = "dev:" + id;
+    const dev = await this.state.storage.get(key);
+    if (!dev) return;
+    const on = typeof wk === "string" && /^[0-9a-f]{64}$/.test(wk);
+    if (dev.wk === (on ? wk : undefined) && dev.net === (on ? net : undefined)) return;
+    if (on) { dev.wk = wk; dev.net = net; } else { delete dev.wk; delete dev.net; }
+    await this.state.storage.put(key, dev);
+  }
+
   async rename(req, ip) {
     if (req.method !== "POST") return json({ error: "yöntem" }, 405);
     if (this.limited("rn:" + ip, 10, 3600_000)) return json({ error: "Çok fazla ID değişikliği. Bir saat sonra tekrar dene." }, 429);
@@ -252,7 +320,7 @@ export class Hub {
     return json({ id: newId });
   }
 
-  async host(req, url) {
+  async host(req, url, ip) {
     if (req.headers.get("Upgrade") !== "websocket") return json({ error: "websocket gerekli" }, 426);
     const id = url.searchParams.get("id");
     const auth = req.headers.get("Authorization") || "";
@@ -265,9 +333,10 @@ export class Hub {
     for (const old of this.state.getWebSockets(id)) {
       try { old.close(4000, "yerine yenisi baglandi"); } catch {}
     }
+    const net = await this.netKey(ip);
     const pair = new WebSocketPair();
     this.state.acceptWebSocket(pair[1], [id]);
-    pair[1].serializeAttachment({ id, at: Date.now(), avail: false, watch: [] });
+    pair[1].serializeAttachment({ id, at: Date.now(), avail: false, watch: [], net });
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -512,6 +581,7 @@ export class Hub {
         if (was !== att.avail) this.notify(att.id, att.avail);
         if (m.t !== "avail") this.snapshot(ws, att.watch);
         if (m.t === "hello") {
+          await this.saveWake(att.id, m.wk, att.net);
           await this.updateLabel(att.id, att.label);
           const list = await this.teamList(att.id);
           try { ws.send(JSON.stringify({ t: "teams", list })); } catch {}

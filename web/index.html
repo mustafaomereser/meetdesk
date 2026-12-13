@@ -417,6 +417,7 @@
           <button type="button" role="tab" data-tab="general">Genel</button>
           <button type="button" role="tab" data-tab="security">Güvenlik</button>
           <button type="button" role="tab" data-tab="perms">İzinler</button>
+          <button type="button" role="tab" data-tab="history">Geçmiş</button>
           <button type="button" role="tab" data-tab="privacy" class="hide-only">Gizlilik</button>
           <button type="button" role="tab" data-tab="about">Hakkında<b id="tabUpd" class="tab-dot hidden" title="Yeni sürüm var"></b></button>
         </nav>
@@ -503,7 +504,29 @@
                   <button class="small danger hidden" type="button" id="fixedRemove">Kaldır</button>
                 </div>
               </form>
+              <label class="row" id="wakeRow">
+                <span class="row-text">
+                  <span class="row-title">Uyurken uzaktan uyandırılabilsin</span>
+                  <span class="row-hint" id="wakeHint">Sabit şifreyle bir kez bağlanan cihaz, bu bilgisayar uyurken onu uyandırabilir.</span>
+                </span>
+                <input type="checkbox" class="switch" id="allowWake">
+              </label>
             </div>
+            <details class="explain">
+              <summary>Uyandırma için ne gerekiyor?</summary>
+              <p><b>Aynı evde / ofiste açık duran ikinci bir bilgisayar:</b> uyuyan bilgisayara internetten ulaşılamaz. Sinyali, onunla aynı ağda Meetdesk'i açık olan başka bir bilgisayar gönderir. Sen de aynı ağdaysan gerekmez.</p>
+              <p><b>Bu bilgisayarın ayarı:</b> BIOS'ta "Wake on LAN" açık olmalı ve Aygıt Yöneticisi'nde ağ kartının Güç Yönetimi sekmesinde "Bu aygıtın bilgisayarı uyandırmasına izin ver" işaretli olmalı. Kablolu bağlantıda daha güvenilir çalışır.</p>
+              <p><b>Kim uyandırabilir:</b> yalnızca sabit şifreyle bağlanmış olanlar. Sabit şifreyi değiştirince onların da yetkisi düşer.</p>
+            </details>
+          </section>
+
+          <section data-set="history" class="card" id="setHistory">
+            <div class="card-head">
+              <div><h2>Bağlantı geçmişi</h2><p>Bu bilgisayara kimler bağlandı. Yalnızca bu bilgisayarda saklanır.</p></div>
+              <button class="small" id="histClear" type="button">Temizle</button>
+            </div>
+            <div class="rows" id="histList"></div>
+            <p class="muted small-note" id="histEmpty">Henüz kimse bağlanmadı.</p>
           </section>
 
           <section data-set="perms" class="card" id="setPerms">
@@ -519,7 +542,7 @@
               <label class="row">
                 <span class="row-text">
                   <span class="row-title">Pano paylaşımı</span>
-                  <span class="row-hint">Kopyalanan metin iki tarafa da geçer.</span>
+                  <span class="row-hint">Kopyalanan metin ve resim iki tarafa da geçer.</span>
                 </span>
                 <input type="checkbox" class="switch" id="allowClipboard">
               </label>

@@ -87,6 +87,7 @@ type session struct {
 	clipMu     sync.Mutex
 	clipRemote string // viewer'dan gelip panoya yazdığımız son metin (yankıyı önlemek için)
 	clipSent   string
+	cim        clipImg // panodaki resim (clipimg.go)
 
 	// Aşağıdakileri sadece akış goroutine'i kullanır.
 	cp       *capture.Capturer
@@ -318,6 +319,10 @@ func (s *session) readLoop(ctx context.Context) {
 					log.Printf("pano yazılamadı: %v", err)
 				}
 			}
+		case "cimget":
+			go s.sendImage(ctx)
+		case "cimd":
+			s.recvImage(ctx, &m)
 		case "bye":
 			s.bye.Store(true)
 			return
@@ -468,7 +473,7 @@ func (s *session) sendState(ctx context.Context) {
 		s.c.WriteJSON(ctx, map[string]any{"t": "secure", "on": secure, "elevated": sysutil.IsElevated()})
 	}
 	if !s.statSent || p != s.lastPerms || game != s.lastGame {
-		s.c.WriteJSON(ctx, map[string]any{"t": "perm", "control": p.Control, "clipboard": p.Clipboard, "files": p.Files, "draw": p.Draw, "game": game})
+		s.c.WriteJSON(ctx, map[string]any{"t": "perm", "control": p.Control, "clipboard": p.Clipboard, "files": p.Files, "draw": p.Draw, "game": game, "clipimg": true})
 	}
 	if !game && s.lastGame {
 		s.padReset() // oyun modu kapandı: basılı kalan kol tuşları bırakılır
@@ -499,7 +504,11 @@ func (s *session) clipboardLoop(ctx context.Context) {
 			continue // last güncellenmedi, bir sonraki turda tekrar denenir
 		}
 		last = seq
-		if text == "" || len(text) > maxClipBytes {
+		if text == "" {
+			s.offerImage(ctx)
+			continue
+		}
+		if len(text) > maxClipBytes {
 			continue
 		}
 		s.clipMu.Lock()

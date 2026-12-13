@@ -81,6 +81,12 @@ type Server struct {
 	Guest func(pw string) bool
 	// OnStage, toplantıda biri ekranını açınca/kapatınca çağrılır (id boş: bitti).
 	OnStage func(id, name string)
+	// OnEnter, oturum başlarken (OnSession'dan önce) kimin nasıl geldiğini bildirir.
+	OnEnter func(Enter)
+	// OnFail, başarısız girişi bildirir (how: wrong = hatalı şifre, denied = reddedilen istek).
+	OnFail func(remote, name, how string)
+	// Wake, sabit şifreyle bağlanan izleyiciye verilecek uzaktan uyandırma bilgisi (nil: kapalı).
+	Wake func() *WakeInfo
 	// OnIdle, kimse bağlı kalmayınca (kopup dönmesi beklenen de yoksa) çağrılır.
 	OnIdle func()
 	// Video, H.264 için ffmpeg hazırsa yolunu ve kodlayıcıyı döner (nil olabilir).
@@ -158,6 +164,21 @@ func (s *Server) tryAuth(pw string) (ok, unattended, locked bool) {
 		s.lockUntil = time.Now().Add(time.Minute)
 	}
 	return false, false, false
+}
+
+// Enter, başlayan bir oturumun bilgisidir.
+type Enter struct {
+	SID          int
+	First        int // kopup döndüyse ilk oturum numarası, yoksa 0
+	Name, Remote string
+	Kind         string // tunnel | direct
+	How          string // fixed | password | request | meeting
+}
+
+// WakeInfo: bilgisayar uyurken onu uyandırmak için gerekenler (bkz. app/wake.go).
+type WakeInfo struct {
+	MACs []string `json:"macs"`
+	Key  string   `json:"key"`
 }
 
 // Perms, bağlanan kişinin neleri yapabileceğidir.
@@ -258,7 +279,7 @@ func (s *Server) Handler() http.Handler {
 		}
 	}
 	mux.HandleFunc("GET /{$}", page("view.html", "text/html; charset=utf-8"))
-	for _, js := range []string{"view.js", "view-pad.js", "view-padedit.js", "view-ink.js", "view-files.js", "view-boot.js"} {
+	for _, js := range []string{"view.js", "view-pad.js", "view-padedit.js", "view-clip.js", "view-ink.js", "view-files.js", "view-boot.js"} {
 		mux.HandleFunc("GET /"+js, page(js, "text/javascript; charset=utf-8"))
 	}
 	mux.HandleFunc("GET /style.css", page("style.css", "text/css; charset=utf-8"))
@@ -318,6 +339,8 @@ func fromBrowser(r *http.Request) bool {
 
 // member, bağlı bir kişidir. sess, onay/şifre aşaması bitip oturum başlayınca dolar.
 type member struct {
+	first  int    // ilk oturum numarası (kopup dönünce değişmez)
+	how    string // nasıl girdi (Enter.How)
 	cancel context.CancelFunc
 	sess   *session
 	name   string
@@ -574,7 +597,7 @@ func (s *Server) serve(c Conn, remote string) {
 	// Şifresiz bağlantı = istek: karşı tarafta "Kabul et / Reddet" çıkar.
 	// Şifreyle (tek kullanımlık ya da sabit) gelen doğrudan bağlanır.
 	request := m.Pw == "" && back == nil
-	var ok, locked bool
+	var ok, fixed, locked bool
 	// Toplantı anahtarıyla gelen (bu bilgisayar ekranını toplantıda paylaşıyor): onaysız,
 	// yalnızca izleme.
 	guestKey := ""
@@ -587,7 +610,7 @@ func (s *Server) serve(c Conn, remote string) {
 	if guest || back != nil {
 		ok = true
 	} else if !request {
-		ok, _, locked = s.tryAuth(m.Pw)
+		ok, fixed, locked = s.tryAuth(m.Pw)
 	}
 	if !request && !ok && !locked {
 		log.Printf("hatalı şifre denemesi: %s", remote)
@@ -609,6 +632,9 @@ func (s *Server) serve(c Conn, remote string) {
 		return
 	}
 	if !request && !ok {
+		if s.OnFail != nil {
+			s.OnFail(remote, name, "wrong")
+		}
 		sendErr(ctx, c, "Şifre yanlış.")
 		return
 	}
@@ -645,6 +671,9 @@ func (s *Server) serve(c Conn, remote string) {
 	if request {
 		c.WriteJSON(ctx, map[string]string{"t": "wait"})
 		if !s.Confirm(ctx, remote, name) {
+			if s.OnFail != nil {
+				s.OnFail(remote, name, "denied")
+			}
 			sendErr(ctx, c, "Bağlantı karşı tarafça reddedildi.")
 			return
 		}
@@ -676,9 +705,27 @@ func (s *Server) serve(c Conn, remote string) {
 	if s.OnRTC != nil {
 		sess.onRTC = func(msg json.RawMessage) { s.OnRTC(sid, msg) }
 	}
+	enter := Enter{SID: sid, Name: name, Remote: remote, Kind: c.Kind(), How: "password"}
+	switch {
+	case back != nil:
+		enter.First, enter.How = back.first, back.how
+	case guest:
+		enter.How = "meeting"
+	case request:
+		enter.How = "request"
+	case fixed:
+		enter.How = "fixed"
+	}
+	mb.first, mb.how = enter.First, enter.How
+	if mb.first == 0 {
+		mb.first = sid
+	}
 	s.mu.Lock()
 	mb.sess = sess
 	s.mu.Unlock()
+	if s.OnEnter != nil {
+		s.OnEnter(enter)
+	}
 	if s.OnSession != nil {
 		s.OnSession(sid, remote, name, true)
 		defer s.OnSession(sid, remote, name, false)
@@ -697,6 +744,11 @@ func (s *Server) serve(c Conn, remote string) {
 	}()
 	s.ink.replay(ctx, sess)
 	s.sendMeetingState(ctx, sess)
+	if enter.How == "fixed" && s.Wake != nil {
+		if w := s.Wake(); w != nil {
+			c.WriteJSON(ctx, map[string]any{"t": "wake", "macs": w.MACs, "key": w.Key})
+		}
+	}
 	if back != nil {
 		log.Printf("koptuğu yerden devam ediyor: %s", remote)
 	} else if request {

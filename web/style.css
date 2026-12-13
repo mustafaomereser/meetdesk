@@ -1434,3 +1434,14 @@ body.pad-editing .gp-ctl.sel { border: 2px solid var(--accent); box-shadow: 0 0 
 body.pad-editing .pad-fps { display: none !important; }
 
 body.touch .vset-pop #padLay { height: 44px; max-width: none; }
+
+/* ---- tarayıcıda pano, uyandırma, bağlantı geçmişi ---- */
+body:not(.web) .web-only { display: none; }
+#wlWake { margin-top: 10px; }
+.peer-acts .wake { align-self: center; margin-right: 6px; }
+.hist .row-title { overflow-wrap: anywhere; }
+.hist.bad .row-hint { color: var(--bad); }
+.hist-when { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; font-size: 13px; text-align: right; }
+.hist-date { color: var(--muted); }
+.hist-dur { font-size: 12.5px; color: var(--faint); }
+.hist-dur.live { color: var(--ok); }

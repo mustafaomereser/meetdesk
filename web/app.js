@@ -277,7 +277,7 @@ function renderLive(list) {
 }
 $('liveKick').onclick = () => api('host/kick', {}).catch((e) => toast(e.message));
 // Ayarlar sekmeli: her sekme kendi kartlarını gösterir (uzun kaydırma yok). Son açılan hatırlanır.
-const SET_TABS = ['general', 'security', 'perms', 'privacy', 'about'];
+const SET_TABS = ['general', 'security', 'perms', 'history', 'privacy', 'about'];
 function setTab(t) {
   if (!SET_TABS.includes(t)) t = 'general';
   for (const b of document.querySelectorAll('.set-nav [data-tab]')) {
@@ -287,12 +287,101 @@ function setTab(t) {
   for (const c of document.querySelectorAll('#page-settings [data-set]')) c.classList.toggle('tab-off', c.dataset.set !== t);
   try { localStorage.setItem('setTab', t); } catch {}
   // Monitör ve pencere listeleri sekme nasıl açılırsa açılsın (hatırlanan sekme, şeritteki etiket) dolsun.
+  if (t === 'history') setTimeout(loadHistory, 0);
+  if (t === 'security') setTimeout(loadWakeInfo, 0);
   if (t === 'privacy') setTimeout(() => { loadDisplays(); loadShareWins(); }, 0);
 }
 for (const b of document.querySelectorAll('.set-nav [data-tab]')) b.onclick = () => setTab(b.dataset.tab);
 let savedTab = 'general';
 try { savedTab = localStorage.getItem('setTab') || 'general'; } catch {}
 setTab(savedTab);
+
+// ---- bağlantı geçmişi ----
+
+const HOW = { fixed: 'sabit şifreyle', password: 'şifreyle', request: 'onayla', meeting: 'toplantıdan' };
+function fmtDur(ms) {
+  const m = Math.round(ms / 60000);
+  if (m < 1) return Math.max(1, Math.round(ms / 1000)) + ' sn';
+  return m < 60 ? m + ' dk' : Math.floor(m / 60) + ' sa' + (m % 60 ? ' ' + (m % 60) + ' dk' : '');
+}
+function fmtDay(t) {
+  const d = new Date(t), now = new Date();
+  const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
+  if (days === 0) return 'Bugün';
+  if (days === 1) return 'Dün';
+  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', ...(d.getFullYear() !== now.getFullYear() && { year: 'numeric' }) });
+}
+let histKey = '';
+async function loadHistory() {
+  let list;
+  try {
+    const r = await fetch('/api/history');
+    if (!r.ok) return;
+    list = await r.json();
+  } catch { return; }
+  const key = JSON.stringify(list) + new Date().toDateString();
+  if (key === histKey) return;
+  histKey = key;
+  $('histEmpty').classList.toggle('hidden', list.length > 0);
+  $('histClear').classList.toggle('hidden', !list.some((h) => !h.live));
+  const box = $('histList');
+  box.textContent = '';
+  for (const h of list) {
+    const bad = h.how === 'wrong' || h.how === 'denied';
+    const row = el('div', 'row static hist' + (bad ? ' bad' : ''));
+    const text = el('span', 'row-text');
+    text.append(
+      el('span', 'row-title', h.name),
+      el('span', 'row-hint', bad
+        ? (h.how === 'wrong' ? 'Hatalı şifre' : 'İsteği kabul edilmedi') + (h.n > 1 ? ` · ${h.n} kez` : '')
+        : [HOW[h.how] || '', h.kind === 'direct' ? 'doğrudan bağlantı' : 'tünel üzerinden'].filter(Boolean).join(' · ')),
+    );
+    const when = el('span', 'hist-when');
+    const hm = (t) => new Date(t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+    when.append(
+      el('span', 'hist-date', `${fmtDay(h.start)} ${hm(h.start)}`),
+      el('span', 'hist-dur' + (h.live ? ' live' : ''), bad ? 'giremedi' : h.live ? 'şu an bağlı' : h.end ? fmtDur(h.end - h.start) : 'süresi bilinmiyor'),
+    );
+    row.append(text, when);
+    box.appendChild(row);
+  }
+}
+$('histClear').onclick = () => confirmInline($('histList'), 'Bağlantı geçmişi silinsin mi?', () => api('history/clear', {}).then(loadHistory).catch((e) => toast(e.message)));
+setInterval(() => { if (!$('setHistory').classList.contains('tab-off') && $('setHistory').offsetParent) loadHistory(); }, 5000);
+
+// ---- uzaktan uyandırma ----
+
+let wakeState = null; // ağ kartı uyandırmaya izin veriyor mu: on | off | '' (bilinmiyor)
+async function loadWakeInfo() {
+  try { wakeState = (await (await fetch('/api/wake/info')).json()).state; } catch {}
+  if (state) renderWake(state);
+}
+function renderWake(s) {
+  $('allowWake').disabled = !s.fixedPassword;
+  $('wakeHint').textContent = !s.fixedPassword ? 'Önce sabit şifre ayarla: yalnızca onunla bağlanmış cihazlar uyandırabilir.'
+    : wakeState === 'off' && s.allowWake ? 'Windows\'ta ağ kartının uyandırma izni kapalı görünüyor; aşağıdaki ayarı açman gerekir.'
+      : 'Sabit şifreyle bir kez bağlanan cihaz, bu bilgisayar uyurken onu uyandırabilir.';
+}
+const waking = new Map(); // cihaz ID'si -> sinyalin gönderildiği an
+function wakePeer(id, name) {
+  waking.set(id, Date.now());
+  renderPeers();
+  fetch('/api/wake', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }).then(async (r) => {
+    const t = await r.text();
+    if (!r.ok) throw new Error(t.trim());
+    const j = JSON.parse(t);
+    toast(j.msg ? `Sinyal yalnızca bu ağa gönderildi. ${j.msg}` : `${name} uyandırılıyor; açılması bir dakika sürebilir.`);
+  }).catch((e) => { waking.delete(id); renderPeers(); toast(e.message); });
+}
+function checkWaking() {
+  for (const [id, t] of waking) {
+    const p = peers.find((x) => x.id === id);
+    if (p && p.online) { waking.delete(id); toast(`${p.name || fmtId(id)} uyandı, bağlanabilirsin.`); } else if (Date.now() - t > 120000) {
+      waking.delete(id);
+      toast(`${(p && p.name) || fmtId(id)} uyanmadı. BIOS ve ağ kartı ayarını denetle.`);
+    }
+  }
+}
 
 // ---- toplantı: sohbet, dosyalar, gizlilik, paylaşılan ekran ----
 
@@ -757,7 +846,7 @@ $('inkClear').onclick = () => api('host/inkclear').then(() => toast('Çizimler s
 
 // ---- ayarlar ----
 
-const SWITCHES = ['online', 'passwordOnly', 'autoStart', 'onlineAtStart', 'allowBrowser', 'allowControl', 'allowClipboard', 'allowFiles', 'autoFiles', 'allowDraw', 'concurrent', 'gameMode'];
+const SWITCHES = ['online', 'passwordOnly', 'autoStart', 'onlineAtStart', 'allowBrowser', 'allowControl', 'allowClipboard', 'allowFiles', 'autoFiles', 'allowDraw', 'concurrent', 'gameMode', 'allowWake'];
 for (const k of SWITCHES) {
   $(k).onchange = (e) => api('settings', { [k]: e.target.checked }).catch((err) => { toast(err.message); if (state) render(state); });
 }
@@ -841,6 +930,7 @@ function renderSettings(s) {
 
   $('fixedState').textContent = s.fixedPassword ? 'Sabit şifre ayarlı' : 'Ayarlı değil';
   $('fixedRemove').classList.toggle('hidden', !s.fixedPassword);
+  renderWake(s);
   $('fixedSave').textContent = s.fixedPassword ? 'Değiştir' : 'Kaydet';
 
   $('adminSection').classList.toggle('hidden', !s.elevated && !s.canElevate);
@@ -1113,6 +1203,7 @@ async function loadPeers() {
     const [r1, r2] = await Promise.all([fetch('/api/peers'), fetch('/api/teams')]);
     if (r1.ok) peers = await r1.json();
     if (r2.ok) teams = await r2.json();
+    checkWaking();
     if (!editing && !grouping && !(document.activeElement && document.activeElement.closest('#peers form'))) renderPeers();
   } catch {}
 }
@@ -1222,12 +1313,18 @@ function deviceRow(d, opts) {
     if (d.self) name.appendChild(el('span', 'tag', 'bu bilgisayar'));
     if (d.owner) name.appendChild(el('span', 'tag', 'sahip'));
     const sub = el('div', 'peer-sub', (title !== fmtId(d.id) ? fmtId(d.id) + ' · ' : '') +
-      (d.self ? 'sen' : connectedWin ? 'bağlısın' : d.online ? 'çevrimiçi' : 'çevrimdışı'));
+      (d.self ? 'sen' : waking.has(d.id) ? 'uyandırılıyor…' : connectedWin ? 'bağlısın' : d.online ? 'çevrimiçi' : 'çevrimdışı'));
     text.append(name, sub);
   }
   row.appendChild(text);
 
   const acts = el('div', 'peer-acts');
+  if (d.canWake && !d.online && !connectedWin && !waking.has(d.id)) {
+    const b = el('button', 'small wake', 'Uyandır');
+    b.type = 'button';
+    b.onclick = (e) => { e.stopPropagation(); wakePeer(d.id, d.name || fmtId(d.id)); };
+    acts.append(b);
+  }
   if (opts.compact) {
     // Son bağlantılar: düzenleme yok
   } else if (opts.team) {

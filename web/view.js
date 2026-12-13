@@ -77,6 +77,7 @@ function showWebLogin(err) {
   $('wlErr').textContent = err || '';
   try { $('wlName').value = $('wlName').value || localStorage.getItem('name') || ''; } catch {}
   setTimeout(() => $('wlPw').focus(), 0);
+  setTimeout(() => offerWake(), 0); // view-clip.js
 }
 
 // Güncel sayfa: telefon sekmeyi (ya da ana ekran uygulamasını) günlerce canlı tutabilir ve
@@ -547,6 +548,8 @@ function onMessage(ev) {
         renderWarnings();
         $('permBadge').title = 'Karşı taraf fare ve klavye iznini kapattı; ekranı yalnızca izleyebilirsin.';
         clipAllowed = !!m.clipboard;
+        imgOK = !!m.clipimg;
+        renderClip();
         filesAllowed = m.files !== false;
         fileHello();
         setDrawAllowed(m.draw !== false); // eski sürümler alanı göndermez: serbest
@@ -638,6 +641,7 @@ function onMessage(ev) {
         renderWarnings();
         break;
       case 'clip':
+        if (webMode) onWebClip({ text: String(m.text || '') });
         if (!webMode && $('clipSync').checked && typeof m.text === 'string') {
           lastClip = m.text;
           fetch('/api/clipboard', {
@@ -646,6 +650,12 @@ function onMessage(ev) {
             body: JSON.stringify({ text: m.text }),
           }).catch(() => {});
         }
+        break;
+      case 'cim': case 'cimd': case 'cimok':
+        onClipImage(m);
+        break;
+      case 'wake':
+        saveWake(m);
         break;
     }
     return;
@@ -844,6 +854,8 @@ async function pollClipboard() {
     clipSeq = j.seq;
     clipFiles = j.files || [];
     if (clipFiles.length) return; // kopyalanan dosyalar Ctrl+V'de gönderilir (metin değil)
+    // Resim büyük olabilir: yalnızca bu pencere kullanılırken gider.
+    if (j.image && j.image !== lastImg && imgOK && document.hasFocus()) await sendLocalImage(j.image);
     if (typeof j.text !== 'string' || j.text === '' || j.text === lastClip) return;
     // İlk bağlantıda mevcut panoyu da gönder (bağlanmadan önce kopyalanan metin yapıştırılabilsin).
     if (changed || !clipInitialSent) {
@@ -855,6 +867,7 @@ async function pollClipboard() {
 }
 setInterval(pollClipboard, 600);
 
+// Resim ve tarayıcıdaki pano: view-clip.js
 $('clipSync').onchange = (e) => {
   e.target.blur();
   canvas.focus();
@@ -971,6 +984,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (!connected || fromToolbar(e) || !e.code || e.code === 'Unidentified') return;
+  if (webMode && clipAllowed && !e.repeat && e.code === 'KeyV' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+    webPaste(); // tarayıcının yapıştırma olayı gelsin diye engellenmez
+    return;
+  }
   e.preventDefault();
   if (!webMode && e.code === 'KeyV' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
     // Panoda kopyalanmış dosya varsa V gönderilmez: dosyalar karşıya gider ve orada yapıştırılır.
@@ -1033,6 +1050,7 @@ async function pasteFiles(files) {
 window.addEventListener('keyup', (e) => {
   if (!connected || fromToolbar(e) || !e.code || e.code === 'Unidentified') return;
   e.preventDefault();
+  if (e.code === 'KeyV' && webV) { webV.up = true; return; }
   if (e.code === 'KeyV' && vPending) { vPending.up = true; return; }
   pressedKeys.delete(e.code);
   send({ t: 'k', c: e.code, d: false });
@@ -1181,7 +1199,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1797124696';
+const VIEW_VER = '1797125476';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;

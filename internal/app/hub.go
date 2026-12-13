@@ -88,6 +88,8 @@ func (a *App) hubLoop(ctx context.Context) {
 					return a.isOnline(), a.watchIDs()
 				},
 				Label:      deviceLabel,
+				OnWake:     a.onWake,
+				WakeKey:    a.wakeKey,
 				OnTeams:    a.setTeams,
 				OnPresence: a.peers.setPresence,
 				OnSignal: func(offer string, web bool) (string, error) {
@@ -361,6 +363,11 @@ type Peer struct {
 	Online bool   `json:"online"`
 	Open   bool   `json:"open"`            // bu cihaza açık bir bağlantı penceresi var
 	Group  string `json:"group,omitempty"` // kullanıcının verdiği grup adı (ör. "Ofis")
+
+	// Uzaktan uyandırma (wake.go): arayüze gönderilmez, yalnızca CanWake gider.
+	MACs    []string `json:"macs,omitempty"`
+	WakeKey string   `json:"wakeKey,omitempty"`
+	CanWake bool     `json:"canWake,omitempty"`
 }
 
 type peerStore struct {
@@ -442,6 +449,8 @@ func (a *App) handlePeers(w http.ResponseWriter, r *http.Request) {
 	copy(list, p.peers)
 	for i := range list {
 		list[i].Online = p.presence[list[i].ID]
+		list[i].CanWake = len(list[i].MACs) > 0
+		list[i].MACs, list[i].WakeKey = nil, ""
 	}
 	p.mu.Unlock()
 	for i := range list {

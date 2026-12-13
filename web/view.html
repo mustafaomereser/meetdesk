@@ -124,6 +124,14 @@
           </section>
           <section id="vt-meet" class="vtab" role="tabpanel" aria-label="Toplantı" hidden>
             <label class="vrow" title="Panoyu (kopyala/yapıştır) iki yönlü senkronize et"><span>Pano paylaşımı</span><input type="checkbox" class="switch" id="clipSync" checked></label>
+            <div class="vrow col web-only" id="clipRow">
+              <span>Pano (kopyala/yapıştır)</span>
+              <div class="vbtns">
+                <button type="button" class="small" id="clipPut">Panomu karşıya koy</button>
+                <button type="button" class="small" id="clipGet">Karşının panosunu al</button>
+              </div>
+              <small class="vhint" id="clipHint">Metin ve resim geçer. Koyduktan sonra karşıda yapıştırabilirsin.</small>
+            </div>
             <label class="vrow" title="Karşı bilgisayarın ekranı kararır; sen görmeye devam edersin"><span>Gizlilik modu</span><input type="checkbox" class="switch" id="privSw"></label>
             <label class="vrow" title="Monitör değiştirdiğinde bağlı herkesin görüntüsü de değişir"><span>Herkes benim monitörümü izlesin</span><input type="checkbox" class="switch" id="followSw"></label>
             <div class="vrow app-only" id="presentRow"><span>Ekranımı herkese göster</span><button class="small" type="button" id="presentBtn">Göster</button></div>
@@ -203,6 +211,7 @@
         </div>
         <button class="primary block" type="submit">Bağlan</button>
         <div id="wlErr" class="error-text"></div>
+        <button class="block hidden" type="button" id="wlWake">Bilgisayarı uyandır</button>
         <p class="hint">Bağlantı şifreli; şifre bu sayfadan yalnızca karşı bilgisayara gider.</p>
       </div>
     </form>
@@ -279,6 +288,7 @@
   <script src="view-padedit.js"></script>
   <script src="view-ink.js"></script>
   <script src="view-files.js"></script>
+  <script src="view-clip.js"></script>
   <script src="view-boot.js"></script>
 </body>
 </html>

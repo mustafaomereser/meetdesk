@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -181,6 +182,11 @@ type Client struct {
 	// OnTeams, üyesi olunan takımların listesi değişince (ve ilk bağlanışta) çağrılır.
 	OnTeams func([]Team)
 
+	// OnWake, sunucu aynı ağdaki uyuyan bir cihaz için uyandırma sinyali göndermemizi isteyince çağrılır.
+	OnWake func(macs []string)
+	// WakeKey, bu cihazın uyandırma anahtarı (boş: uyandırma kapalı). Sunucuya yalnızca özeti gider.
+	WakeKey func() string
+
 	mu     sync.Mutex
 	conn   *websocket.Conn
 	reqs   map[string]chan string // takım işlemi -> sonuç (boş: başarılı)
@@ -283,6 +289,43 @@ func (c *Client) Run(ctx context.Context) {
 	}
 }
 
+// SendHello, durumu (uyandırma anahtarı dahil) yeniden bildirir.
+func (c *Client) SendHello() { c.Send(c.hello()) }
+
+// Redial, açık bağlantıyı bırakıp hemen yeniden bağlanır (ör. bilgisayar uykudan uyandı).
+func (c *Client) Redial() {
+	c.mu.Lock()
+	conn := c.conn
+	c.mu.Unlock()
+	if conn != nil {
+		conn.CloseNow()
+	}
+}
+
+// hello, bağlanınca gönderilen durumdur. caps: bu sürümün desteklediği özellikler.
+// "web-signal": tarayıcıdan gelen doğrudan bağlantı isteğinde "tarayıcıdan erişim" ayarını
+// uygular (eski sürümlere sunucu bu yolu açmaz). "wake": aynı ağdaki uyuyan cihaz için sinyal gönderir.
+func (c *Client) hello() map[string]any {
+	m := map[string]any{"t": "hello", "avail": false, "watch": []string{}, "caps": []string{"web-signal", "wake"}}
+	if c.Label != nil {
+		m["label"] = c.Label()
+	}
+	if c.Hello != nil {
+		avail, watch := c.Hello()
+		if watch == nil {
+			watch = []string{}
+		}
+		m["avail"], m["watch"] = avail, watch
+	}
+	if c.WakeKey != nil {
+		if k := c.WakeKey(); k != "" {
+			h := sha256.Sum256([]byte(k))
+			m["wk"] = hex.EncodeToString(h[:])
+		}
+	}
+	return m
+}
+
 func (c *Client) session(ctx context.Context) error {
 	wsURL := "ws" + strings.TrimPrefix(c.Dev.Server, "http") + "/host?id=" + c.Dev.ID
 	dctx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -305,26 +348,12 @@ func (c *Client) session(ctx context.Context) error {
 		}
 		c.mu.Unlock()
 	}()
-	// caps: bu sürümün desteklediği özellikler. "web-signal": tarayıcıdan gelen doğrudan bağlantı
-	// isteğinde "tarayıcıdan erişim" ayarını uygular (eski sürümlere sunucu bu yolu açmaz).
-	hello := map[string]any{"t": "hello", "avail": false, "watch": []string{}, "caps": []string{"web-signal"}}
-	if c.Label != nil {
-		hello["label"] = c.Label()
-	}
-	if c.Hello != nil {
-		avail, watch := c.Hello()
-		if watch == nil {
-			watch = []string{}
-		}
-		hello["avail"], hello["watch"] = avail, watch
-	}
-	if b, _ := json.Marshal(hello); true {
-		wctx, wcancel := context.WithTimeout(ctx, 10*time.Second)
-		err := conn.Write(wctx, websocket.MessageText, b)
-		wcancel()
-		if err != nil {
-			return err
-		}
+	b, _ := json.Marshal(c.hello())
+	wctx, wcancel := context.WithTimeout(ctx, 10*time.Second)
+	err = conn.Write(wctx, websocket.MessageText, b)
+	wcancel()
+	if err != nil {
+		return err
 	}
 	c.OnState(true)
 
@@ -378,6 +407,7 @@ func (c *Client) session(ctx context.Context) error {
 			Web  bool            `json:"web"`
 			Err  string          `json:"err"`
 			List []Team          `json:"list"`
+			MACs []string        `json:"macs"`
 		}
 		if json.Unmarshal(data, &m) != nil {
 			continue
@@ -397,6 +427,12 @@ func (c *Client) session(ctx context.Context) error {
 			c.mu.Unlock()
 			if ch != nil {
 				ch <- m.Err
+			}
+			continue
+		}
+		if m.T == "wake" {
+			if c.OnWake != nil && len(m.MACs) > 0 {
+				go c.OnWake(m.MACs)
 			}
 			continue
 		}
@@ -442,6 +478,19 @@ func (c *Client) session(ctx context.Context) error {
 			conn.Write(wctx, websocket.MessageText, b)
 		}(m.Req)
 	}
+}
+
+// Wake, uyuyan cihaz için aynı ağdaki açık Meetdesk'lere uyandırma sinyali göndertir; kaç
+// cihaza iletildiğini döner.
+func Wake(ctx context.Context, server, id, key string, macs []string) (int, error) {
+	if server == "" {
+		return 0, errors.New("Sunucu ayarlı değil.")
+	}
+	var out struct {
+		Sent int `json:"sent"`
+	}
+	err := postJSON(ctx, server+"/wake", map[string]any{"id": id, "key": key, "macs": macs}, &out)
+	return out.Sent, err
 }
 
 // Signal, hedef cihaza WebRTC teklifini iletir ve yanıtını döner.
