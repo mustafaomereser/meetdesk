@@ -1135,6 +1135,7 @@ function renderSettings(s) {
   renderPads(s.pads);
   if (document.activeElement !== $('maxViewers')) $('maxViewers').value = String(s.maxViewers || 10);
   $('closeRow').classList.toggle('hidden', !s.tray);
+  if (/Mac/.test(navigator.platform)) $('autoStartHint').textContent = 'Arka planda, menü çubuğundaki simgede başlar.';
   if (document.activeElement !== $('closeMode')) $('closeMode').value = s.quitOnClose ? 'quit' : 'bg';
   for (const k of SWITCHES) {
     if (document.activeElement !== $(k)) $(k).checked = !!s[k];

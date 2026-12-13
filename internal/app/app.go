@@ -1186,7 +1186,7 @@ func (a *App) openUI() {
 		}
 		// Tepsi simgesi varken pencereyi kapatmak uygulamayı kapatmaz.
 		if !a.bgNoted.Swap(true) {
-			tray.Notify(AppName+" arka planda çalışıyor", "Bağlantı almaya devam ediyor. Açmak ya da çıkmak için saatin yanındaki simgeyi kullan.")
+			tray.Notify(AppName+" arka planda çalışıyor", "Bağlantı almaya devam ediyor. Açmak ya da çıkmak için "+trayWhere+" simgeyi kullan.")
 		}
 	}
 	if openNativeWindow(url, a.opts.DataDir, onClose, a.opts.AutoStart && !a.trayOn || a.openMin.Swap(false)) {
@@ -1281,6 +1281,7 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 
 func (a *App) startTray() {
 	icon, _ := web.FS.ReadFile("icon.png")
+	setQuitHook(a.Quit)
 	a.trayOn = tray.Start(tray.Options{
 		Icon:    icon,
 		Tooltip: AppName,

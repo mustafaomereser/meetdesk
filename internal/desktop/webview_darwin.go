@@ -4,6 +4,7 @@ package desktop
 
 import (
 	"log"
+	"runtime"
 	"sync"
 	"time"
 
@@ -21,6 +22,10 @@ var (
 
 	msgInitWV func(id, sel uintptr, r cgRect, cfg uintptr) uintptr
 	msgID3    func(id, sel, a, b, c uintptr) uintptr
+
+	// QuitApp: Cmd+Q / "Meetdesk'ten Çık" uygulamayı tamamen kapatır (ana pencereyi kapatmak,
+	// menü çubuğu simgesi varken yalnızca arka plana alır).
+	QuitApp func()
 
 	wvMu      sync.Mutex
 	wvWindows = map[uintptr]wvEntry{} // NSWindow -> pencere bilgisi
@@ -170,6 +175,10 @@ func wvWindowWillClose(self objc.ID, _ objc.SEL, note objc.ID) {
 		return
 	}
 	if e.main {
+		if StatusOn() {
+			// Arka planda çalışmaya devam: Dock simgesi gizlenir, menü çubuğundan açılır.
+			msgInt(msgID(class("NSApplication"), sel("sharedApplication")), sel("setActivationPolicy:"), 1)
+		}
 		if wvQuit != nil {
 			go wvQuit()
 		}
@@ -184,6 +193,10 @@ func wvWindowWillClose(self objc.ID, _ objc.SEL, note objc.ID) {
 }
 
 func wvQuitAction(self objc.ID, _ objc.SEL, sender objc.ID) {
+	if QuitApp != nil {
+		go QuitApp()
+		return
+	}
 	if wvQuit != nil {
 		go wvQuit()
 	}
@@ -230,6 +243,72 @@ func setupMenu() {
 // OpenWebWindow, ikincil bir pencere (bağlantı penceresi) açar. Dönen tanıtıcı
 // FocusWebWindow / CloseWebWindow ile kullanılır; pencere kapanınca onClose çağrılır.
 func OpenWebWindow(url, title string, w, h float64, onClose func()) (uintptr, bool) {
+	return openWeb(url, title, w, h, onClose, false)
+}
+
+// OpenPanelWindow: sağ altta, diğer pencerelerin üstünde duran küçük oturum paneli.
+func OpenPanelWindow(url, title string, w, h float64, onClose func()) (uintptr, bool) {
+	return openWeb(url, title, w, h, onClose, true)
+}
+
+// FocusMainWindow, ana pencereyi öne getirir; yoksa false.
+func FocusMainWindow() bool {
+	res := make(chan bool, 1)
+	onMain(func() {
+		wvMu.Lock()
+		var win uintptr
+		for w, e := range wvWindows {
+			if e.main {
+				win = w
+			}
+		}
+		wvMu.Unlock()
+		if win == 0 {
+			res <- false
+			return
+		}
+		app := msgID(class("NSApplication"), sel("sharedApplication"))
+		msgInt(app, sel("setActivationPolicy:"), 0)
+		msgID1(win, sel("deminiaturize:"), 0)
+		msgID1(win, sel("makeKeyAndOrderFront:"), 0)
+		msgBool(app, sel("activateIgnoringOtherApps:"), true)
+		res <- true
+	})
+	select {
+	case ok := <-res:
+		return ok
+	case <-time.After(3 * time.Second):
+		return false
+	}
+}
+
+// registerRectGetter: NSRect döndüren mesaj (yalnızca arm64'te güvenli, bkz. panelOrigin).
+func registerRectGetter(fn *func(id, sel uintptr) cgRect) { purego.RegisterFunc(fn, msgSendAddr) }
+
+// panelOrigin: ana ekranın sağ altı (Cocoa koordinatı, sol alt köşe). Dock ve menü çubuğu
+// dışında kalan alan (visibleFrame) yalnızca arm64'te okunur: 32 baytlık yapı dönüşü Intel'de
+// objc_msgSend_stret ister; orada Dock için pay bırakılır.
+func panelOrigin(w, h float64) cgPoint {
+	const margin = 12
+	if runtime.GOARCH == "arm64" {
+		var vf func(id, sel uintptr) cgRect
+		registerRectGetter(&vf)
+		if scr := msgID(class("NSScreen"), sel("mainScreen")); scr != 0 {
+			r := vf(scr, sel("visibleFrame"))
+			if r.Size.W > w {
+				return cgPoint{r.Origin.X + r.Size.W - w - margin, r.Origin.Y + margin}
+			}
+		}
+	}
+	loadCG()
+	if cgDisplayBounds != nil && cgMainDisplayID != nil {
+		b := cgDisplayBounds(cgMainDisplayID())
+		return cgPoint{b.Size.W - w - margin, 90}
+	}
+	return cgPoint{margin, 90}
+}
+
+func openWeb(url, title string, w, h float64, onClose func(), panel bool) (uintptr, bool) {
 	if !mainReady {
 		return 0, false
 	}
@@ -250,12 +329,23 @@ func OpenWebWindow(url, title string, w, h float64, onClose func()) (uintptr, bo
 		e.onClose = onClose
 		wvWindows[win] = e
 		wvMu.Unlock()
-		msgID1(win, sel("center"), 0)
+		if panel {
+			o := panelOrigin(w, h)
+			msgSetRect(win, sel("setFrame:display:"), cgRect{Origin: o, Size: cgSize{w, h}}, true)
+			msgInt(win, sel("setLevel:"), 3)                  // NSFloatingWindowLevel
+			msgInt(win, sel("setCollectionBehavior:"), 1|256) // tüm masaüstlerinde, tam ekranın yanında
+		} else {
+			msgID1(win, sel("center"), 0)
+		}
 		u := msgID1(class("NSURL"), sel("URLWithString:"), nsString(url))
 		msgID1(view, sel("loadRequest:"), msgID1(class("NSURLRequest"), sel("requestWithURL:"), u))
-		msgID1(win, sel("makeKeyAndOrderFront:"), 0)
-		app := msgID(class("NSApplication"), sel("sharedApplication"))
-		msgBool(app, sel("activateIgnoringOtherApps:"), true)
+		if panel {
+			msgID1(win, sel("orderFrontRegardless"), 0) // odağı çalmadan
+		} else {
+			msgID1(win, sel("makeKeyAndOrderFront:"), 0)
+			app := msgID(class("NSApplication"), sel("sharedApplication"))
+			msgBool(app, sel("activateIgnoringOtherApps:"), true)
+		}
 		res <- result{win, true}
 	})
 	select {

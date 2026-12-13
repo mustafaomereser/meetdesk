@@ -146,3 +146,8 @@ func closePanel() {
 }
 
 func viewerDataDir(dataDir string) string { return filepath.Join(dataDir, "webview") }
+
+// trayWhere: bildirimlerde simgenin yeri.
+const trayWhere = "saatin yanındaki"
+
+func setQuitHook(func()) {}

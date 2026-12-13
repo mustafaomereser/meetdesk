@@ -25,6 +25,8 @@ var (
 	cgEventSetFlags                func(ev uintptr, flags uint64)
 	cgEventSetIntegerValueField    func(ev uintptr, field uint32, v int64)
 	cgEventPost                    func(tap uint32, ev uintptr)
+	cgEventCreate                  func(source uintptr) uintptr
+	cgEventGetLocation             func(ev uintptr) cgPoint
 	cfRelease                      func(ref uintptr)
 )
 
@@ -50,6 +52,8 @@ func load() bool {
 			{cg, &cgEventSetFlags, "CGEventSetFlags"},
 			{cg, &cgEventSetIntegerValueField, "CGEventSetIntegerValueField"},
 			{cg, &cgEventPost, "CGEventPost"},
+			{cg, &cgEventCreate, "CGEventCreate"},
+			{cg, &cgEventGetLocation, "CGEventGetLocation"},
 			{cf, &cfRelease, "CFRelease"},
 		}
 		for _, s := range syms {
@@ -84,6 +88,8 @@ const (
 	evOtherDragged = 27
 
 	fieldClickState = 1
+	fieldDeltaX     = 4 // kCGMouseEventDeltaX
+	fieldDeltaY     = 5 // kCGMouseEventDeltaY
 	hidEventTap     = 0
 	scrollPixel     = 0
 
@@ -198,8 +204,36 @@ func (in *Injector) Move(x, y int) {
 	in.mouse0(evMouseMoved, p, 0, 0)
 }
 
-// MoveRel: macOS'ta göreli fare hareketi (oyunlarda fareyle bakma) henüz yok.
-func (in *Injector) MoveRel(dx, dy int) {}
+// MoveRel: göreli fare hareketi (oyunlarda fareyle bakma). İmleç kilitli oyunlar konumu değil
+// olaydaki delta alanlarını okur; ikisi de doldurulur. Ekran dışına taşan konumu sistem kırpar.
+func (in *Injector) MoveRel(dx, dy int) {
+	if !load() || (dx == 0 && dy == 0) {
+		return
+	}
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	cur := in.lastPt
+	if ev := cgEventCreate(0); ev != 0 {
+		cur = cgEventGetLocation(ev)
+		cfRelease(ev)
+	}
+	p := cgPoint{cur.X + float64(dx), cur.Y + float64(dy)}
+	typ, btn := uint32(evMouseMoved), uint32(0)
+	for _, b := range []int{0, 2, 1} {
+		if in.buttons[b] {
+			btn, _, _, typ, _ = cgButton(b)
+			break
+		}
+	}
+	ev := cgEventCreateMouseEvent(0, typ, p, btn)
+	if ev == 0 {
+		return
+	}
+	cgEventSetIntegerValueField(ev, fieldDeltaX, int64(dx))
+	cgEventSetIntegerValueField(ev, fieldDeltaY, int64(dy))
+	in.lastPt = p
+	in.post(ev)
+}
 
 func (in *Injector) Button(b int, down bool, x, y int) {
 	if !load() {

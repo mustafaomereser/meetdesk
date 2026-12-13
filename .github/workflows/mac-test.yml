@@ -1,0 +1,38 @@
+name: mac-test
+
+# Mac'e özel kodun testleri gerçek bir Mac'te (AppKit, CoreGraphics, Erişilebilirlik):
+# menü çubuğu simgesi, oturum paneli, pencere listesi, göreli fare, ekran yakalama.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Test edilecek dal ya da commit
+        required: false
+        default: main
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Sistem
+        run: sw_vers; uname -m
+      - name: Testler
+        run: |
+          mkdir -p shots
+          ( sleep 25; screencapture -x shots/ekran.png ) &
+          CGO_ENABLED=0 go test -count=1 -v ./internal/desktop ./internal/sysutil ./internal/input 2>&1 | tee test.log
+          wait
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-test
+          path: |
+            test.log
+            shots/
