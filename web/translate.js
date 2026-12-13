@@ -60,6 +60,22 @@
     return r;
   }
 
+  // langName: 'de' -> 'Almanca' / 'German' (arayüzün dilinde).
+  function langName(code) {
+    if (!code) return '';
+    try { return new Intl.DisplayNames([to()], { type: 'language' }).of(code) || ''; } catch { return ''; }
+  }
+
+  // fromTr: Türkçe ayrılma eki: Almanca -> Almancadan, İngilizce -> İngilizceden, Portekizcesi -> Portekizcesinden.
+  function fromTr(name) {
+    const v = (name.match(/[aeıioöuü](?=[^aeıioöuü]*$)/i) || ['a'])[0].toLowerCase();
+    const back = 'aıou'.includes(v);
+    const last = name.slice(-1).toLowerCase();
+    if (/(s[ıiuü])$/i.test(name)) return name + (back ? 'ndan' : 'nden');
+    if ('aeıioöuü'.includes(last)) return name + (back ? 'dan' : 'den');
+    return name + ('çfhkpsşt'.includes(last) ? (back ? 'tan' : 'ten') : (back ? 'dan' : 'den'));
+  }
+
   const same = (src) => !src || src.split('-')[0] === to();
 
   function paint(el) {
@@ -81,7 +97,11 @@
       el.after(n);
       el._trNote = n;
     }
-    n.textContent = d.orig ? L('Çeviriyi göster') : L('Çevrildi · Orijinali göster');
+    const from = langName(d.res.src);
+    n.textContent = from
+      ? (d.orig ? L('Orijinal: {0} · Çeviriyi göster', from)
+        : to() === 'tr' ? fromTr(from) + ' çevrildi · Orijinali göster' : L('{0} dilinden çevrildi · Orijinali göster', from))
+      : (d.orig ? L('Çeviriyi göster') : L('Çevrildi · Orijinali göster'));
   }
 
   async function run(el) {
