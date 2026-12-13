@@ -42,3 +42,6 @@ func SameDisplays(a, b []Display) bool {
 	}
 	return true
 }
+
+// Secure, korumalı masaüstü (kilit ekranı, UAC) açıkken kareyi alır (internal/secure; nil: yok).
+var Secure func(x, y, w, h int, dst []byte) bool

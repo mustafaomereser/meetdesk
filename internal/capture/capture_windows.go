@@ -183,6 +183,22 @@ func (c *Capturer) freeBitmap() {
 	}
 }
 
+// CaptureGDI, kareyi yalnızca GDI ile, gizleme uygulamadan alır (kilit ekranı yardımcısı).
+func (c *Capturer) CaptureGDI(d Display) (*Frame, error) {
+	if d.W <= 0 || d.H <= 0 {
+		return nil, errors.New("geçersiz monitör boyutu")
+	}
+	if err := c.ensure(d.W, d.H); err != nil {
+		return nil, err
+	}
+	if r, _, err := procBitBlt.Call(c.memDC, 0, 0, uintptr(d.W), uintptr(d.H), c.screenDC, uintptr(d.X), uintptr(d.Y), srcCopy); r == 0 {
+		return nil, fmt.Errorf("BitBlt: %v", err)
+	}
+	c.drawCursor(d)
+	procGdiFlush.Call()
+	return &c.frame, nil
+}
+
 // Capture verilen monitörü yakalar ve imleci görüntünün üzerine çizer.
 func (c *Capturer) Capture(d Display) (*Frame, error) {
 	if d.W <= 0 || d.H <= 0 {
@@ -190,6 +206,14 @@ func (c *Capturer) Capture(d Display) (*Frame, error) {
 	}
 	if err := c.ensure(d.W, d.H); err != nil {
 		return nil, err
+	}
+	// Yalnızca bir pencere paylaşılıyorsa korumalı masaüstü gösterilmez.
+	if Secure != nil && ShareWindow() == 0 && Secure(d.X, d.Y, d.W, d.H, c.frame.Pix) {
+		if c.dx != nil { // DIB'in üzerine yazıldı: dönünce kare baştan alınır
+			c.dx.release()
+			c.dx = nil
+		}
+		return &c.frame, nil
 	}
 	// Karartılacak alanlar kare alındıktan sonra hesaplanır: pencere tam o arada küçültülmeye
 	// başladıysa (animasyon) kare açıkta kalmasın.

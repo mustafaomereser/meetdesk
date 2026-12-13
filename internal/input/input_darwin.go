@@ -101,6 +101,8 @@ var modifierFlags = map[string]uint64{
 }
 
 type Injector struct {
+	Secure bool // yalnızca Windows
+
 	mu      sync.Mutex
 	m       Mapping
 	keys    map[string]bool

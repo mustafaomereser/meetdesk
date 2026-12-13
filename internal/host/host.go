@@ -717,6 +717,8 @@ func (s *Server) serve(c Conn, remote string) {
 		enter.How = "fixed"
 	}
 	mb.first, mb.how = enter.First, enter.How
+	// Kilit ekranı ve UAC (internal/secure): yalnızca sabit şifreyi bilen kullanabilir.
+	sess.in.Secure = enter.How == "fixed"
 	if mb.first == 0 {
 		mb.first = sid
 	}

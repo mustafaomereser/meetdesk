@@ -652,11 +652,30 @@
               <div class="row static">
                 <span class="row-text">
                   <span class="row-title" id="adminState">Normal kullanıcı olarak çalışıyor</span>
-                  <span class="row-hint">Yönetici pencereleri de uzaktan kontrol edilebilir. UAC onayı ve kilit ekranı yine bu bilgisayarın başından açılır.</span>
+                  <span class="row-hint">Yönetici olarak çalışırken yönetici pencereleri de uzaktan kontrol edilebilir.</span>
                 </span>
                 <button class="small" id="elevate" type="button">Yönetici olarak yeniden başlat</button>
               </div>
             </div>
+          </section>
+
+          <section data-set="security" class="card hidden" id="secureCard">
+            <div class="card-head"><div><h2>Kilit ekranı ve yönetici onayı <span class="tag">deneysel</span></h2><p>Bilgisayar kilitliyken ya da Windows yönetici onayı (UAC) sorarken de uzaktan görüp kullanabil.</p></div></div>
+            <div class="rows">
+              <div class="row static">
+                <span class="row-text">
+                  <span class="row-title" id="secureState">Kapalı</span>
+                  <span class="row-hint" id="secureHint">Küçük bir Windows servisi kurulur; kurarken yönetici onayı istenir.</span>
+                </span>
+                <button class="small" id="secureBtn" type="button">Kur</button>
+              </div>
+            </div>
+            <details class="explain">
+              <summary>Kurmadan önce bil</summary>
+              <p><b>Kim kullanabilir:</b> yalnızca sabit şifreyle bağlananlar. Diğer bağlananlar bu ekranları görür ama basamaz.</p>
+              <p><b>Riski:</b> bu bilgisayarda senin hesabınla çalışan zararlı bir program da servisi kullanıp kendine yönetici onayı verebilir. Bilgisayarın başındayken onayı kendin veriyorsan kurmana gerek yok.</p>
+              <p><b>Sınırı:</b> Windows oturumu hiç açılmadıysa (yeniden başlatma sonrası ilk giriş) Meetdesk çalışmadığı için bağlanılamaz.</p>
+            </details>
           </section>
 
           <section data-set="about" class="card" id="setAbout">

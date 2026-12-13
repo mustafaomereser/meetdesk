@@ -39,3 +39,10 @@ func (in *Injector) KeyDown(code string) bool {
 	defer in.mu.Unlock()
 	return in.keys[code]
 }
+
+// SecureOn ve SecureSend, korumalı masaüstü (kilit ekranı, UAC) açıkken girdiyi oraya gönderir
+// (internal/secure; nil: yok).
+var (
+	SecureOn   func() bool
+	SecureSend func(raw []byte) bool
+)

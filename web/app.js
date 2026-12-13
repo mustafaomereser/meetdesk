@@ -288,7 +288,7 @@ function setTab(t) {
   try { localStorage.setItem('setTab', t); } catch {}
   // Monitör ve pencere listeleri sekme nasıl açılırsa açılsın (hatırlanan sekme, şeritteki etiket) dolsun.
   if (t === 'history') setTimeout(loadHistory, 0);
-  if (t === 'security') setTimeout(loadWakeInfo, 0);
+  if (t === 'security') setTimeout(() => { loadWakeInfo(); loadSecure(); }, 0);
   if (t === 'privacy') setTimeout(() => { loadDisplays(); loadShareWins(); }, 0);
 }
 for (const b of document.querySelectorAll('.set-nav [data-tab]')) b.onclick = () => setTab(b.dataset.tab);
@@ -348,6 +348,30 @@ async function loadHistory() {
 }
 $('histClear').onclick = () => confirmInline($('histList'), 'Bağlantı geçmişi silinsin mi?', () => api('history/clear', {}).then(loadHistory).catch((e) => toast(e.message)));
 setInterval(() => { if (!$('setHistory').classList.contains('tab-off') && $('setHistory').offsetParent) loadHistory(); }, 5000);
+
+// ---- kilit ekranı servisi ----
+
+async function loadSecure() {
+  let s;
+  try { s = await (await fetch('/api/secure')).json(); } catch { return; }
+  $('secureCard').classList.toggle('hidden', !s.supported);
+  $('secureState').textContent = !s.installed ? 'Kapalı' : s.running ? 'Açık' : 'Kurulu ama çalışmıyor';
+  const b = $('secureBtn');
+  b.textContent = s.installed ? 'Kaldır' : 'Kur';
+  b.classList.toggle('danger', s.installed);
+  b.dataset.on = s.installed ? '' : '1';
+}
+$('secureBtn').onclick = async () => {
+  const b = $('secureBtn'), on = !!b.dataset.on;
+  b.disabled = true;
+  b.textContent = on ? 'Kuruluyor…' : 'Kaldırılıyor…';
+  try {
+    await api('secure', { on });
+    toast(on ? 'Kuruldu: kilit ekranı ve UAC uzaktan kullanılabilir.' : 'Servis kaldırıldı.');
+  } catch (e) { toast(e.message); }
+  b.disabled = false;
+  loadSecure();
+};
 
 // ---- uzaktan uyandırma ----
 

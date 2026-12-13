@@ -28,9 +28,11 @@ import (
 	"syscall"
 	"time"
 
+	"remotedesk/internal/capture"
 	"remotedesk/internal/clipboard"
 	"remotedesk/internal/host"
 	"remotedesk/internal/input"
+	"remotedesk/internal/secure"
 	"remotedesk/internal/sysutil"
 	"remotedesk/internal/tray"
 	"remotedesk/internal/tunnel"
@@ -254,6 +256,9 @@ func New(o Options) *App {
 		OnEnter: a.hist.enter, OnFail: a.hist.fail, Wake: a.wakeInfo,
 	}
 	a.hist.load(o.DataDir)
+	if secure.GetStatus().Supported {
+		capture.Secure, input.SecureOn, input.SecureSend = secure.Grab, secure.Active, secure.Send
+	}
 	a.peers.load(o.DataDir)
 	if sysutil.PermissionsNeeded() {
 		sysutil.RequestPermissions()
@@ -754,6 +759,25 @@ func (a *App) uiHandler() http.Handler {
 	mux.HandleFunc("POST /api/wake", a.handleWake)
 	mux.HandleFunc("POST /api/wake/save", a.handleWakeSave)
 	mux.HandleFunc("GET /api/wake/info", a.handleWakeInfo)
+	mux.HandleFunc("GET /api/secure", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(secure.GetStatus())
+	})
+	mux.HandleFunc("POST /api/secure", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			On bool `json:"on"`
+		}
+		if err := readJSON(r, &body); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		if err := secure.Setup(body.On); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		log.Printf("kilit ekranı servisi: kurulu=%v", body.On)
+		writeOK(w)
+	})
 	mux.HandleFunc("GET /api/teams", a.handleTeams)
 	mux.HandleFunc("POST /api/teams", a.handleTeamOp)
 	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) {

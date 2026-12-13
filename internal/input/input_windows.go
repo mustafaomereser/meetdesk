@@ -75,22 +75,35 @@ type rawKeyInput struct {
 	_    [8]byte
 }
 
-func send(inputs []rawInput) {
-	if len(inputs) == 0 {
+func (in *Injector) raw(p unsafe.Pointer, n int) {
+	const size = unsafe.Sizeof(rawInput{})
+	if SecureOn != nil && SecureOn() {
+		// Korumalı masaüstünü yalnızca izin verilen oturum (sabit şifreyle gelen) kullanabilir.
+		if in.Secure {
+			SecureSend(unsafe.Slice((*byte)(p), n*int(size)))
+		}
 		return
 	}
-	procSendInput.Call(uintptr(len(inputs)), uintptr(unsafe.Pointer(&inputs[0])), unsafe.Sizeof(inputs[0]))
+	procSendInput.Call(uintptr(n), uintptr(p), size)
 }
 
-func sendKey(ki keybdInput) {
+func (in *Injector) send(inputs []rawInput) {
+	if len(inputs) > 0 {
+		in.raw(unsafe.Pointer(&inputs[0]), len(inputs))
+	}
+}
+
+func (in *Injector) sendKey(ki keybdInput) {
 	desktop.MarkInjected()
-	in := rawKeyInput{Type: inputKeyboard, Ki: ki}
-	procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in))
+	k := rawKeyInput{Type: inputKeyboard, Ki: ki}
+	in.raw(unsafe.Pointer(&k), 1)
 }
 
 // Injector, bir oturumdaki basılı tuş/düğme durumunu da takip eder,
 // böylece bağlantı koparsa hiçbir tuş basılı kalmaz.
 type Injector struct {
+	Secure bool // kilit ekranını ve UAC'yi kullanabilir
+
 	mu      sync.Mutex
 	m       Mapping
 	keys    map[string]bool
@@ -129,7 +142,7 @@ func (in *Injector) moveInput(x, y int) rawInput {
 func (in *Injector) Move(x, y int) {
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	send([]rawInput{in.moveInput(x, y)})
+	in.send([]rawInput{in.moveInput(x, y)})
 }
 
 // MoveRel, fareyi göreli olarak oynatır (oyunlarda fareyle bakma: ham girdi kullanan oyun
@@ -137,7 +150,7 @@ func (in *Injector) Move(x, y int) {
 func (in *Injector) MoveRel(dx, dy int) {
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	send([]rawInput{{Type: inputMouse, Mi: mouseInput{Dx: int32(dx), Dy: int32(dy), Flags: mouseMove}}})
+	in.send([]rawInput{{Type: inputMouse, Mi: mouseInput{Dx: int32(dx), Dy: int32(dy), Flags: mouseMove}}})
 }
 
 // Button: b tarayıcının MouseEvent.button değeridir (0 sol, 1 orta, 2 sağ, 3 geri, 4 ileri).
@@ -155,7 +168,7 @@ func (in *Injector) Button(b int, down bool, x, y int) {
 		return
 	}
 	in.buttons[b] = down
-	send([]rawInput{in.moveInput(x, y), ev})
+	in.send([]rawInput{in.moveInput(x, y), ev})
 }
 
 func buttonInput(b int, down bool) (rawInput, bool) {
@@ -196,7 +209,7 @@ func (in *Injector) Wheel(dx, dy int) {
 	if dx != 0 {
 		evs = append(evs, rawInput{Type: inputMouse, Mi: mouseInput{Flags: mouseHWheel, MouseData: uint32(int32(dx))}})
 	}
-	send(evs)
+	in.send(evs)
 }
 
 // Key: code tarayıcının KeyboardEvent.code değeridir (fiziksel tuş).
@@ -216,7 +229,7 @@ func (in *Injector) key(code string, down bool) {
 		if !down {
 			flags |= keyUp
 		}
-		sendKey(keybdInput{Scan: sc & 0xFF, Flags: flags})
+		in.sendKey(keybdInput{Scan: sc & 0xFF, Flags: flags})
 	} else if vk, ok := vkCodes[code]; ok {
 		var flags uint32
 		if vk.ext {
@@ -225,7 +238,7 @@ func (in *Injector) key(code string, down bool) {
 		if !down {
 			flags |= keyUp
 		}
-		sendKey(keybdInput{Vk: vk.vk, Flags: flags})
+		in.sendKey(keybdInput{Vk: vk.vk, Flags: flags})
 	} else {
 		return
 	}
@@ -246,7 +259,7 @@ func (in *Injector) ReleaseAll() {
 	for b, down := range in.buttons {
 		if down {
 			if ev, ok := buttonInput(b, false); ok {
-				send([]rawInput{ev})
+				in.send([]rawInput{ev})
 			}
 			in.buttons[b] = false
 		}
@@ -263,7 +276,7 @@ func (in *Injector) Text(s string) {
 		if u == '\n' {
 			u = '\r'
 		}
-		sendKey(keybdInput{Scan: u, Flags: keyUnicode})
-		sendKey(keybdInput{Scan: u, Flags: keyUnicode | keyUp})
+		in.sendKey(keybdInput{Scan: u, Flags: keyUnicode})
+		in.sendKey(keybdInput{Scan: u, Flags: keyUnicode | keyUp})
 	}
 }

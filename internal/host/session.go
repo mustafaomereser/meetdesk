@@ -13,6 +13,7 @@ import (
 	"remotedesk/internal/clipboard"
 	"remotedesk/internal/desktop"
 	"remotedesk/internal/input"
+	"remotedesk/internal/secure"
 	"remotedesk/internal/sysutil"
 )
 
@@ -369,6 +370,8 @@ const localPriority = time.Second
 func (s *session) route(ctx context.Context, release bool) int {
 	r := routeNormal
 	switch {
+	case secure.Active():
+		// Kilit ekranı / UAC: hayalet imleç ve yerel kullanıcı önceliği orada geçerli değil.
 	case s.concurrent != nil && s.concurrent():
 		// Aynı anda kullanım: yerel kullanıcının imleci hiç oynamaz; uzaktaki kişi her zaman
 		// kendi hayalet imleciyle (simülasyon) çalışır.
@@ -416,6 +419,9 @@ func (s *session) takeoverLabel(ctx context.Context) {
 // ownWindowInput, girdi bu uygulamanın penceresine gidecekse true döner (uygulanmaz).
 // Bırakma (düğme/tuş yukarı) her zaman geçer: başka yerde basılmış bir düğme takılı kalmasın.
 func (s *session) ownWindowInput(m *message) bool {
+	if secure.Active() {
+		return false // pencereler korumalı masaüstünün arkasında
+	}
 	switch m.T {
 	case "mb", "wh":
 		if m.T == "mb" && !m.D {
@@ -461,16 +467,17 @@ func (s *session) label(x, y int, ghost bool) {
 // viewer'a bildirir.
 func (s *session) sendState(ctx context.Context) {
 	p := s.allowed()
-	secure := sysutil.SecureDesktopActive()
+	on := sysutil.SecureDesktopActive()
+	helper := secure.Ready()
 	game := s.srv.gameMode()
-	if s.statSent && p == s.lastPerms && secure == s.lastSecure && game == s.lastGame {
+	if s.statSent && p == s.lastPerms && on == s.lastSecure && game == s.lastGame {
 		return
 	}
-	if !s.statSent || secure != s.lastSecure {
-		if secure {
+	if !s.statSent || on != s.lastSecure {
+		if on {
 			log.Printf("güvenli masaüstü (UAC / kilit ekranı) açık")
 		}
-		s.c.WriteJSON(ctx, map[string]any{"t": "secure", "on": secure, "elevated": sysutil.IsElevated()})
+		s.c.WriteJSON(ctx, map[string]any{"t": "secure", "on": on, "elevated": sysutil.IsElevated(), "ok": helper, "use": helper && s.in.Secure})
 	}
 	if !s.statSent || p != s.lastPerms || game != s.lastGame {
 		s.c.WriteJSON(ctx, map[string]any{"t": "perm", "control": p.Control, "clipboard": p.Clipboard, "files": p.Files, "draw": p.Draw, "game": game, "clipimg": true})
@@ -478,7 +485,7 @@ func (s *session) sendState(ctx context.Context) {
 	if !game && s.lastGame {
 		s.padReset() // oyun modu kapandı: basılı kalan kol tuşları bırakılır
 	}
-	s.statSent, s.lastPerms, s.lastSecure, s.lastGame = true, p, secure, game
+	s.statSent, s.lastPerms, s.lastSecure, s.lastGame = true, p, on, game
 }
 
 // clipboardLoop, bu bilgisayarın panosu değişince metni viewer'a gönderir.

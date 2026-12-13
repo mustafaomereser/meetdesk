@@ -468,7 +468,7 @@ async function tryDirect(id) {
 
 let controlAllowed = true;
 let clipAllowed = true;
-let secureOn = false;
+let secureOn = false, secureUse = false, secureSee = false;
 let hostWarnings = [];
 let padWarn = ''; // oyun kolu takılamadıysa (ör. ViGEmBus kurulu değil)
 
@@ -482,7 +482,9 @@ function renderWarnings() {
     (document.body.classList.contains('touch') || window.innerWidth <= 700)) {
     msgs.push('Yalnızca izliyorsun: karşı taraf fare ve klavye iznini kapattı.');
   }
-  if (secureOn) {
+  if (secureOn && secureSee) {
+    if (!secureUse) msgs.unshift('Karşıda kilit ekranı ya da yönetici onayı açık. Buraya basabilmek için sabit şifreyle bağlanmış olman gerekir.');
+  } else if (secureOn) {
     msgs.unshift('Karşı tarafta UAC onay ekranı ya da kilit ekranı açık. Windows bu ekranı korur: ' +
       'görüntü ve kontrol, ekran kapanınca geri gelir. Onayı karşı bilgisayarın başındaki kişi vermeli.');
   }
@@ -557,6 +559,8 @@ function onMessage(ev) {
         break;
       case 'secure':
         secureOn = !!m.on;
+        secureSee = !!m.ok;
+        secureUse = !!m.use;
         renderWarnings();
         break;
       case 'pong':
@@ -1199,7 +1203,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1797125476';
+const VIEW_VER = '1797126029';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;

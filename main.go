@@ -14,12 +14,13 @@ import (
 
 	"remotedesk/internal/app"
 	"remotedesk/internal/desktop"
+	"remotedesk/internal/secure"
 	"remotedesk/internal/sysutil"
 	"remotedesk/internal/update"
 )
 
 // appVersion, sürüm paketlerinde (scripts/build-release.sh) kullanılır.
-const appVersion = "0.7.0"
+const appVersion = "0.8.0"
 
 func dataDir() string {
 	if runtime.GOOS == "windows" {
@@ -33,6 +34,10 @@ func dataDir() string {
 }
 
 func main() {
+	// Kilit ekranı servisi, yardımcısı ve kurulumu (internal/secure): uygulama açılmaz.
+	if secure.Main(os.Args) {
+		return
+	}
 	// macOS'ta ana iş parçacığı AppKit olay döngüsüne ayrılır (ad etiketi penceresi için);
 	// uygulama ayrı bir goroutine'de çalışır. Windows'ta run doğrudan çağrılır.
 	desktop.RunMain(run)

@@ -231,7 +231,11 @@ A friend can connect from a browser (phone or computer) and play the games on th
 - **Start with the computer:** Starts in the background when you sign in.
 - **Blocked clicks:** If a connected person's click was not applied (the main user is using the mouse, or they only have view permission), a fading ring appears at that spot.
 - **Simultaneous use** (experimental): The connected person works with their own ghost cursor and the main user's cursor does not move. When it is off, control passes to the main user as soon as they touch the mouse, and the remote person's cursor is shown with their name.
-- **UAC:** On Windows, restarting as administrator (*Yönetici olarak yeniden başlat*) lets UAC prompts be controlled too. The viewer sees a warning while the secure desktop is open.
+- **Administrator:** On Windows, restarting as administrator (*Yönetici olarak yeniden başlat*) lets windows running as administrator be controlled too.
+- **Lock screen and administrator prompts (UAC)** (experimental, Windows, off by default): a small Windows service, installed from Settings > Security (*Ayarlar > Güvenlik*), makes these screens visible and usable remotely. Without it the viewer sees a warning.
+  - Only people connected with the **fixed password** can click and type there; others can only watch.
+  - The service runs as SYSTEM. Its file lives in `Program Files\Meetdesk`, and it listens on a pipe open only to the user who installed it and closed to the network. It does nothing on the normal desktop.
+  - **Risk:** a malicious program running under your account on that computer could also use the service to approve administrator prompts for itself. Do not install it if you do not need it; it can be removed from the same place.
 - **Updates:** GitHub releases are checked and installed with one click (verified with SHA-256).
 
 ## With or without a server
@@ -276,7 +280,7 @@ For the connection diagram see [How does the connection work?](#how-does-the-con
 
 ## Known limits
 
-- Lock screen and Ctrl+Alt+Del: these require running as a service (SYSTEM); not available for now.
+- Ctrl+Alt+Del cannot be sent. After a restart you cannot connect before the first Windows sign-in (Meetdesk starts at sign-in).
 - The clipboard carries text, images (up to 16 MB) and files; formatted text (bold, tables) arrives as plain text.
 - On a macOS host, the drawing overlay, pointing, privacy mode, hiding from viewers, the session panel and text field detection are not available yet. Drawings are visible to viewers.
 - Hiding from viewers works by window area: Windows' own notifications (e.g. a WhatsApp message notification) are not hidden. In a browser, the "title contains" rule covers the whole window while that tab is open.

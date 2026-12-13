@@ -229,7 +229,11 @@ Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardak
 - **Bilgisayar açılınca başlat:** Oturum açınca arka planda başlar.
 - **Engellenen tıklama:** Bağlanan kişinin tıklaması uygulanmadıysa (ana kullanıcı fareyi kullanıyor ya da yalnızca izleme izni var) o noktada sönen bir halka görünür.
 - **Aynı anda kullanım** (deneysel): Bağlanan kişi kendi hayalet imleciyle çalışır, ana kullanıcının imleci oynamaz. Kapalıyken ana kullanıcı fareye dokununca kontrol ona geçer ve uzaktaki kişinin imleci adıyla gösterilir.
-- **UAC:** Windows'ta "Yönetici olarak yeniden başlat" ile UAC pencereleri de kontrol edilebilir. Güvenli masaüstü açıkken izleyiciye uyarı gösterilir.
+- **Yönetici:** Windows'ta "Yönetici olarak yeniden başlat" ile yönetici olarak çalışan pencereler de kontrol edilebilir.
+- **Kilit ekranı ve yönetici onayı (UAC)** (deneysel, Windows, varsayılan kapalı): Ayarlar > Güvenlik altından kurulan küçük bir Windows servisiyle bu ekranlar da uzaktan görülür ve kullanılır. Servis yoksa izleyiciye uyarı gösterilir.
+  - Yalnızca **sabit şifreyle** bağlananlar tıklayıp yazabilir; diğerleri yalnızca görür.
+  - Servis SYSTEM olarak çalışır; dosyası `Program Files\Meetdesk` altındadır, yalnızca kuran kullanıcıya açık ve ağa kapalı bir boru dinler. Normal masaüstünde hiçbir şey yapmaz.
+  - **Riski:** o bilgisayarda senin hesabınla çalışan zararlı bir program da servisi kullanıp kendine yönetici onayı verebilir. Gerekmiyorsa kurma; aynı yerden kaldırılır.
 - **Güncelleme:** GitHub sürümleri denetlenir, tek tıkla kurulur (SHA-256 doğrulamalı).
 
 ## Sunuculu / sunucusuz mod
@@ -274,7 +278,7 @@ Bağlantı şeması için [Bağlantı nasıl kuruluyor?](#bağlantı-nasıl-kuru
 
 ## Bilinen sınırlar
 
-- Kilit ekranı ve Ctrl+Alt+Del: servis (SYSTEM) olarak çalışmak gerekir; şimdilik yok.
+- Ctrl+Alt+Del gönderilemez. Yeniden başlatma sonrası ilk Windows girişinden önce bağlanılamaz (Meetdesk oturum açılınca başlar).
 - Pano metin, resim (en çok 16 MB) ve dosya taşır; biçimli metin (kalın, tablo) düz metin olarak geçer.
 - macOS'ta bağlanılan bilgisayarın ekranında çizim katmanı, işaret, gizlilik modu, bağlananlardan gizleme, oturum paneli ve yazı alanı algılama henüz yok. Çizimler izleyicilerde görünür.
 - Bağlananlardan gizleme pencere alanına göre çalışır: Windows'un kendi bildirimleri (ör. WhatsApp mesaj bildirimi) gizlenmez. Tarayıcıda "başlığında şu geçen" kuralı o sekme açıkken bütün pencereyi karartır.

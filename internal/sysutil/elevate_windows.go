@@ -92,3 +92,38 @@ func WaitPID(pid int) {
 	defer windows.CloseHandle(h)
 	windows.WaitForSingleObject(h, 15000)
 }
+
+// RunElevated, bu exe'yi verilen argümanlarla yönetici olarak (UAC onayıyla) çalıştırır ve
+// bitmesini bekler. Onay verilmezse hata döner.
+func RunElevated(args ...string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	type execInfo struct { // SHELLEXECUTEINFOW
+		size, mask              uint32
+		hwnd                    uintptr
+		verb, file, params, dir *uint16
+		show                    int32
+		inst, idList            uintptr
+		class                   *uint16
+		keyClass                uintptr
+		hotKey                  uint32
+		icon                    uintptr
+		process                 windows.Handle
+	}
+	const noCloseProcess, noAsync = 0x40, 0x100
+	v, _ := windows.UTF16PtrFromString("runas")
+	f, _ := windows.UTF16PtrFromString(exe)
+	p, _ := windows.UTF16PtrFromString(windows.ComposeCommandLine(args))
+	ei := execInfo{mask: noCloseProcess | noAsync, verb: v, file: f, params: p}
+	ei.size = uint32(unsafe.Sizeof(ei))
+	if r, _, err := shell32.NewProc("ShellExecuteExW").Call(uintptr(unsafe.Pointer(&ei))); r == 0 {
+		return err
+	}
+	if ei.process != 0 {
+		defer windows.CloseHandle(ei.process)
+		windows.WaitForSingleObject(ei.process, 60000)
+	}
+	return nil
+}
