@@ -21,8 +21,11 @@
       if (!/%[sd]|\{\d\}/.test(k)) continue;
       const re = new RegExp('^' + esc(k).replace(/%%/g, '%').replace(/%s|\\\{\d\\\}/g, '(.+?)').replace(/%d/g, '(-?\\d+)') + '$');
       let i = 0;
-      const out = v.replace(/%%/g, '%').replace(/%[sd]/g, () => '$' + (++i)).replace(/\{(\d)\}/g, (_, n) => '$' + (+n + 1));
-      pats.push([re, out]);
+      // Çıktıdaki yer: %s sırayla, {n} numarayla. Yakalanan parçalar da çevrilir (iç içe hata).
+      const order = [];
+      v.replace(/%%/g, '%').replace(/%[sd]|\{(\d)\}/g, (m, n) => { order.push(n === undefined ? i++ : +n); return m; });
+      const parts = v.replace(/%%/g, '%').split(/%[sd]|\{\d\}/);
+      pats.push([re, parts, order]);
     }
   }
   function tr(s) {
@@ -31,7 +34,18 @@
     if (v !== undefined) return v;
     const k = s.trim();
     if (k !== s && dict[k] !== undefined) return s.replace(k, dict[k]);
-    for (const [re, out] of pats) if (re.test(k)) return s.replace(k, k.replace(re, out));
+    for (const [re, parts, order] of pats) {
+      const m = re.exec(k);
+      if (!m) continue;
+      const g = m.slice(1).map((x) => tr(x));
+      return s.replace(k, parts.map((p, j) => p + (j < order.length ? g[order[j]] ?? '' : '')).join(''));
+    }
+    // Birleştirilmiş mesaj ("A: B", "A; B"): parçaları ayrı ayrı çevir.
+    const bits = k.split(/(: |; | — )/);
+    if (bits.length > 1) {
+      const t = bits.map((b, j) => (j % 2 ? b : tr(b))).join('');
+      if (t !== k) return s.replace(k, t);
+    }
     return s;
   }
   window.L = (s, ...args) => {

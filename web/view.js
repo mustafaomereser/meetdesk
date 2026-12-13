@@ -1202,7 +1202,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1797134927';
+const VIEW_VER = '1797136146';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -1789,6 +1789,7 @@ function onChat(m) {
   const tx = document.createElement('div');
   tx.className = 'msg-text';
   tx.textContent = m.text;
+  tx.translate = false; // kullanıcının yazdığı: çevrilmez
   row.appendChild(tx);
   box.appendChild(row);
   box.scrollTop = box.scrollHeight;

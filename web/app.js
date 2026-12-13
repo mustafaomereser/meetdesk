@@ -487,7 +487,8 @@ function renderMeeting(s) {
         head.append(dot, el('b', '', m.id === 0 ? m.n + ' (sen)' : m.n), el('span', 'msg-time', time));
         row.appendChild(head);
       }
-      row.appendChild(el('div', 'msg-text', m.text));
+      const mt = row.appendChild(el('div', 'msg-text', m.text));
+      mt.translate = false; // kullanıcının yazdığı: çevrilmez
       box.appendChild(row);
       prev = m;
     }
