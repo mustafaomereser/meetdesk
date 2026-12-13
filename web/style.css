@@ -824,14 +824,17 @@ body.framed.app .winctl { margin: 0 0 0 6px; }
 .recv-meta { font-size: 12px; color: var(--faint); white-space: nowrap; }
 
 .chat-card { position: sticky; top: 0; height: min(620px, calc(100dvh - 200px)); min-height: 360px; padding: 18px; }
-.chat-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding-right: 4px; }
+.chat-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; }
 .chat-empty { margin: auto; color: var(--faint); font-size: 13px; text-align: center; max-width: 260px; }
-.msg { padding: 1px 0; }
-.msg-head { display: flex; align-items: center; gap: 7px; margin-top: 10px; font-size: 12.5px; }
+/* Her mesaj ayrı baloncuk; kendi mesajların sağda, mavi tonlu. */
+.msg { display: flex; flex-direction: column; align-items: flex-start; padding: 0; }
+.msg.mine { align-items: flex-end; }
+.msg-head { display: flex; align-items: center; gap: 7px; align-self: stretch; margin: 10px 0 3px; font-size: 12.5px; }
 .msg-head b { font-weight: 600; }
 .msg-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .msg-time { color: var(--faint); font-size: 11.5px; margin-left: auto; }
-.msg-text { padding-left: 16px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; color: var(--text); }
+.msg-text { max-width: 88%; padding: 7px 11px; border-radius: 4px 14px 14px 14px; background: var(--surface-2); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.45; color: var(--text); }
+.msg.mine .msg-text { border-radius: 14px 4px 14px 14px; background: rgba(59, 158, 255, .16); border-color: rgba(59, 158, 255, .32); }
 .chat-form { display: flex; gap: 8px; }
 .chat-form input { flex: 1; }
 .icon-btn { width: 40px; height: 40px; padding: 0; flex: none; }
@@ -1497,7 +1500,7 @@ body.no-hide .perm-win { display: none !important; }
 /* Sohbet çevirisi */
 .tr-ctl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 .tr-sw { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
-.msg-tr { display: block; height: auto; min-height: 0; background: none; border: 0; padding: 2px 0 0; font-size: 11.5px; font-weight: 500; color: var(--faint); cursor: pointer; }
+.msg-tr { display: block; height: auto; min-height: 0; background: none; border: 0; padding: 2px 4px 0; font-size: 10.5px; font-weight: 400; color: var(--faint); opacity: .85; cursor: pointer; }
 .msg-tr:hover { background: none; color: var(--muted); text-decoration: underline; }
 .vside-sub.tr-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tr-row .tr-sw { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12px; }

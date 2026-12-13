@@ -22,7 +22,7 @@ import (
 )
 
 // appVersion, sürüm paketlerinde (scripts/build-release.sh) kullanılır.
-const appVersion = "0.15.1"
+const appVersion = "0.15.2"
 
 func dataDir() string {
 	if runtime.GOOS == "windows" {
