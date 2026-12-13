@@ -35,15 +35,15 @@ func TestAccess(t *testing.T) {
 	}
 
 	// Birden fazla şifre: her biri kendi yetkisiyle.
-	if err := a.passOpLocked("add", "", " Arkadaş  ", "arkadas1234"); err != nil {
+	if err := a.passOpLocked("add", "", " Arkadaş  ", "arkadas1234", &host.Perms{Clipboard: true}); err != nil {
 		t.Fatal(err)
 	}
 	p2 := a.set.Passwords[1].ID
-	if a.set.Passwords[1].Name != "Arkadaş" || a.set.perms("fixed", p2).Lock {
+	if a.set.Passwords[1].Name != "Arkadaş" || a.set.perms("fixed", p2) != (host.Perms{Clipboard: true}) {
 		t.Fatalf("yeni şifre: %+v", a.set.Passwords[1])
 	}
 	for _, c := range []struct{ name, pw string }{{"kısa", "kisa"}, {"aynı", "arkadas1234"}, {"eski", "eskisifre123"}, {"değişken", "degisken1"}} {
-		if a.passOpLocked("add", "", c.name, c.pw) == nil {
+		if a.passOpLocked("add", "", c.name, c.pw, nil) == nil {
 			t.Fatalf("kabul edildi: %s", c.name)
 		}
 	}
@@ -53,10 +53,10 @@ func TestAccess(t *testing.T) {
 	if ok, pass := a.checkPassword("degisken1"); !ok || pass != "" {
 		t.Fatal("değişken şifre sabit sayıldı")
 	}
-	if !a.set.setAccess("fixed", p2, "control", true) || a.set.perms("fixed", p1).Control || !a.set.perms("fixed", p2).Control {
+	if !a.set.setPerms("fixed", p2, host.Perms{Control: true}) || a.set.perms("fixed", p1).Control || !a.set.perms("fixed", p2).Control {
 		t.Fatal("şifrelerin yetkileri karıştı")
 	}
-	if a.set.setAccess("fixed", "yok", "control", true) {
+	if a.set.setPerms("fixed", "yok", host.Perms{Control: true}) {
 		t.Fatal("olmayan şifreye yetki verildi")
 	}
 
@@ -72,8 +72,11 @@ func TestAccess(t *testing.T) {
 	}
 
 	// Şifresiz gelene kilit ekranı ve gizlenenler verilemez; dosya elle değiştirilse bile.
-	if r.setAccess("request", "", "lock", true) || r.setAccess("request", "", "hidden", true) || r.setAccess("x", "", "control", true) || r.setAccess("password", "", "x", true) {
-		t.Fatal("geçersiz yetki kabul edildi")
+	if r.setPerms("x", "", host.Perms{Control: true}) {
+		t.Fatal("geçersiz tür kabul edildi")
+	}
+	if !r.setPerms("request", "", host.Perms{Control: true, Lock: true, Hidden: true}) || r.Access.Request != (host.Perms{Control: true}) {
+		t.Fatalf("şifresize kilit ekranı kaydedildi: %+v", r.Access.Request)
 	}
 	r.Access.Request.Lock, r.Access.Request.Hidden = true, true
 	if p := r.perms("request", ""); p.Lock || p.Hidden {
@@ -82,17 +85,17 @@ func TestAccess(t *testing.T) {
 
 	// Ad değiştirmek uyandırma anahtarını değiştirmez; şifre değiştirmek ve silmek değiştirir.
 	a.set.WakeKey = "k"
-	if a.passOpLocked("edit", p2, "Ali", "") != nil || a.set.WakeKey != "k" || a.set.Passwords[1].Name != "Ali" {
+	if a.passOpLocked("edit", p2, "Ali", "", nil) != nil || a.set.WakeKey != "k" || a.set.Passwords[1].Name != "Ali" || !a.set.Passwords[1].Perms.Control {
 		t.Fatal("ad değişmedi ya da anahtar değişti")
 	}
-	if a.passOpLocked("edit", p2, "", "yenisifre99") != nil || a.set.WakeKey == "k" {
+	if a.passOpLocked("edit", p2, "", "yenisifre99", nil) != nil || a.set.WakeKey == "k" {
 		t.Fatal("şifre değişince anahtar yenilenmedi")
 	}
 	if ok, _ := a.checkPassword("arkadas1234"); ok {
 		t.Fatal("eski şifre hâlâ geçiyor")
 	}
 	// Silinen şifreyle bağlı olanın ayrıcalığı düşer.
-	if a.passOpLocked("remove", p1, "", "") != nil {
+	if a.passOpLocked("remove", p1, "", "", nil) != nil {
 		t.Fatal("silinemedi")
 	}
 	if ok, _ := a.checkPassword("eskisifre123"); ok || a.set.perms("fixed", p1).Lock {

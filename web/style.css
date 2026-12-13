@@ -1446,25 +1446,24 @@ body:not(.web) .web-only { display: none; }
 .hist-dur { font-size: 12.5px; color: var(--faint); }
 .hist-dur.live { color: var(--ok); }
 
-/* ---- giriş türüne göre izinler ---- */
-.acc-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
-.acc-wrap > .acc { border: 0; border-radius: 0; min-width: calc(var(--label) + var(--cols, 3) * var(--cw) + 24px); }
-.acc-wrap { --label: 180px; --cw: 84px; }
-.acc-row { display: grid; grid-template-columns: minmax(var(--label), 1fr) repeat(var(--cols, 3), var(--cw)); align-items: center; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line); }
-.acc-row:last-child { border-bottom: 0; }
-.acc-head { font-size: 12px; font-weight: 500; color: var(--muted); text-align: center; line-height: 1.25; }
-.acc-cell { display: flex; align-items: center; justify-content: center; min-height: 44px; cursor: pointer; }
-.acc-cell input { width: 18px; height: 18px; margin: 0; cursor: inherit; }
-.acc-cell input:disabled { opacity: .35; }
-.acc-cell:has(input:disabled) { cursor: not-allowed; }
-@media (max-width: 560px) {
-  .acc-wrap { --label: 140px; --cw: 58px; }
-  .acc-row { padding: 8px 4px 8px 12px; }
-  .acc-row > .row-text { position: sticky; left: 0; background: var(--frame); z-index: 1; padding-right: 6px; }
-  .acc-head > span:first-child { position: sticky; left: 0; background: var(--frame); align-self: stretch; }
-  .acc-head { font-size: 11px; }
-}
-.acc-head > span { overflow-wrap: anywhere; padding: 0 2px; }
+/* ---- şifreler ve yetkiler ---- */
+.rows-label { font-size: 12px; font-weight: 600; color: var(--muted); margin: 18px 0 8px; }
+.rows-label .muted { font-weight: 400; color: var(--faint); }
 .pass-form { flex-wrap: wrap; }
-.pass-form input { flex: 1 1 160px; min-width: 0; }
+.pass-form input { flex: 1 1 180px; min-width: 0; }
 .pass-row .row-acts { flex: none; }
+.perm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.perm-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-radius: 9999px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; cursor: pointer; user-select: none; }
+.perm-chip:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.perm-chip input { margin: 0; }
+.pass-add-go { display: flex; justify-content: flex-end; }
+.acc-dialog { max-width: 520px; max-height: calc(100vh - 32px); overflow-y: auto; }
+.acc-fields { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 4px; }
+.acc-fields.hidden { display: none; }
+.acc-dialog .rows { margin-top: 12px; }
+.acc-dialog .row-hint { font-size: 12.5px; }
+body.no-hide .perm-win { display: none !important; }
+@media (pointer: coarse) { .perm-chip { min-height: 44px; } }
+@media (pointer: coarse) { .set-nav button { height: 40px; } }
+@media (pointer: coarse) { button.small { min-height: 40px; } input[type=text], input[type=password], input:not([type]) { min-height: 40px; } }
+@media (pointer: coarse) { .explain summary { padding: 10px 0; } }

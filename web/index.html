@@ -416,35 +416,11 @@
         <nav class="set-nav" role="tablist" aria-label="Ayar bölümleri">
           <button type="button" role="tab" data-tab="general">Genel</button>
           <button type="button" role="tab" data-tab="security">Güvenlik</button>
-          <button type="button" role="tab" data-tab="perms">İzinler</button>
           <button type="button" role="tab" data-tab="history">Geçmiş</button>
           <button type="button" role="tab" data-tab="privacy" class="hide-only">Gizlilik</button>
           <button type="button" role="tab" data-tab="about">Hakkında<b id="tabUpd" class="tab-dot hidden" title="Yeni sürüm var"></b></button>
         </nav>
         <div class="settings">
-          <section data-set="general" class="card">
-            <div class="card-head"><div><h2>Kimlik</h2><p>Başkalarının bu bilgisayara bağlanmak için kullandığı ID.</p></div></div>
-            <div class="rows">
-              <div class="row static">
-                <span class="row-text">
-                  <span class="row-title">Bu bilgisayarın ID'si</span>
-                  <span class="row-hint" id="setIdHint">Sunucuya bağlanınca görünür.</span>
-                </span>
-                <span id="setId" class="mono strong">—</span>
-              </div>
-              <form class="row static col" id="renameForm">
-                <span class="row-text">
-                  <span class="row-title">ID'yi değiştir</span>
-                  <span class="row-hint">Küçük harf, rakam ve tire; 4-24 karakter, harfle başlar. Eski ID çalışmaz olur.</span>
-                </span>
-                <div class="inline">
-                  <input id="renameInput" aria-label="Yeni ID" type="text" placeholder="ör. ofis-pc" spellcheck="false" autocomplete="off" maxlength="24">
-                  <button class="small" type="submit">Kaydet</button>
-                  <button class="small ghost" type="button" id="renameRandom">Rastgele</button>
-                </div>
-              </form>
-            </div>
-          </section>
 
           <section data-set="general" class="card" id="setAccess">
             <div class="card-head"><div><h2>Erişim</h2><p>Bu bilgisayara ne zaman ve nasıl bağlanılabileceği.</p></div></div>
@@ -491,20 +467,45 @@
           </section>
 
           <section data-set="security" class="card" id="setFixed">
-            <div class="card-head"><div><h2>Sabit şifreler</h2><p>Gözetimsiz erişim: bilgisayarın başında olmasan da bağlanılabilir. Değişken şifre de çalışmaya devam eder.</p></div></div>
+            <div class="card-head"><div><h2>Şifreler ve yetkiler</h2><p>Kim hangi şifreyle bağlanırsa ne yapabilsin. Bağlı bir kişinin kontrol ve çizim iznini Toplantı sayfasından da kapatabilirsin.</p></div></div>
+            <div class="rows">
+              <div class="row static">
+                <span class="row-text">
+                  <span class="row-title">Değişken şifre</span>
+                  <span class="row-hint" id="sumPassword"></span>
+                </span>
+                <button class="small" type="button" id="editPassword">Yetkileri düzenle</button>
+              </div>
+              <div class="row static">
+                <span class="row-text">
+                  <span class="row-title">Şifresiz bağlananlar</span>
+                  <span class="row-hint" id="sumRequest"></span>
+                </span>
+                <button class="small" type="button" id="editRequest">Yetkileri düzenle</button>
+              </div>
+            </div>
+            <div class="rows-label">Sabit şifreler <span class="muted">· gözetimsiz erişim: bilen kişi onay beklemeden bağlanır</span></div>
             <div class="rows">
               <div id="passList"></div>
               <form class="row static col" id="passAdd">
                 <span class="row-text">
                   <span class="row-title" id="passAddTitle">Sabit şifre ekle</span>
-                  <span class="row-hint">Bilen kişi onay beklemeden bağlanır. Her şifrenin yetkileri ayrı (İzinler sekmesi); birini silince diğerleri çalışmaya devam eder.</span>
+                  <span class="row-hint">Ad isteğe bağlı. Şifre en az 8 karakter.</span>
                 </span>
                 <div class="inline pass-form">
-                  <input id="passName" aria-label="Şifrenin adı" type="text" placeholder="Ad (ör. Ben, Arkadaş)" maxlength="32" autocomplete="off">
-                  <input id="passInput" aria-label="Yeni sabit şifre" type="password" placeholder="Şifre (en az 8 karakter)" autocomplete="new-password" minlength="8">
-                  <button class="small" type="submit">Ekle</button>
+                  <input id="passName" aria-label="Şifrenin adı (isteğe bağlı)" type="text" placeholder="Ad (isteğe bağlı, ör. Arkadaş)" maxlength="32" autocomplete="off">
+                  <input id="passInput" aria-label="Yeni sabit şifre" type="password" placeholder="Şifre" autocomplete="new-password" minlength="8">
                 </div>
+                <span class="row-hint">Bu şifreyle girenler:</span>
+                <div class="perm-chips" id="passAddPerms"></div>
+                <div class="pass-add-go"><button class="small primary" type="submit">Ekle</button></div>
               </form>
+            </div>
+          </section>
+
+          <section data-set="security" class="card" id="setWake">
+            <div class="card-head"><div><h2>Uzaktan uyandırma</h2><p>Bu bilgisayar uyurken onu uzaktan açabil.</p></div></div>
+            <div class="rows">
               <label class="row" id="wakeRow">
                 <span class="row-text">
                   <span class="row-title">Uyurken uzaktan uyandırılabilsin</span>
@@ -530,10 +531,8 @@
             <p class="muted small-note" id="histEmpty">Henüz kimse bağlanmadı.</p>
           </section>
 
-          <section data-set="perms" class="card" id="setPerms">
-            <div class="card-head"><div><h2>Bağlananların izinleri</h2><p>Nasıl girdiğine göre ayrı ayrı. Bağlı kişinin kontrol ve çizim iznini Toplantı sayfasından da değiştirebilirsin.</p></div></div>
-            <div class="acc-wrap"><div class="rows acc" id="accTable"></div></div>
-            <p class="muted small-note"><b>Sabit şifreler:</b> Güvenlik sekmesinde eklediklerin, her biri ayrı sütun. <b>Değişken şifre:</b> Bağlan sayfasında yazan, değişen şifre. <b>Şifresiz:</b> senin onayınla gelenler ve toplantıya katılanlar.</p>
+          <section data-set="general" class="card" id="setPerms">
+            <div class="card-head"><div><h2>Aynı anda bağlananlar</h2><p>Kaç kişinin bağlanabileceği ve birlikte nasıl çalışılacağı.</p></div></div>
             <div class="rows">
               <label class="row">
                 <span class="row-text">
@@ -565,6 +564,30 @@
               <p><b>Hayalet imleçle çalışanlar:</b> klasik uygulamalarda tıklama, yazı yazma, Enter / Backspace / ok tuşları, kaydırma.</p>
               <p><b>Çalışmayanlar:</b> tarayıcılar ve Electron uygulamaları, kısayollar, sürükleme, sağ tık menüleri, oyunlar, yönetici olarak çalışan programlar.</p>
             </details>
+          </section>
+
+          <section data-set="general" class="card">
+            <div class="card-head"><div><h2>Kimlik</h2><p>Başkalarının bu bilgisayara bağlanmak için kullandığı ID.</p></div></div>
+            <div class="rows">
+              <div class="row static">
+                <span class="row-text">
+                  <span class="row-title">Bu bilgisayarın ID'si</span>
+                  <span class="row-hint" id="setIdHint">Sunucuya bağlanınca görünür.</span>
+                </span>
+                <span id="setId" class="mono strong">—</span>
+              </div>
+              <form class="row static col" id="renameForm">
+                <span class="row-text">
+                  <span class="row-title">ID'yi değiştir</span>
+                  <span class="row-hint">Küçük harf, rakam ve tire; 4-24 karakter, harfle başlar. Eski ID çalışmaz olur.</span>
+                </span>
+                <div class="inline">
+                  <input id="renameInput" aria-label="Yeni ID" type="text" placeholder="ör. ofis-pc" spellcheck="false" autocomplete="off" maxlength="24">
+                  <button class="small" type="submit">Kaydet</button>
+                  <button class="small ghost" type="button" id="renameRandom">Rastgele</button>
+                </div>
+              </form>
+            </div>
           </section>
 
           <section data-set="privacy" class="card" id="setScope">
@@ -615,25 +638,20 @@
             <p class="muted small-note" id="hideWho"></p>
           </section>
 
-          <section data-set="security" class="card" id="adminSection">
-            <div class="card-head"><div><h2>Yönetici (UAC)</h2></div></div>
+
+          <section data-set="security" class="card hidden" id="secureCard">
+            <div class="card-head"><div><h2>Yönetici ve kilit ekranı</h2><p>Bağlanan kişinin yönetici pencerelerini, Windows onay ekranını (UAC) ve kilit ekranını kullanabilmesi.</p></div></div>
             <div class="rows">
-              <div class="row static">
+              <div class="row static" id="adminSection">
                 <span class="row-text">
-                  <span class="row-title" id="adminState">Normal kullanıcı olarak çalışıyor</span>
-                  <span class="row-hint">Yönetici olarak çalışırken yönetici pencereleri de uzaktan kontrol edilebilir.</span>
+                  <span class="row-title">Yönetici pencereleri</span>
+                  <span class="row-hint"><span id="adminState">Normal kullanıcı olarak çalışıyor</span>. Yönetici olarak çalışırken yönetici olarak açılmış pencereler de uzaktan kullanılabilir.</span>
                 </span>
                 <button class="small" id="elevate" type="button">Yönetici olarak yeniden başlat</button>
               </div>
-            </div>
-          </section>
-
-          <section data-set="security" class="card hidden" id="secureCard">
-            <div class="card-head"><div><h2>Kilit ekranı ve yönetici onayı <span class="tag">deneysel</span></h2><p>Bilgisayar kilitliyken ya da Windows yönetici onayı (UAC) sorarken de uzaktan görüp kullanabil.</p></div></div>
-            <div class="rows">
               <div class="row static">
                 <span class="row-text">
-                  <span class="row-title" id="secureState">Kapalı</span>
+                  <span class="row-title">Kilit ekranı ve onay ekranı (UAC) <span class="tag">deneysel</span> <span class="muted" id="secureState">Kapalı</span></span>
                   <span class="row-hint" id="secureHint">Küçük bir Windows servisi kurulur; kurarken yönetici onayı istenir.</span>
                 </span>
                 <button class="small" id="secureBtn" type="button">Kur</button>
@@ -641,7 +659,7 @@
             </div>
             <details class="explain">
               <summary>Kurmadan önce bil</summary>
-              <p><b>Kim kullanabilir:</b> başlangıçta yalnızca sabit şifreyle bağlananlar; İzinler sekmesinden değiştirirsin. Yetkisi olmayan bu ekranları görmez.</p>
+              <p><b>Kim kullanabilir:</b> yukarıdaki Şifreler ve yetkiler kartında "Kilit ekranı ve yönetici onayı" yetkisi verdiğin şifrelerle girenler. Yetkisi olmayan bu ekranları görmez.</p>
               <p><b>Riski:</b> bu bilgisayarda senin hesabınla çalışan zararlı bir program da servisi kullanıp kendine yönetici onayı verebilir. Bilgisayarın başındayken onayı kendin veriyorsan kurmana gerek yok.</p>
               <p><b>Sınırı:</b> Windows oturumu hiç açılmadıysa (yeniden başlatma sonrası ilk giriş) Meetdesk çalışmadığı için bağlanılamaz.</p>
             </details>
@@ -705,6 +723,22 @@
         <button id="accept" class="primary">Kabul et</button>
       </div>
     </div>
+  </div>
+
+  <div id="accModal" class="modal hidden">
+    <form class="dialog acc-dialog" role="dialog" aria-labelledby="accTitle" id="accForm">
+      <h3 id="accTitle">Yetkiler</h3>
+      <p class="muted" id="accLead"></p>
+      <div class="acc-fields" id="accFields">
+        <input id="accName" type="text" maxlength="32" aria-label="Şifrenin adı" placeholder="Ad (isteğe bağlı)" autocomplete="off">
+        <input id="accPw" type="password" aria-label="Yeni şifre" placeholder="Yeni şifre (boş bırakırsan değişmez)" autocomplete="new-password">
+      </div>
+      <div class="rows" id="accPerms"></div>
+      <div class="dialog-actions">
+        <button type="button" id="accCancel">Vazgeç</button>
+        <button type="submit" class="primary" id="accSave">Kaydet</button>
+      </div>
+    </form>
   </div>
 
   <div id="hideModal" class="modal hidden">

@@ -279,8 +279,9 @@ function renderLive(list) {
 }
 $('liveKick').onclick = () => api('host/kick', {}).catch((e) => toast(e.message));
 // Ayarlar sekmeli: her sekme kendi kartlarını gösterir (uzun kaydırma yok). Son açılan hatırlanır.
-const SET_TABS = ['general', 'security', 'perms', 'history', 'privacy', 'about'];
+const SET_TABS = ['general', 'security', 'history', 'privacy', 'about'];
 function setTab(t) {
+  if (t === 'perms') t = 'security'; // eski İzinler sekmesi
   if (!SET_TABS.includes(t)) t = 'general';
   for (const b of document.querySelectorAll('.set-nav [data-tab]')) {
     b.classList.toggle('on', b.dataset.tab === t);
@@ -878,61 +879,56 @@ for (const k of SWITCHES) {
   $(k).onchange = (e) => api('settings', { [k]: e.target.checked }).catch((err) => { toast(err.message); if (state) render(state); });
 }
 
-// Giriş türüne göre izinler: her sabit şifre, değişken şifre ve şifresiz ayrı sütun.
-const ACC_ROWS = [
-  ['control', 'Fare ve klavye', 'Kapalıyken yalnızca izler.'],
-  ['clipboard', 'Pano paylaşımı', 'Kopyalanan metin ve resim iki tarafa da geçer.'],
-  ['files', 'Dosya gönderme', "Sen İndir'e basınca İndirilenler/Meetdesk klasörüne iner."],
-  ['autoFiles', 'Dosyaları sormadan indir', 'Bilgisayarın başında kimse yokken dosya atabilmek için.'],
-  ['draw', 'Ekrana çizim ve işaret etme', 'Kapalıyken çizmek için izin ister.'],
-  ['lock', 'Kilit ekranı ve yönetici onayı', 'PIN ekranını ve UAC onayını görür, fare ve klavye izni de varsa kullanır. Güvenlik sekmesindeki servis kurulu olmalı.', true],
-  ['hidden', 'Gizlenen programlar', 'Gizlilik sekmesinde görünmez ya da tıklanamaz yaptıklarını görür ve kullanır. Meetdesk yine kapalıdır.', true],
+// ---- şifreler ve yetkiler (Ayarlar > Güvenlik) ----
+// [anahtar, ad, açıklama, yalnızca Windows, kısa ad]
+const PERMS = [
+  ['control', 'Fare ve klavye', 'Kapalıyken yalnızca izler.', false, 'fare ve klavye'],
+  ['clipboard', 'Pano paylaşımı', 'Kopyalanan metin ve resim iki tarafa da geçer.', false, 'pano'],
+  ['files', 'Dosya gönderme', "Sen İndir'e basınca İndirilenler/Meetdesk klasörüne iner.", false, 'dosya'],
+  ['autoFiles', 'Dosyaları sormadan indir', 'Bilgisayarın başında kimse yokken dosya atabilmek için.', false, 'sormadan indirme'],
+  ['draw', 'Ekrana çizim ve işaret etme', 'Kapalıyken çizmek için izin ister.', false, 'çizim'],
+  ['lock', 'Kilit ekranı ve yönetici onayı', 'PIN ekranını ve UAC onayını görür; fare ve klavye izni de varsa kullanır. Kilit ekranı servisi kurulu olmalı.', true, 'kilit ekranı'],
+  ['hidden', 'Gizlenen programlar', 'Gizlilik sekmesinde gizlediğin ya da tıklanamaz yaptığın programları görür ve kullanır. Meetdesk yine kapalıdır.', true, 'gizlenen programlar'],
 ];
-let accKey = '';
-function accCols(s) {
-  return [...(s.passwords || []).map((p) => ({ how: 'fixed', pass: p.id, name: p.name, perms: p.perms })),
-    { how: 'password', pass: '', name: 'Değişken şifre', perms: (s.access || {}).password },
-    { how: 'request', pass: '', name: 'Şifresiz', perms: (s.access || {}).request }];
+const NO_REQUEST = ['lock', 'hidden']; // şifresiz gelene verilemez
+
+function permSummary(p, how) {
+  p = p || {};
+  const on = PERMS.filter(([k, , , win]) => p[k] && !(how === 'request' && NO_REQUEST.includes(k)) && (!win || !document.body.classList.contains('no-hide'))).map((x) => x[4]);
+  if (!on.length) return 'Yalnızca izler.';
+  const t = on.join(', ');
+  return (p.control ? '' : 'İzler; ') + t.charAt(0).toUpperCase() + t.slice(1) + '.';
 }
+
+let passKey = '';
 function renderAccess(s) {
-  const cols = accCols(s);
-  const box = $('accTable');
-  const key = JSON.stringify(cols);
-  if (key !== accKey) {
-    accKey = key;
-    box.textContent = '';
-    box.style.setProperty('--cols', cols.length);
-    const head = el('div', 'acc-row acc-head');
-    head.setAttribute('aria-hidden', 'true');
-    head.append(el('span', ''), ...cols.map((c) => el('span', '', c.name)));
-    box.append(head);
-    for (const [k, title, hint, winOnly] of ACC_ROWS) {
-      const row = el('div', 'acc-row' + (winOnly ? ' hide-only' : ''));
-      const tx = el('span', 'row-text');
-      tx.append(el('span', 'row-title', title), el('span', 'row-hint', hint));
-      row.append(tx);
-      for (const c of cols) {
-        const no = c.how === 'request' && winOnly;
-        const l = el('label', 'acc-cell');
-        if (no) l.title = 'Şifresiz gelene verilemez';
-        const b = document.createElement('input');
-        b.type = 'checkbox';
-        b.disabled = no;
-        b.checked = !no && !!(c.perms || {})[k];
-        b.dataset.how = c.how; b.dataset.pass = c.pass; b.dataset.key = k;
-        b.setAttribute('aria-label', `${title}: ${c.name}`);
-        b.onchange = () => api('access', { how: c.how, pass: c.pass, key: k, on: b.checked }).catch((err) => { toast(err.message); accKey = ''; if (state) renderAccess(state); });
-        l.append(b);
-        row.append(l);
-      }
-      box.append(row);
-    }
-  }
-  const who = cols.filter((c) => c.how !== 'request' && (c.perms || {}).hidden).map((c) => c.how === 'fixed' ? `“${c.name}”` : 'değişken şifre');
+  const ac = s.access || {};
+  $('sumPassword').textContent = 'Bağlan sayfasında yazan şifre. ' + permSummary(ac.password, 'password');
+  $('sumRequest').textContent = 'Senin onayınla gelenler ve toplantıya katılanlar. ' + permSummary(ac.request, 'request');
+  const list = s.passwords || [];
+  $('passAddTitle').textContent = list.length ? 'Başka bir sabit şifre ekle' : 'Sabit şifre ekle';
+  const who = [...list.filter((p) => (p.perms || {}).hidden).map((p) => `“${p.name}”`), ...((ac.password || {}).hidden ? ['değişken şifre'] : [])];
   $('hideWho').textContent = who.length
-    ? `Bunlar şu şifrelerle girenlere uygulanmaz: ${who.join(', ')} (İzinler sekmesi).`
-    : 'Güvendiğin şifrelere istisna tanımak için: İzinler > Gizlenen programlar.';
-  renderPasswords(s);
+    ? `Bunlar şu şifrelerle girenlere uygulanmaz: ${who.join(', ')}.`
+    : 'Güvendiğin bir şifreye istisna tanımak için: Güvenlik > Şifreler ve yetkiler > Yetkileri düzenle > Gizlenen programlar.';
+  const key = JSON.stringify(list);
+  if (key === passKey) return;
+  passKey = key;
+  const box = $('passList');
+  box.textContent = '';
+  for (const p of list) {
+    const row = el('div', 'row static pass-row');
+    const tx = el('span', 'row-text');
+    tx.append(el('span', 'row-title', p.name), el('span', 'row-hint', permSummary(p.perms, 'fixed')));
+    const acts = el('span', 'row-acts');
+    acts.append(
+      smallBtn('Yetkileri düzenle', 'Bu şifrenin yetkileri, adı ve şifresi', () => openAccess({ how: 'fixed', pass: p.id })),
+      smallBtn('Sil', 'Bu şifreyle artık girilemez', () => confirmInline(row, `“${p.name}” silinsin mi? Bu şifreyle bağlı olanların fazladan yetkileri hemen düşer.`,
+        () => api('passwords', { op: 'remove', id: p.id }).then(() => toast('Şifre silindi'), (e) => toast(e.message))), 'danger'),
+    );
+    row.append(tx, acts);
+    box.append(row);
+  }
 }
 // accessOf: bağlı kişinin girdiği yolun izinleri (bkz. app/access.go).
 function accessOf(p) {
@@ -951,64 +947,95 @@ function howLabel(p) {
   return { password: 'değişken şifre', request: 'şifresiz', meeting: 'toplantı' }[p.how] || '';
 }
 
-// ---- sabit şifreler ----
-let passKey = '';
-function renderPasswords(s) {
-  const list = s.passwords || [];
-  $('passAddTitle').textContent = list.length ? 'Başka bir sabit şifre ekle' : 'Sabit şifre ekle';
-  const key = JSON.stringify(list.map((p) => [p.id, p.name]));
-  if (key === passKey) return;
-  passKey = key;
-  const box = $('passList');
+// permChecks: yetki seçimleri. kind: 'rows' (pencerede, açıklamalı) ya da 'chips' (ekleme formunda).
+function permChecks(box, perms, how, kind) {
   box.textContent = '';
-  for (const p of list) {
-    const row = el('div', 'row static pass-row');
+  for (const [k, title, hint, win] of PERMS) {
+    if (how === 'request' && NO_REQUEST.includes(k)) continue;
+    const c = document.createElement('input');
+    c.type = 'checkbox';
+    c.dataset.key = k;
+    c.checked = !!(perms || {})[k];
+    if (kind === 'chips') {
+      const l = el('label', 'perm-chip' + (win ? ' perm-win' : ''));
+      l.title = hint;
+      l.append(c, el('span', '', title));
+      box.append(l);
+      continue;
+    }
+    c.className = 'switch';
+    const l = el('label', 'row' + (win ? ' perm-win' : ''));
     const tx = el('span', 'row-text');
-    tx.append(el('span', 'row-title', p.name), el('span', 'row-hint', 'Yetkileri: İzinler sekmesinde kendi sütunu.'));
-    const acts = el('span', 'row-acts');
-    acts.append(
-      smallBtn('Düzenle', 'Adını ya da şifresini değiştir', () => passEdit(row, p), 'ghost'),
-      smallBtn('Sil', 'Bu şifreyle artık girilemez', () => confirmInline(row, `“${p.name}” silinsin mi? Bu şifreyle bağlı olanların fazladan yetkileri hemen düşer.`,
-        () => api('passwords', { op: 'remove', id: p.id }).then(() => toast('Şifre silindi'), (e) => toast(e.message))), 'danger'),
-    );
-    row.append(tx, acts);
-    box.append(row);
+    tx.append(el('span', 'row-title', title), el('span', 'row-hint', hint));
+    l.append(tx, c);
+    box.append(l);
+  }
+  if (how === 'request' && kind !== 'chips') {
+    box.append(el('p', 'muted small-note', 'Kilit ekranı ve gizlenen programlar şifresiz gelene verilemez.'));
   }
 }
-function passEdit(row, p) {
-  const old = document.querySelector('.pass-edit');
-  if (old) old.remove();
-  const f = document.createElement('form');
-  f.className = 'row static col pass-edit';
-  const n = document.createElement('input');
-  n.type = 'text'; n.maxLength = 32; n.value = p.name; n.setAttribute('aria-label', 'Şifrenin adı');
-  const pw = document.createElement('input');
-  pw.type = 'password'; pw.placeholder = 'Yeni şifre (boş: değişmez)'; pw.autocomplete = 'new-password'; pw.setAttribute('aria-label', 'Yeni şifre');
-  const save = el('button', 'small', 'Kaydet'); save.type = 'submit';
-  const cancel = smallBtn('Vazgeç', '', () => f.remove(), 'ghost');
-  const line = el('div', 'inline pass-form');
-  line.append(n, pw, save, cancel);
-  f.append(line);
-  f.onsubmit = async (e) => {
-    e.preventDefault();
-    if (pw.value && pw.value.length < 8) { toast('Sabit şifre en az 8 karakter olmalı'); return; }
-    try {
-      await api('passwords', { op: 'edit', id: p.id, name: n.value, password: pw.value });
-      toast(pw.value ? 'Şifre değiştirildi' : 'Kaydedildi');
-      f.remove();
-    } catch (err) { toast(err.message); }
-  };
-  row.after(f);
-  n.focus();
+function readPerms(box) {
+  const p = {};
+  for (const [k] of PERMS) p[k] = false;
+  for (const c of box.querySelectorAll('input[data-key]')) p[c.dataset.key] = c.checked;
+  return p;
 }
+const NEW_PERMS = { control: true, clipboard: true, files: true };
+permChecks($('passAddPerms'), NEW_PERMS, 'fixed', 'chips');
+
+let accTarget = null;
+function openAccess(t) {
+  const s = state || {};
+  let perms, title, lead;
+  if (t.how === 'fixed') {
+    const fp = (s.passwords || []).find((x) => x.id === t.pass);
+    if (!fp) return;
+    perms = fp.perms; title = `“${fp.name}” şifresi`; lead = 'Bu şifreyle girenlerin yapabilecekleri. Adını ve şifresini de buradan değiştirirsin.';
+    $('accName').value = fp.name; $('accPw').value = '';
+  } else if (t.how === 'password') {
+    perms = (s.access || {}).password; title = 'Değişken şifre'; lead = 'Bağlan sayfasında yazan, değişen şifreyle girenlerin yapabilecekleri.';
+  } else {
+    perms = (s.access || {}).request; title = 'Şifresiz bağlananlar'; lead = 'Senin onayınla gelenlerin ve toplantıya katılanların yapabilecekleri.';
+  }
+  accTarget = t;
+  $('accTitle').textContent = title;
+  $('accLead').textContent = lead;
+  $('accFields').classList.toggle('hidden', t.how !== 'fixed');
+  permChecks($('accPerms'), perms, t.how, 'rows');
+  $('accModal').classList.remove('hidden');
+  (t.how === 'fixed' ? $('accName') : $('accSave')).focus();
+}
+function closeAccess() { accTarget = null; $('accModal').classList.add('hidden'); }
+$('editPassword').onclick = () => openAccess({ how: 'password' });
+$('editRequest').onclick = () => openAccess({ how: 'request' });
+$('accCancel').onclick = closeAccess;
+$('accModal').onclick = (e) => { if (e.target === $('accModal')) closeAccess(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && accTarget) closeAccess(); });
+$('accForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const t = accTarget;
+  if (!t) return;
+  const perms = readPerms($('accPerms'));
+  const pw = $('accPw').value;
+  if (t.how === 'fixed' && pw && pw.length < 8) { toast('Sabit şifre en az 8 karakter olmalı'); return; }
+  $('accSave').disabled = true;
+  try {
+    if (t.how === 'fixed') await api('passwords', { op: 'edit', id: t.pass, name: $('accName').value, password: pw, perms });
+    else await api('access', { how: t.how, pass: '', perms });
+    toast(pw ? 'Kaydedildi, şifre değişti' : 'Kaydedildi');
+    closeAccess();
+  } catch (err) { toast(err.message); }
+  $('accSave').disabled = false;
+};
 $('passAdd').onsubmit = async (e) => {
   e.preventDefault();
   const v = $('passInput').value;
-  if (v.length < 8) { toast('Sabit şifre en az 8 karakter olmalı'); return; }
+  if (v.length < 8) { toast('Sabit şifre en az 8 karakter olmalı'); $('passInput').focus(); return; }
   try {
-    await api('passwords', { op: 'add', name: $('passName').value, password: v });
+    await api('passwords', { op: 'add', name: $('passName').value, password: v, perms: readPerms($('passAddPerms')) });
     $('passInput').value = ''; $('passName').value = '';
-    toast('Sabit şifre eklendi. Yetkilerini İzinler sekmesinden seç.');
+    permChecks($('passAddPerms'), NEW_PERMS, 'fixed', 'chips');
+    toast('Sabit şifre eklendi');
   } catch (err) { toast(err.message); }
 };
 

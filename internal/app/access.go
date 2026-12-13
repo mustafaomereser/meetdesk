@@ -127,20 +127,20 @@ func (a *App) checkPassword(pw string) (ok bool, pass string) {
 	return false, ""
 }
 
-// POST /api/access {how, pass, key, on}: bir giriş türünün tek bir yetkisini değiştirir.
+// POST /api/access {how, pass, perms}: değişken şifrenin, şifresiz gelenlerin ya da bir sabit
+// şifrenin yetkilerini kaydeder.
 func (a *App) handleAccess(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		How  string `json:"how"`
-		Pass string `json:"pass"`
-		Key  string `json:"key"`
-		On   bool   `json:"on"`
+		How   string     `json:"how"`
+		Pass  string     `json:"pass"`
+		Perms host.Perms `json:"perms"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
 	a.mu.Lock()
-	ok := a.set.setAccess(body.How, body.Pass, body.Key, body.On)
+	ok := a.set.setPerms(body.How, body.Pass, body.Perms)
 	if ok {
 		a.saveSettingsLocked()
 		a.syncStateLocked()
@@ -151,37 +151,29 @@ func (a *App) handleAccess(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "geçersiz yetki", 400)
 		return
 	}
-	log.Printf("yetki: %s%s %s=%v", body.How, map[bool]string{true: ":" + body.Pass}[body.Pass != ""], body.Key, body.On)
-	if body.Key == "draw" {
-		go a.refreshDraw()
-	}
+	log.Printf("yetkiler değişti: %s %+v", body.How, body.Perms)
+	go a.refreshDraw()
 	writeOK(w)
 }
 
-func (s *Settings) setAccess(how, pass, key string, on bool) bool {
+// setPerms: şifresiz gelene kilit ekranı ve gizlenenler verilmez.
+func (s *Settings) setPerms(how, pass string, p host.Perms) bool {
 	ac := *s.Access // State'teki kopya değişmesin
-	var p *host.Perms
 	switch how {
 	case "fixed":
-		if fp := s.pass(pass); fp != nil {
-			p = &fp.Perms
+		fp := s.pass(pass)
+		if fp == nil {
+			return false
 		}
+		fp.Perms = p
 	case "password":
-		p = &ac.Password
+		ac.Password = p
 	case "request":
-		if key != "lock" && key != "hidden" {
-			p = &ac.Request
-		}
-	}
-	if p == nil {
+		p.Lock, p.Hidden = false, false
+		ac.Request = p
+	default:
 		return false
 	}
-	f := map[string]*bool{"control": &p.Control, "clipboard": &p.Clipboard, "files": &p.Files, "autoFiles": &p.AutoFiles,
-		"draw": &p.Draw, "lock": &p.Lock, "hidden": &p.Hidden}[key]
-	if f == nil {
-		return false
-	}
-	*f = on
 	s.Access = &ac
 	return true
 }
@@ -196,9 +188,8 @@ func cleanPassName(s string) string {
 	return s
 }
 
-// addPass, yeni bir sabit şifre ekler. Yetkileri başlangıçta değişken şifreninkiyle aynıdır
-// (kilit ekranı ve gizlenenler kapalı); İzinler'den açılır.
-func (s *Settings) addPass(name, pw, oneTime string) (string, error) {
+// addPass, yeni bir sabit şifreyi yetkileriyle ekler.
+func (s *Settings) addPass(name, pw, oneTime string, perms host.Perms) (string, error) {
 	if len(s.Passwords) >= maxPasswords {
 		return "", fmt.Errorf("En çok %d sabit şifre olabilir.", maxPasswords)
 	}
@@ -209,8 +200,7 @@ func (s *Settings) addPass(name, pw, oneTime string) (string, error) {
 	if name == "" {
 		name = fmt.Sprintf("Şifre %d", len(s.Passwords)+1)
 	}
-	p := FixedPass{ID: newPassID(), Name: name, Perms: s.Access.Password}
-	p.Perms.Lock, p.Perms.Hidden = false, false
+	p := FixedPass{ID: newPassID(), Name: name, Perms: perms}
 	p.Salt, p.Hash = hashPass(pw)
 	s.Passwords = append(s.Passwords, p)
 	return p.ID, nil
@@ -242,20 +232,21 @@ func (s *Settings) checkNewPass(pw, oneTime, except string) error {
 	return nil
 }
 
-// POST /api/passwords {op: add|edit|remove, id, name, password}
+// POST /api/passwords {op: add|edit|remove, id, name, password, perms}
 func (a *App) handlePasswords(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Op       string `json:"op"`
-		ID       string `json:"id"`
-		Name     string `json:"name"`
-		Password string `json:"password"`
+		Op       string      `json:"op"`
+		ID       string      `json:"id"`
+		Name     string      `json:"name"`
+		Password string      `json:"password"`
+		Perms    *host.Perms `json:"perms"` // add / edit: şifrenin yetkileri (edit'te boşsa değişmez)
 	}
 	if err := readJSON(r, &body); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
 	a.mu.Lock()
-	err := a.passOpLocked(body.Op, body.ID, body.Name, body.Password)
+	err := a.passOpLocked(body.Op, body.ID, body.Name, body.Password, body.Perms)
 	if err == nil {
 		a.saveSettingsLocked()
 		a.syncStateLocked()
@@ -267,15 +258,19 @@ func (a *App) handlePasswords(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("sabit şifre: %s", body.Op)
-	go a.hubHello() // uyandırma anahtarı değişti
+	go a.hubHello() // uyandırma anahtarı değişmiş olabilir
+	go a.refreshDraw()
 	writeOK(w)
 }
 
-func (a *App) passOpLocked(op, id, name, pw string) error {
+func (a *App) passOpLocked(op, id, name, pw string, perms *host.Perms) error {
 	s := &a.set
 	switch op {
 	case "add":
-		if _, err := s.addPass(name, pw, a.st.Password); err != nil {
+		if perms == nil {
+			perms = &host.Perms{Control: true, Clipboard: true, Files: true}
+		}
+		if _, err := s.addPass(name, pw, a.st.Password, *perms); err != nil {
 			return err
 		}
 	case "edit":
@@ -285,6 +280,9 @@ func (a *App) passOpLocked(op, id, name, pw string) error {
 		}
 		if n := cleanPassName(name); n != "" {
 			p.Name = n
+		}
+		if perms != nil {
+			p.Perms = *perms
 		}
 		if pw == "" {
 			return nil // yalnızca ad: uyandırma anahtarı değişmez
