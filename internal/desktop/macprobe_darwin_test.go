@@ -214,15 +214,27 @@ func TestInkOverlay(t *testing.T) {
 			t.Logf("çizgi %s: katman=%x nokta=%v yol=%x", id, l.layer, l.pts, msgID(l.layer, sel("path")))
 		}
 	})
+	// CGDisplayStream ilk karelerde eskiyi verebilir: birkaç kez bak.
+	var r, g, b int
+	for i := 0; i < 20; i++ {
+		if r, g, b = colorAt(t, c, d, float64(d.W)/2, float64(d.H)/2); r > 200 && g < 80 && b < 80 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 	savePNG(t, c, d, "../../shots/ink.png")
-	r, g, b := colorAt(t, c, d, float64(d.W)/2, float64(d.H)/2)
 	t.Logf("çizgi ortası: R=%d G=%d B=%d", r, g, b)
 	if r < 200 || g > 80 || b > 80 {
 		t.Fatal("çizgi ekranda görünmüyor")
 	}
 	inkRemove("kalem")
-	time.Sleep(500 * time.Millisecond)
-	if r, g, b = colorAt(t, c, d, float64(d.W)/2, float64(d.H)/2); r > 200 && g < 80 && b < 80 {
+	gone := false
+	for i := 0; i < 20 && !gone; i++ {
+		time.Sleep(100 * time.Millisecond)
+		r, g, b = colorAt(t, c, d, float64(d.W)/2, float64(d.H)/2)
+		gone = !(r > 200 && g < 80 && b < 80)
+	}
+	if !gone {
 		t.Fatal("silinen çizgi duruyor")
 	}
 	// Lazer: biter bitmez söner, 1,5 sn sonra kaybolur.
@@ -235,8 +247,13 @@ func TestInkOverlay(t *testing.T) {
 	}
 	// İşaret dairesi: 1,2 sn'de sabit yanar; halka merkezden ~29 nokta uzakta.
 	ping(500, 400, "#0000ff")
-	time.Sleep(1200 * time.Millisecond)
-	r, g, b = colorAt(t, c, d, 500+29, 400)
+	time.Sleep(1000 * time.Millisecond)
+	for i := 0; i < 10; i++ {
+		if r, g, b = colorAt(t, c, d, 500+29, 400); b > 180 && r < 90 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 	t.Logf("işaret halkası: R=%d G=%d B=%d", r, g, b)
 	if b < 180 || r > 90 {
 		t.Fatal("işaret dairesi görünmüyor")
