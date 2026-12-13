@@ -149,6 +149,7 @@ type State struct {
 	TempPass      bool        `json:"tempPass"`      // değişken şifre açık (kapalıyken onunla girilemez)
 	Lang          string      `json:"lang"`          // geçerli arayüz dili (tr / en)
 	LangSetting   string      `json:"langSetting"`   // ayardaki dil ("" otomatik)
+	TranslateKey  bool        `json:"translateKey"`  // sohbet çevirisi için API anahtarı girilmiş (anahtarın kendisi gönderilmez)
 	CallIn        *CallIn     `json:"callIn"`        // gelen sesli görüşme isteği (sağ alttaki panelde)
 	Asks          []Ask       `json:"asks"`          // bekleyen izin istekleri (ör. çizim)
 	HideSupported bool        `json:"hideSupported"` // program gizleme bu sistemde var mı
@@ -736,6 +737,7 @@ func (a *App) uiHandler() http.Handler {
 	mux.HandleFunc("GET /api/events", a.handleEvents)
 	mux.HandleFunc("POST /api/host/password", a.handlePassword)
 	mux.HandleFunc("POST /api/settings", a.handleSettings)
+	mux.HandleFunc("POST /api/translate", a.handleTranslate)
 	mux.HandleFunc("POST /api/pad/driver", a.handlePadDriver)
 	mux.HandleFunc("POST /api/pad/folder", a.handlePadFolder)
 	mux.HandleFunc("POST /api/viewer/open", a.handleViewerOpen)

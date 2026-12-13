@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="i18n-en.js"></script>
   <script src="i18n.js"></script>
+  <script src="translate.js"></script>
   <script src="titlebar.js"></script>
 </head>
 <body class="app">
@@ -328,7 +329,12 @@
             </div>
 
             <section class="card chat-card" id="chatCard">
-              <div class="card-head"><div><h2>Sohbet</h2></div></div>
+              <div class="card-head"><div><h2>Sohbet</h2></div>
+                <div class="tr-ctl">
+                  <label class="tr-sw" data-tip="Gelen mesajlar senin diline çevrilir. Açıkken mesajlar çeviri için tarayıcının kendi çeviricisine ya da Google’a gider."><span>Otomatik çevir</span><input type="checkbox" class="switch" id="chatTr"></label>
+                  <button type="button" class="small hidden" id="trSet">Çeviri ayarı</button>
+                </div>
+              </div>
               <div id="chatList" class="chat-list" aria-live="polite"></div>
               <form id="chatForm" class="chat-form" autocomplete="off">
                 <input id="chatInput" type="text" maxlength="2000" placeholder="Herkese mesaj yaz…" aria-label="Mesaj">
@@ -742,6 +748,20 @@
     </div>
   </div>
 
+  <div id="trModal" class="modal hidden">
+    <form class="dialog acc-dialog" role="dialog" aria-labelledby="trTitle" id="trForm">
+      <h3 id="trTitle">Sohbet çevirisi</h3>
+      <p class="muted">Önce tarayıcının kendi çeviricisi denenir: cihazda çalışır, sınırsızdır. Yoksa Google kullanılır; anahtarsız kullanım ücretsizdir ama çok kullanılınca Google geçici olarak kısabilir. Google Cloud API anahtarı girersen resmi çeviri kullanılır (ayda 500 bin karakter ücretsiz).</p>
+      <div class="rows"><div class="row"><span class="row-text"><span class="row-title">Şu an kullanılan</span><span class="row-hint" id="trVia"></span></span></div></div>
+      <div class="acc-fields"><input id="trKey" type="password" placeholder="Google Cloud API anahtarı (isteğe bağlı)" aria-label="Google Cloud API anahtarı" autocomplete="off"></div>
+      <p class="tr-msg" id="trMsg"></p>
+      <div class="dialog-actions">
+        <button type="button" class="danger hidden" id="trDel">Anahtarı sil</button>
+        <button type="button" id="trClose">Kapat</button>
+        <button type="submit" class="primary" id="trSave">Kaydet</button>
+      </div>
+    </form>
+  </div>
   <div id="accModal" class="modal hidden">
     <form class="dialog acc-dialog" role="dialog" aria-labelledby="accTitle" id="accForm">
       <h3 id="accTitle">Yetkiler</h3>

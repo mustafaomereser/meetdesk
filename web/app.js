@@ -488,7 +488,8 @@ function renderMeeting(s) {
         row.appendChild(head);
       }
       const mt = row.appendChild(el('div', 'msg-text', m.text));
-      mt.translate = false; // kullanıcının yazdığı: çevrilmez
+      mt.translate = false; // kullanıcının yazdığı: arayüz çevirisi dokunmaz
+      if (m.id !== 0) ChatTr.apply(mt, m.text);
       box.appendChild(row);
       prev = m;
     }
@@ -2018,3 +2019,54 @@ function syncConnectLabel() {
 $('remotePw').addEventListener('input', syncConnectLabel);
 syncConnectLabel();
 $('shareWinPill').addEventListener('click', () => setTab('privacy'));
+
+// ---- Sohbet çevirisi ----
+// Uygulamada Google'a Go üzerinden gidilir: API anahtarı Go'da kalır, sayfaya gelmez.
+ChatTr.backend = async (text, to) => {
+  const r = await fetch('/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, to }) });
+  if (!r.ok) throw new Error(await r.text());
+  return { ...(await r.json()), via: 'google' };
+};
+function trVia() {
+  const v = ChatTr.via() || (ChatTr.hasBuiltin() ? 'browser' : 'google');
+  return v === 'browser' ? L('Tarayıcının kendi çeviricisi (cihazda, sınırsız)')
+    : state && state.translateKey ? L('Google (API anahtarınla)') : L('Google (anahtarsız)');
+}
+function syncTr() {
+  $('chatTr').checked = ChatTr.enabled();
+  $('trSet').classList.toggle('hidden', !ChatTr.enabled());
+}
+syncTr();
+$('chatTr').onchange = (e) => { ChatTr.setEnabled(e.target.checked); syncTr(); };
+function trShow(msg, kind) { const m = $('trMsg'); m.textContent = msg || ''; m.className = 'tr-msg' + (kind ? ' ' + kind : ''); }
+function openTr() {
+  $('trVia').textContent = trVia();
+  $('trKey').value = '';
+  $('trKey').placeholder = state && state.translateKey ? L('Anahtar kayıtlı · değiştirmek için yenisini yaz') : L('Google Cloud API anahtarı (isteğe bağlı)');
+  $('trDel').classList.toggle('hidden', !(state && state.translateKey));
+  trShow('');
+  $('trModal').classList.remove('hidden');
+  $('trKey').focus();
+}
+const closeTr = () => $('trModal').classList.add('hidden');
+$('trSet').onclick = openTr;
+$('trClose').onclick = closeTr;
+$('trModal').onclick = (e) => { if (e.target === $('trModal')) closeTr(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('trModal').classList.contains('hidden')) closeTr(); });
+async function saveTrKey(key) {
+  $('trSave').disabled = $('trDel').disabled = true;
+  trShow(key ? L('Anahtar deneniyor…') : '');
+  try {
+    await api('settings', { translateKey: key });
+    trShow(key ? L('Kaydedildi. Tarayıcının çeviricisi yoksa resmi Google çevirisi kullanılacak.') : L('Anahtar silindi.'), 'ok');
+    $('trKey').value = '';
+    $('trDel').classList.toggle('hidden', !key);
+    setTimeout(() => { $('trVia').textContent = trVia(); }, 300);
+  } catch (err) {
+    trShow(err.message, 'err');
+  } finally {
+    $('trSave').disabled = $('trDel').disabled = false;
+  }
+}
+$('trForm').onsubmit = (e) => { e.preventDefault(); const k = $('trKey').value.trim(); if (!k) { trShow(L('Önce anahtarı yaz.'), 'err'); return; } saveTrKey(k); };
+$('trDel').onclick = () => saveTrKey('');

@@ -230,7 +230,11 @@ A friend can connect from a browser (phone or computer) and play the games on th
 - **Language:** Turkish and English.
   - The app follows the system language; change it under Settings > General > Language (*Dil*).
   - The viewer page opens in the browser's language; it can be changed in the viewer's settings menu.
-  - Names, chat messages and file names are never translated.
+  - Names, chat messages and file names are never translated by the interface.
+- **Chat auto-translate:** Turn on *Otomatik çevir* (Auto-translate) in the chat once; every incoming message is then translated into your language, and the choice is remembered. Each message has a "Show original" link.
+  - The browser's built-in translator (Chrome/Edge, on device, unlimited) is used first; otherwise Google Translate without a key.
+  - Optional: a Google Cloud Translation API key under *Çeviri ayarı* (Translation settings) uses the official API; the key stays in the app and is never sent to viewers.
+  - Off by default: while on, message text is sent to the browser's translator or to Google.
 - **Notification area icon** (Windows):
   - When the main window is closed, the app keeps accepting connections in the background.
   - Right-click the icon for the menu.

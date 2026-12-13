@@ -228,7 +228,11 @@ Arkadaşın tarayıcıdan (telefon ya da bilgisayar) bağlanıp bu bilgisayardak
 - **Dil:** Türkçe ve İngilizce.
   - Uygulama sistemin diliyle açılır; Ayarlar > Genel > Dil'den değiştirilir.
   - İzleme sayfası tarayıcının diliyle açılır; izleme ekranındaki ayar menüsünden değiştirilir.
-  - Adlar, sohbet mesajları ve dosya adları çevrilmez.
+  - Adlar, sohbet mesajları ve dosya adları arayüz çevirisine girmez.
+- **Sohbette otomatik çeviri:** Sohbetteki *Otomatik çevir* anahtarını bir kez açınca gelen her mesaj senin diline çevrilir; tercih hatırlanır. Her mesajın altında "Orijinali göster" bağlantısı olur.
+  - Önce tarayıcının kendi çeviricisi kullanılır (Chrome/Edge, cihazda, sınırsız); yoksa anahtarsız Google Çeviri.
+  - İsteğe bağlı: *Çeviri ayarı*'ndan Google Cloud Translation API anahtarı girilirse resmi API kullanılır; anahtar uygulamada kalır, bağlananlara gitmez.
+  - Varsayılan kapalı: açıkken mesaj metni tarayıcının çeviricisine ya da Google'a gider.
 - **Bildirim alanı simgesi** (Windows):
   - Ana pencere kapanınca uygulama arka planda bağlantı almaya devam eder.
   - Simgeye sağ tıklayınca menü açılır.

@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="i18n-en.js"></script>
   <script src="i18n.js"></script>
+  <script src="translate.js"></script>
   <script src="titlebar.js"></script>
 </head>
 <body class="viewer">
@@ -232,7 +233,7 @@
       <button id="sideClose" class="icon" type="button" title="Kapat" aria-label="Kapat">✕</button>
     </div>
     <ul id="vPeople" class="vpeople"></ul>
-    <div class="vside-sub">Sohbet</div>
+    <div class="vside-sub tr-row"><span>Sohbet</span><label class="tr-sw" data-tip="Gelen mesajlar senin diline çevrilir. Açıkken mesajlar çeviri için tarayıcının kendi çeviricisine ya da Google’a gider."><span>Otomatik çevir</span><input type="checkbox" class="switch" id="vChatTr"></label></div>
     <div id="vChat" class="chat-list"></div>
     <form id="vChatForm" class="chat-form" autocomplete="off">
       <input id="vChatInput" type="text" maxlength="2000" placeholder="Herkese mesaj yaz…" aria-label="Mesaj">

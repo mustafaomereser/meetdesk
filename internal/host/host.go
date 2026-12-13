@@ -282,7 +282,7 @@ func (s *Server) Handler() http.Handler {
 		}
 	}
 	mux.HandleFunc("GET /{$}", page("view.html", "text/html; charset=utf-8"))
-	for _, js := range []string{"view.js", "view-pad.js", "view-padedit.js", "view-clip.js", "view-ink.js", "view-files.js", "view-boot.js", "tip.js", "i18n.js", "i18n-en.js"} {
+	for _, js := range []string{"view.js", "view-pad.js", "view-padedit.js", "view-clip.js", "view-ink.js", "view-files.js", "view-boot.js", "tip.js", "i18n.js", "i18n-en.js", "translate.js"} {
 		mux.HandleFunc("GET /"+js, page(js, "text/javascript; charset=utf-8"))
 	}
 	mux.HandleFunc("GET /style.css", page("style.css", "text/css; charset=utf-8"))

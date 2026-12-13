@@ -2,6 +2,7 @@ package app
 
 import (
 	"remotedesk/internal/i18n"
+	"strings"
 
 	"crypto/pbkdf2"
 	"crypto/sha256"
@@ -35,8 +36,9 @@ type Settings struct {
 	GameMode       bool   `json:"gameMode"`       // oyun modu: düşük gecikmeli, yüksek bit hızlı görüntü
 	PasswordOnly   bool   `json:"passwordOnly"`   // yalnızca şifreyle bağlanılır (şifresiz istek reddedilir)
 	NoTempPass     bool   `json:"noTempPass"`
-	Lang           string `json:"lang,omitempty"` // arayüz dili: "" otomatik (sistem), "tr", "en"     // değişken şifre kapalı: yalnızca sabit şifreyle ya da onayla girilir
-	ShowSelf       bool   `json:"showSelf"`       // Meetdesk'in kendi pencereleri bağlananlara görünür (varsayılan: karartılır)
+	TranslateKey   string `json:"translateKey,omitempty"` // sohbet çevirisi: Google Cloud Translation anahtarı (isteğe bağlı)
+	Lang           string `json:"lang,omitempty"`         // arayüz dili: "" otomatik (sistem), "tr", "en"     // değişken şifre kapalı: yalnızca sabit şifreyle ya da onayla girilir
+	ShowSelf       bool   `json:"showSelf"`               // Meetdesk'in kendi pencereleri bağlananlara görünür (varsayılan: karartılır)
 
 	NoWake bool `json:"noWake"` // uzaktan uyandırma kapalı (açıksa da yalnızca sabit şifre varken)
 
@@ -101,6 +103,7 @@ func (a *App) syncStateLocked() {
 	a.st.PasswordOnly = a.set.PasswordOnly
 	a.st.TempPass = !a.set.NoTempPass
 	a.st.Lang, a.st.LangSetting = i18n.Lang(), a.set.Lang
+	a.st.TranslateKey = a.set.TranslateKey != ""
 	a.st.GameMode = a.set.GameMode
 	a.st.ShowSelf = a.set.ShowSelf
 	a.st.AllowWake = !a.set.NoWake
@@ -182,6 +185,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		PasswordOnly  *bool   `json:"passwordOnly"`
 		TempPass      *bool   `json:"tempPass"`
 		Lang          *string `json:"lang"`
+		TranslateKey  *string `json:"translateKey"`
 		GameMode      *bool   `json:"gameMode"`
 		ShowSelf      *bool   `json:"showSelf"`
 		AllowWake     *bool   `json:"allowWake"`
@@ -200,7 +204,20 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		a.update(func(s *State) { s.AutoStart = sysutil.AutoStart() })
 	}
+	if body.TranslateKey != nil {
+		k := strings.TrimSpace(*body.TranslateKey)
+		if k != "" {
+			if err := checkTranslateKey(k); err != nil {
+				http.Error(w, "Anahtar çalışmadı: "+err.Error(), 400)
+				return
+			}
+		}
+		*body.TranslateKey = k
+	}
 	a.mu.Lock()
+	if body.TranslateKey != nil {
+		a.set.TranslateKey = *body.TranslateKey
+	}
 	set := func(dst *bool, v *bool) {
 		if v != nil {
 			*dst = *v

@@ -19,6 +19,7 @@ const files = {
   "tip.js": "text/javascript; charset=utf-8",
   "i18n.js": "text/javascript; charset=utf-8",
   "i18n-en.js": "text/javascript; charset=utf-8",
+  "translate.js": "text/javascript; charset=utf-8",
   "rtc.js": "text/javascript; charset=utf-8",
   "titlebar.js": "text/javascript; charset=utf-8",
   "style.css": "text/css; charset=utf-8",

@@ -1202,7 +1202,7 @@ window.addEventListener('beforeunload', () => call.hangup());
 const rv = $('rv');
 // Karşı tarafın günlüğüne yazılır: sorun olunca hangi sayfa/tarayıcı olduğu ve video
 // alıcısının açılıp açılmadığı görünsün.
-const VIEW_VER = '1797136146';
+const VIEW_VER = '1797136857';
 let rxState = 'yok';
 function viewerInfo() {
   const ua = navigator.userAgent;
@@ -1789,8 +1789,9 @@ function onChat(m) {
   const tx = document.createElement('div');
   tx.className = 'msg-text';
   tx.textContent = m.text;
-  tx.translate = false; // kullanıcının yazdığı: çevrilmez
+  tx.translate = false; // kullanıcının yazdığı: arayüz çevirisi dokunmaz
   row.appendChild(tx);
+  if (m.id !== mySid) ChatTr.apply(tx, m.text);
   box.appendChild(row);
   box.scrollTop = box.scrollHeight;
   lastChat = m;
@@ -1923,3 +1924,7 @@ if (bc) {
     }
   };
 }
+
+// Sohbet çevirisi (anahtarsız Google ya da tarayıcının kendi çeviricisi; tercih bu tarayıcıda saklanır).
+$('vChatTr').checked = ChatTr.enabled();
+$('vChatTr').onchange = (e) => ChatTr.setEnabled(e.target.checked);
