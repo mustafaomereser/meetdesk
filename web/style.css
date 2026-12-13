@@ -1476,3 +1476,18 @@ body.no-hide .perm-win { display: none !important; }
 .perm-locked { cursor: not-allowed; }
 .perm-locked .row-title { color: var(--muted); }
 .perm-locked .switch:disabled { opacity: .45; cursor: not-allowed; }
+/* tooltip */
+.tip {
+  position: fixed; z-index: 1000; max-width: 280px; padding: 8px 12px; border-radius: 10px;
+  background: var(--text); color: var(--bg); font-size: 12.5px; font-weight: 500; line-height: 1.45;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35); pointer-events: none;
+  animation: tip-in .12s ease-out;
+}
+.tip::after {
+  content: ""; position: absolute; left: var(--ax, 50%); top: 100%; transform: translateX(-50%);
+  border: 6px solid transparent; border-top-color: var(--text);
+}
+.tip.below::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: var(--text); }
+.tip.hidden { display: none; }
+@keyframes tip-in { from { opacity: 0; transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) { .tip { animation: none; } }

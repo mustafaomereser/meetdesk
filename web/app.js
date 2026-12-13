@@ -987,7 +987,8 @@ function permChecks(box, perms, how, kind) {
     if (locked) {
       c.checked = false;
       c.disabled = true;
-      l.title = 'Kilit ekranı ve gizlenen programlar şifresiz gelene verilemez.';
+      l.dataset.tip = 'Kilit ekranı ve gizlenen programlar şifresiz gelene verilemez. Yalnızca şifreyle girenlere verilir.';
+      c.dataset.tipAt = '';
     }
     l.append(tx, c);
     box.append(l);
@@ -1000,6 +1001,45 @@ function readPerms(box) {
   return p;
 }
 const NEW_PERMS = { control: true, clipboard: true, files: true };
+
+// ---- tooltip: data-tip taşıyan öğenin üstünde (yer yoksa altında) çıkar. data-tip-at taşıyan
+// alt öğe varsa ona hizalanır. Dokunmatikte dokununca birkaç saniye görünür.
+const tipBox = el('div', 'tip hidden');
+tipBox.setAttribute('role', 'tooltip');
+tipBox.id = 'tip';
+document.body.append(tipBox);
+let tipFor = null, tipTimer = 0;
+function showTip(t) {
+  tipFor = t;
+  tipBox.textContent = t.dataset.tip;
+  tipBox.classList.remove('hidden', 'below');
+  const at = (t.querySelector('[data-tip-at]') || t).getBoundingClientRect();
+  const w = tipBox.offsetWidth, h = tipBox.offsetHeight;
+  let x = at.left + at.width / 2 - w / 2;
+  x = Math.max(8, Math.min(x, innerWidth - w - 8));
+  let y = at.top - h - 10;
+  if (y < 8) { y = at.bottom + 10; tipBox.classList.add('below'); }
+  tipBox.style.left = x + 'px';
+  tipBox.style.top = y + 'px';
+  tipBox.style.setProperty('--ax', Math.max(12, Math.min(at.left + at.width / 2 - x, w - 12)) + 'px');
+}
+function hideTip() { tipFor = null; clearTimeout(tipTimer); tipBox.classList.add('hidden'); }
+document.addEventListener('pointerover', (e) => {
+  if (e.pointerType === 'touch') return;
+  const t = e.target.closest('[data-tip]');
+  if (t && t !== tipFor) showTip(t);
+  else if (!t && tipFor) hideTip();
+});
+document.addEventListener('pointerdown', (e) => {
+  const t = e.target.closest('[data-tip]');
+  if (!t) { if (tipFor) hideTip(); return; }
+  if (e.pointerType !== 'touch') return;
+  showTip(t);
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(hideTip, 3000);
+});
+document.addEventListener('scroll', () => tipFor && hideTip(), true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tipFor) hideTip(); });
 
 // askConfirm: geri alınamayan işlemler için onay penceresi.
 let askYes = null;
