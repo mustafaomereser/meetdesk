@@ -3,6 +3,8 @@
 package desktop
 
 import (
+	"image"
+	"image/png"
 	"os"
 	"runtime"
 	"testing"
@@ -199,6 +201,20 @@ func TestInkOverlay(t *testing.T) {
 	// Ortadan geçen kalın kırmızı yatay çizgi (noktalar 0..10000).
 	inkAdd("kalem", false, "#ff0000", 60, d.X, d.Y, d.W, d.H, []int{2000, 5000, 8000, 5000}, true)
 	time.Sleep(800 * time.Millisecond)
+	onMainWait(func() {
+		for k, sc := range inkScreens {
+			subs := msgID(sc.root, sel("sublayers"))
+			n := 0
+			if subs != 0 {
+				n = int(msgID(subs, sel("count")))
+			}
+			t.Logf("katman penceresi %s: pencere=%x görünür=%d kök=%x alt katman=%d", k, sc.win, msgID(sc.win, sel("isVisible"))&0xff, sc.root, n)
+		}
+		for id, l := range inkLines {
+			t.Logf("çizgi %s: katman=%x nokta=%v yol=%x", id, l.layer, l.pts, msgID(l.layer, sel("path")))
+		}
+	})
+	savePNG(t, c, d, "../../shots/ink.png")
 	r, g, b := colorAt(t, c, d, float64(d.W)/2, float64(d.H)/2)
 	t.Logf("çizgi ortası: R=%d G=%d B=%d", r, g, b)
 	if r < 200 || g > 80 || b > 80 {
@@ -229,5 +245,24 @@ func TestInkOverlay(t *testing.T) {
 	time.Sleep(900 * time.Millisecond)
 	if SetPrivacy(true, nil) {
 		t.Fatal("gizlilik perdesi macOS'ta açılmamalı")
+	}
+}
+
+func savePNG(t *testing.T, c *capture.Capturer, d capture.Display, path string) {
+	f, err := c.Capture(d)
+	if err != nil {
+		return
+	}
+	img := image.NewRGBA(image.Rect(0, 0, f.W, f.H))
+	for y := 0; y < f.H; y++ {
+		for x := 0; x < f.W; x++ {
+			i, j := y*f.Stride+x*4, y*img.Stride+x*4
+			img.Pix[j], img.Pix[j+1], img.Pix[j+2], img.Pix[j+3] = f.Pix[i+2], f.Pix[i+1], f.Pix[i], 255
+		}
+	}
+	os.MkdirAll("../../shots", 0o755)
+	if w, err := os.Create(path); err == nil {
+		png.Encode(w, img)
+		w.Close()
 	}
 }
