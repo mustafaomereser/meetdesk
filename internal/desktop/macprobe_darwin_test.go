@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"remotedesk/internal/capture"
+	"remotedesk/internal/sysutil"
 )
 
 // Bu testler gerçek bir Mac'te (GitHub macos runner, .github/workflows/mac-test.yml) AppKit'le
@@ -282,4 +283,44 @@ func savePNG(t *testing.T, c *capture.Capturer, d capture.Display, path string) 
 		png.Encode(w, img)
 		w.Close()
 	}
+}
+
+// Meetdesk'in kendi penceresi ve yazı alanı algılama (sysutil, AppKit'li süreçte).
+func TestOwnWindowAndTextFocus(t *testing.T) {
+	type res struct{ win, field uintptr }
+	ch := make(chan res, 1)
+	onMain(func() {
+		const titled = 1
+		r := cgRect{cgPoint{300, 200}, cgSize{400, 200}} // Cocoa: sol alt
+		win := msgInitWin(msgID(class("NSWindow"), sel("alloc")), sel("initWithContentRect:styleMask:backing:defer:"), r, titled, 2, false)
+		msgBool(win, sel("setReleasedWhenClosed:"), false)
+		f := msgFrame(msgID(class("NSTextField"), sel("alloc")), sel("initWithFrame:"), cgRect{cgPoint{20, 80}, cgSize{300, 24}})
+		msgID1(msgID(win, sel("contentView")), sel("addSubview:"), f)
+		app := msgID(class("NSApplication"), sel("sharedApplication"))
+		msgInt(app, sel("setActivationPolicy:"), 0)
+		msgID1(win, sel("makeKeyAndOrderFront:"), 0)
+		msgBool(app, sel("activateIgnoringOtherApps:"), true)
+		msgID1(win, sel("makeFirstResponder:"), f)
+		ch <- res{win, f}
+	})
+	r := <-ch
+	time.Sleep(1500 * time.Millisecond)
+	loadCG()
+	mainH := cgDisplayBounds(cgMainDisplayID()).Size.H
+	// Pencerenin ortası (bizim koordinat: sol üst)
+	x, y := 500, int(mainH-300)
+	t.Logf("kendi penceresi (%d,%d): %v, öndeki biz miyiz: %v, yazı odağı: %v", x, y, sysutil.OwnWindowAt(x, y), sysutil.OwnForeground(), sysutil.TextFocus())
+	if !sysutil.OwnWindowAt(x, y) {
+		t.Error("kendi penceremiz tanınmadı")
+	}
+	if sysutil.OwnWindowAt(5, int(mainH)-5) {
+		t.Error("Dock bizim sayıldı")
+	}
+	if !sysutil.OwnForeground() {
+		t.Error("öndeki uygulama biz değiliz")
+	}
+	if !sysutil.TextFocus() {
+		t.Log("yazı odağı algılanmadı: bu makinede Erişilebilirlik izni olmayabilir")
+	}
+	closeWin(r.win)
 }

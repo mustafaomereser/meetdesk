@@ -28,7 +28,7 @@ jobs:
           mkdir -p shots
           ( sleep 25; screencapture -x shots/ekran.png ) &
           ( sleep 32; screencapture -x shots/ekran2.png ) &
-          CGO_ENABLED=0 go test -count=1 -timeout 4m -v ./internal/desktop ./internal/sysutil ./internal/input 2>&1 | tee test.log
+          CGO_ENABLED=0 go test -count=1 -timeout 4m -v ./internal/desktop ./internal/sysutil ./internal/input ./internal/clipboard 2>&1 | tee test.log
           wait
       - uses: actions/upload-artifact@v4
         if: always()
