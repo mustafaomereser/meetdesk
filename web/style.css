@@ -1473,3 +1473,6 @@ body.no-hide .perm-win { display: none !important; }
 .cred-value.pw-off { font-family: var(--font); font-size: 15px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
 .sw-hit { display: inline-flex; align-items: center; padding: 6px 2px; cursor: pointer; }
 @media (pointer: coarse) { .sw-hit { padding: 12px 6px; margin: -12px -6px; } }
+.perm-locked { cursor: not-allowed; }
+.perm-locked .row-title { color: var(--muted); }
+.perm-locked .switch:disabled { opacity: .45; cursor: not-allowed; }

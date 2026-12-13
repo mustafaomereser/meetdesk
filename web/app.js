@@ -967,7 +967,8 @@ function howLabel(p) {
 function permChecks(box, perms, how, kind) {
   box.textContent = '';
   for (const [k, title, hint, win] of PERMS) {
-    if (how === 'request' && NO_REQUEST.includes(k)) continue;
+    const locked = how === 'request' && NO_REQUEST.includes(k); // görünür ama açılamaz
+    if (locked && kind === 'chips') continue;
     const c = document.createElement('input');
     c.type = 'checkbox';
     c.dataset.key = k;
@@ -980,14 +981,16 @@ function permChecks(box, perms, how, kind) {
       continue;
     }
     c.className = 'switch';
-    const l = el('label', 'row' + (win ? ' perm-win' : ''));
+    const l = el('label', 'row' + (win ? ' perm-win' : '') + (locked ? ' perm-locked' : ''));
     const tx = el('span', 'row-text');
-    tx.append(el('span', 'row-title', title), el('span', 'row-hint', hint));
+    tx.append(el('span', 'row-title', title), el('span', 'row-hint', locked ? 'Şifresiz gelene verilemez; yalnızca şifreyle girenlere verilir.' : hint));
+    if (locked) {
+      c.checked = false;
+      c.disabled = true;
+      l.title = 'Kilit ekranı ve gizlenen programlar şifresiz gelene verilemez.';
+    }
     l.append(tx, c);
     box.append(l);
-  }
-  if (how === 'request' && kind !== 'chips') {
-    box.append(el('p', 'muted small-note', 'Kilit ekranı ve gizlenen programlar şifresiz gelene verilemez.'));
   }
 }
 function readPerms(box) {
