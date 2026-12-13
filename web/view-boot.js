@@ -5,7 +5,7 @@
 // değerini değiştirince (sel.value = ...) düğmeler de güncellenir.
 (function segmentSelects() {
   const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
-  for (const sel of document.querySelectorAll('.vset-pop select')) {
+  for (const sel of document.querySelectorAll('.vset-pop select:not([data-plain])')) {
     const box = document.createElement('div');
     box.className = 'seg';
     box.setAttribute('role', 'group');

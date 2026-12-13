@@ -56,55 +56,78 @@
       <details id="vset" class="vset">
         <summary class="vbtn" title="Ayarlar"><svg><use href="#v-gear"/></svg><span class="lbl">Ayarlar</span></summary>
         <div class="vset-pop">
-          <div class="vgroup">Görüntü</div>
-          <label class="vrow col"><span>Kalite</span>
-            <select id="quality">
-              <option value="40">Hızlı</option>
-              <option value="65" selected>Dengeli</option>
-              <option value="85">Kaliteli</option>
-            </select>
-          </label>
-          <label class="vrow col" title="Ekranın oranı farklıysa kenarlarda kalan siyah boşluklar"><span>Ekran oranı</span>
-            <select id="fillMode">
-              <option value="fit">Sığdır</option>
-              <option value="cover" data-s="Doldur" title="Doldur: kenarı kırpar">Doldur (kenarı kırp)</option>
-              <option value="stretch">Uzat</option>
-            </select>
-          </label>
-          <label class="vrow"><span>Gerçek boyut</span><input type="checkbox" class="switch" id="scale"></label>
-          <label class="vrow" title="Bilgisayarda çalan ses buraya gelir (doğrudan bağlantıda; sesli görüşme sürerken gelmez)"><span>Bilgisayarın sesi</span><input type="checkbox" class="switch" id="sndSw" checked></label>
-          <div class="vgroup touch-only">Dokunma</div>
-          <dl class="touch-help touch-only">
-            <dt>Dokun</dt><dd>Sol tık</dd>
-            <dt>İki kez dokun</dt><dd>Çift tık</dd>
-            <dt>Basılı tut</dt><dd>Sağ tık</dd>
-            <dt>Sürükle</dt><dd>Sürükle-bırak, seçme</dd>
-            <dt>İki parmak</dt><dd>Kaydır, yakınlaştır</dd>
-          </dl>
-          <div class="vgroup touch-only">Oyun kolu</div>
-          <label class="vrow col touch-only" title="Parmakla kaydır: ekranın sağ yarısında parmağını kaydırarak kamerayı döndür (sağ çubuk gizlenir). Fare: kaydırma fare hareketi olarak gider (PC oyunlarında fareyle bakma, en doğal his). Çubuk: parmağının hızı kadar sağ çubuk itilir, parmak durunca kamera durur (yalnızca kolla oynanan oyunlar)."><span>Sağ çubuk</span>
-            <select id="rsMode">
-              <option value="stick">Çubuk</option>
-              <option value="mouse" data-s="Kaydır (fare)">Parmakla kaydır (fare)</option>
-              <option value="swipe" data-s="Kaydır (çubuk)">Parmakla kaydır (çubuk)</option>
-            </select>
-          </label>
-          <label class="vrow col touch-only" id="rsSensRow"><span>Kaydırma hassasiyeti <b id="rsSensVal" class="mono">50</b></span>
-            <input type="range" id="rsSens" min="1" max="100" step="1" value="50">
-          </label>
-          <label class="vrow"><span>Oyun titreşimi</span><input type="checkbox" class="switch" id="rumSw" checked></label>
-          <label class="vrow" title="Panoyu (kopyala/yapıştır) iki yönlü senkronize et"><span>Pano paylaşımı</span><input type="checkbox" class="switch" id="clipSync" checked></label>
-          <div class="vgroup">Toplantı</div>
-          <label class="vrow" title="Karşı bilgisayarın ekranı kararır; sen görmeye devam edersin"><span>Gizlilik modu</span><input type="checkbox" class="switch" id="privSw"></label>
-          <label class="vrow" title="Monitör değiştirdiğinde bağlı herkesin görüntüsü de değişir"><span>Herkes benim monitörümü izlesin</span><input type="checkbox" class="switch" id="followSw"></label>
-          <div class="vrow app-only" id="presentRow"><span>Ekranımı herkese göster</span><button class="small" type="button" id="presentBtn">Göster</button></div>
-          <div class="vgroup">Gelişmiş</div>
-          <label class="vrow col" title="H.264 akıcıdır ve az bant genişliği kullanır. JPEG yalnızca görüntü gelmezse denenmeli."><span>Sıkıştırma</span>
-            <select id="codec">
-              <option value="h264">H.264</option>
-              <option value="jpeg">JPEG</option>
-            </select>
-          </label>
+          <div class="vtabs" role="tablist" aria-label="Ayar bölümleri">
+            <button type="button" role="tab" data-tab="img" aria-controls="vt-img">Görüntü</button>
+            <button type="button" role="tab" data-tab="game" aria-controls="vt-game">Oyun</button>
+            <button type="button" role="tab" data-tab="meet" aria-controls="vt-meet">Toplantı</button>
+          </div>
+          <section id="vt-img" class="vtab" role="tabpanel" aria-label="Görüntü">
+            <label class="vrow col"><span>Kalite</span>
+              <select id="quality">
+                <option value="40">Hızlı</option>
+                <option value="65" selected>Dengeli</option>
+                <option value="85">Kaliteli</option>
+              </select>
+            </label>
+            <label class="vrow col"><span>Ekran oranı</span>
+              <select id="fillMode">
+                <option value="fit">Sığdır</option>
+                <option value="cover" data-s="Doldur" title="Doldur: kenarı kırpar">Doldur (kenarı kırp)</option>
+                <option value="stretch">Uzat</option>
+              </select>
+            </label>
+            <label class="vrow"><span>Gerçek boyut</span><input type="checkbox" class="switch" id="scale"></label>
+            <label class="vrow" title="Bilgisayarda çalan ses buraya gelir (doğrudan bağlantıda; sesli görüşme sürerken gelmez)"><span>Bilgisayarın sesi</span><input type="checkbox" class="switch" id="sndSw" checked></label>
+            <label class="vrow col"><span>Sıkıştırma</span>
+              <select id="codec">
+                <option value="h264">H.264</option>
+                <option value="jpeg">JPEG</option>
+              </select>
+              <small class="vhint">H.264 akıcıdır. JPEG'i yalnızca görüntü gelmezse dene.</small>
+            </label>
+            <div class="vgroup touch-only">Dokunma</div>
+            <dl class="touch-help touch-only">
+              <dt>Dokun</dt><dd>Sol tık</dd>
+              <dt>İki kez dokun</dt><dd>Çift tık</dd>
+              <dt>Basılı tut</dt><dd>Sağ tık</dd>
+              <dt>Sürükle</dt><dd>Sürükle-bırak, seçme</dd>
+              <dt>İki parmak</dt><dd>Kaydır, yakınlaştır</dd>
+            </dl>
+          </section>
+          <section id="vt-game" class="vtab" role="tabpanel" aria-label="Oyun" hidden>
+            <p id="gameOff" class="vnote hidden">Karşı bilgisayarda oyun modu kapalı: kol çalışmaz. Orada Oyun sayfasından açılır.</p>
+            <label class="vrow col touch-only"><span>Sağ çubuk</span>
+              <select id="rsMode">
+                <option value="stick">Çubuk</option>
+                <option value="mouse" data-s="Kaydır (fare)">Parmakla kaydır (fare)</option>
+                <option value="swipe" data-s="Kaydır (çubuk)">Parmakla kaydır (çubuk)</option>
+              </select>
+              <small id="rsHint" class="vhint"></small>
+            </label>
+            <label class="vrow col touch-only" id="rsSensRow"><span>Kaydırma hassasiyeti <b id="rsSensVal" class="mono">50</b></span>
+              <input type="range" id="rsSens" min="1" max="100" step="1" value="50">
+            </label>
+            <div class="vrow col touch-only" id="padLayRow">
+              <label for="padLay">Kol düzeni</label>
+              <select id="padLay" data-plain></select>
+              <div class="vbtns">
+                <button type="button" class="small" id="padEditBtn">Düzenle</button>
+                <button type="button" class="small" id="padNewBtn">Yeni düzen</button>
+                <button type="button" class="small danger hidden" id="padDelBtn">Sil</button>
+              </div>
+              <form id="padNewForm" class="vinline hidden" autocomplete="off">
+                <input id="padNewName" type="text" maxlength="24" placeholder="Oyunun adı" aria-label="Yeni düzenin adı" spellcheck="false">
+                <button type="submit" class="small primary">Oluştur</button>
+              </form>
+            </div>
+            <label class="vrow"><span>Oyun titreşimi</span><input type="checkbox" class="switch" id="rumSw" checked></label>
+          </section>
+          <section id="vt-meet" class="vtab" role="tabpanel" aria-label="Toplantı" hidden>
+            <label class="vrow" title="Panoyu (kopyala/yapıştır) iki yönlü senkronize et"><span>Pano paylaşımı</span><input type="checkbox" class="switch" id="clipSync" checked></label>
+            <label class="vrow" title="Karşı bilgisayarın ekranı kararır; sen görmeye devam edersin"><span>Gizlilik modu</span><input type="checkbox" class="switch" id="privSw"></label>
+            <label class="vrow" title="Monitör değiştirdiğinde bağlı herkesin görüntüsü de değişir"><span>Herkes benim monitörümü izlesin</span><input type="checkbox" class="switch" id="followSw"></label>
+            <div class="vrow app-only" id="presentRow"><span>Ekranımı herkese göster</span><button class="small" type="button" id="presentBtn">Göster</button></div>
+          </section>
         </div>
       </details>
       <button id="installBtn" class="vbtn hidden" type="button" title="Ana ekrana ekle: tarayıcı çubukları olmadan tam ekran açılır"><svg><use href="#v-full"/></svg><span class="lbl">Uygulama olarak yükle</span></button>
@@ -232,6 +255,20 @@
   <template id="icSnd"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6h2.5l3.5-3v10l-3.5-3H2.5z"/><path class="snd-on" d="M11 5.5a3.5 3.5 0 010 5M12.8 3.5a6 6 0 010 9"/><path class="snd-off" d="M11 6l3.5 4M14.5 6L11 10"/></svg></template>
   <template id="icFill"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8h13M1.5 8l2.5-2.5M1.5 8l2.5 2.5M14.5 8L12 5.5M14.5 8L12 10.5"/></svg></template>
   <div id="gpad" class="gpad hidden" aria-hidden="true"></div>
+  <!-- Kol düzenini düzenleme: düğmeler sürüklenir, seçilen büyütülür/küçültülür ya da gizlenir -->
+  <div id="padEdit" class="pad-edit hidden" role="toolbar" aria-label="Kol düzenini düzenle">
+    <div id="peName" class="pe-name"></div>
+    <div class="pe-row">
+      <button type="button" id="peMinus" aria-label="Küçült">−</button>
+      <button type="button" id="pePlus" aria-label="Büyüt">+</button>
+      <button type="button" id="peHide">Gizle</button>
+      <button type="button" id="peReset">Sıfırla</button>
+    </div>
+    <div class="pe-row">
+      <button type="button" id="peCancel">Vazgeç</button>
+      <button type="button" id="peSave" class="primary">Kaydet</button>
+    </div>
+  </div>
   <div id="padFps" class="pad-fps" aria-hidden="true"></div>
   <textarea id="kb" class="kbin" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-hidden="true"></textarea>
   <div id="sheetBg" class="sheet-bg"></div>
@@ -239,6 +276,7 @@
   <script src="rtc.js"></script>
   <script src="view.js"></script>
   <script src="view-pad.js"></script>
+  <script src="view-padedit.js"></script>
   <script src="view-ink.js"></script>
   <script src="view-files.js"></script>
   <script src="view-boot.js"></script>

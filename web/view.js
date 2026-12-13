@@ -1532,6 +1532,18 @@ $('kbBtn').onclick = () => {
   openKeyboard();
 };
 
+// ---- ayarların bölümleri ----
+function setTab(name) {
+  for (const b of document.querySelectorAll('.vtabs [data-tab]')) {
+    const on = b.dataset.tab === name;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+    $('vt-' + b.dataset.tab).hidden = !on;
+  }
+}
+for (const b of document.querySelectorAll('.vtabs [data-tab]')) b.onclick = () => setTab(b.dataset.tab);
+setTab('img');
+
 // ---- dar ekran menüsü (alttan açılan sayfa) ----
 function setMenu(open) {
   document.body.classList.toggle('menu-open', open);

@@ -1178,13 +1178,13 @@ body.pad-phys :is(.gp-fill, .gp-hide, .gp-snd, .gp-menu) { display: grid; pointe
   border: 1.5px solid rgba(255, 255, 255, .6);
   background: rgba(0, 0, 0, .16);
   color: rgba(255, 255, 255, .88);
-  font: 600 calc(var(--u) * 3.6) / 1 var(--font, system-ui, sans-serif);
+  font: 600 calc(var(--u) * 3.6 * var(--k, 1)) / 1 var(--font, system-ui, sans-serif);
   text-shadow: 0 1px 2px rgba(0, 0, 0, .5);
   transition: background .06s, transform .06s;
 }
 .gp-btn.on { background: rgba(255, 255, 255, .34); transform: scale(.94); }
-.gp-up, .gp-down, .gp-left, .gp-right, .gp-back, .gp-start { font-size: calc(var(--u) * 3); }
-.gp-l3, .gp-r3 { font-size: calc(var(--u) * 3); }
+.gp-up, .gp-down, .gp-left, .gp-right, .gp-back, .gp-start, .gp-l3, .gp-r3 { font-size: calc(var(--u) * 3 * var(--k, 1)); }
+.gp-ctl.off { display: none; }
 .gp-a { color: #7ee2a8; } .gp-b { color: #ff9a9e; } .gp-x { color: #8ec5ff; } .gp-y { color: #ffe08a; }
 .gp-hide svg { width: 60%; height: 60%; }
 .gp-stick { border: 1.5px solid rgba(255, 255, 255, .45); background: rgba(0, 0, 0, .12); }
@@ -1397,3 +1397,40 @@ body.files-open.touch .fabs { display: none; }
 body.touch .fpanel .recv-x { width: 40px; }
 body.touch .fpanel .recv-item button { min-height: 40px; }
 @media (max-width: 800px) { body.files-open .xfer { right: 16px; bottom: auto; top: calc(16px + env(safe-area-inset-top)); } }
+
+/* ---- izleme ayarları: bölümler ---- */
+.vtabs { display: flex; gap: 4px; padding: 8px 8px 4px; }
+.vtabs button {
+  flex: 1; height: 32px; padding: 0 8px; border: 0; border-radius: 9999px; background: transparent;
+  color: var(--muted); font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.vtabs button:hover { color: var(--text); }
+.vtabs button.on { background: var(--surface-2); color: var(--text); }
+body.touch .vtabs button { height: 44px; font-size: 15px; }
+.vtab[hidden] { display: none; }
+.vhint { display: block; font-size: 12px; line-height: 1.45; color: var(--muted); font-weight: 400; }
+.vnote { margin: 4px 14px 8px; padding: 8px 10px; border-radius: 10px; background: var(--surface); color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.vbtns { display: flex; gap: 8px; flex-wrap: wrap; }
+.vbtns button, body.touch .vinline button { min-height: 40px; }
+.vinline { display: flex; gap: 8px; margin: 0; }
+.vinline.hidden { display: none; }
+.vinline input { flex: 1; min-width: 0; }
+
+/* ---- kol düzenini düzenleme ---- */
+.pad-edit {
+  position: fixed; z-index: 42; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; gap: 8px; padding: 10px; max-width: calc(100vw - 24px);
+  background: rgba(24, 25, 27, .94); border: 1px solid var(--line-2); border-radius: 16px;
+}
+.pad-edit.hidden { display: none; }
+.pe-name { text-align: center; font-size: 13px; color: var(--muted); min-height: 18px; max-width: 220px; }
+.pe-row { display: flex; gap: 8px; }
+.pe-row button { flex: 1; height: 44px; min-width: 44px; padding: 0 12px; font-size: 14px; white-space: nowrap; }
+.pe-row button:disabled { opacity: .4; }
+body.pad-editing .gpad { background: rgba(0, 0, 0, .45); }
+body.pad-editing .gp-ctl { border-style: dashed; transition: none; }
+body.pad-editing .gp-ctl.off { display: grid; opacity: .3; }
+body.pad-editing .gp-ctl.sel { border: 2px solid var(--accent); box-shadow: 0 0 0 4px rgba(59, 158, 255, .25); }
+body.pad-editing .pad-fps { display: none !important; }
+
+body.touch .vset-pop #padLay { height: 44px; max-width: none; }

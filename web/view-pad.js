@@ -260,17 +260,23 @@ const PAD_LAYOUT = [
   { k: 'menu', side: 'c', x: 42, y: 91, s: 9, menu: true, title: 'Menü ve ayarlar' },
 ];
 
+// placeCtl, bir düğmeyi c'deki yere ve boya koyar (düzenleyici de kullanır: view-padedit.js).
+function placeCtl(el, c) {
+  const u = (n) => `calc(var(--u) * ${n})`;
+  el.style.width = el.style.height = u(c.s);
+  el.style.bottom = `calc(${u(c.y - c.s / 2)} + env(safe-area-inset-bottom))`;
+  if (c.side === 'l') el.style.left = `calc(${u(c.x - c.s / 2)} + env(safe-area-inset-left))`;
+  else if (c.side === 'r') el.style.right = `calc(${u(c.x - c.s / 2)} + env(safe-area-inset-right))`;
+  else el.style.left = `calc(50% + ${u(c.x - c.s / 2)})`;
+  el.style.setProperty('--k', c.k0 ? c.s / c.k0 : 1); // yazı da düğmeyle birlikte büyür
+}
+
 function buildPad() {
   const root = $('gpad');
-  const u = (n) => `calc(var(--u) * ${n})`;
   for (const c of PAD_LAYOUT) {
     const el = document.createElement('div');
     el.className = 'gp-ctl ' + (c.stick ? 'gp-stick' : 'gp-btn') + ' gp-' + c.k;
-    el.style.width = el.style.height = u(c.s);
-    el.style.bottom = `calc(${u(c.y - c.s / 2)} + env(safe-area-inset-bottom))`;
-    if (c.side === 'l') el.style.left = `calc(${u(c.x - c.s / 2)} + env(safe-area-inset-left))`;
-    else if (c.side === 'r') el.style.right = `calc(${u(c.x - c.s / 2)} + env(safe-area-inset-right))`;
-    else el.style.left = `calc(50% + ${u(c.x - c.s / 2)})`;
+    placeCtl(el, c);
     if (c.title) el.title = c.title;
     if (c.stick) {
       const knob = document.createElement('div');
@@ -322,6 +328,11 @@ try {
 } catch {}
 const rsGain = () => 3 * Math.pow(8, (rsSens - 50) / 50);
 const RS_DEAD = 0.26; // oyunlar çubuğun küçük sapmalarını yok sayar (≈%25): hep bu eşiğin üstünden başlar
+const RS_HINTS = {
+  stick: 'Ekranda normal sağ çubuk durur.',
+  mouse: 'Sağ yarıda parmağını kaydır, fare gibi döner. PC oyunlarında en iyisi.',
+  swipe: 'Sağ yarıda parmağını kaydır, sağ çubuk itilir. Fareyi tanımayan oyunlar için.',
+};
 const swiping = () => rsMode === 'swipe' || rsMode === 'mouse';
 function applyRsMode() {
   document.body.classList.toggle('rs-swipe', swiping());
@@ -329,6 +340,7 @@ function applyRsMode() {
   $('rsSens').value = String(rsSens);
   $('rsSensVal').textContent = rsSens;
   $('rsSensRow').classList.toggle('hidden', !swiping());
+  $('rsHint').textContent = RS_HINTS[rsMode];
 }
 $('rsMode').onchange = (e) => {
   rsMode = e.target.value;
@@ -419,6 +431,7 @@ function swipeMove(ptr, e) {
 function padDown(e) {
   e.preventDefault();
   e.stopPropagation();
+  if (padEditing()) { editDown(e); return; }
   const el = e.target.closest('.gp-ctl');
   if (!el) {
     // Kolun boş yerine dokunuş alttaki ekrana gitmez; parmakla kaydırma açıksa sağ yarıda kamera.
@@ -436,7 +449,7 @@ function padDown(e) {
   if (c.hide) { setPad(false); return; }
   if (c.fill) { cycleFill(); return; }
   if (c.snd) { setSound(!soundOn, true); return; }
-  if (c.menu) { setMenu(true); return; } // kol açık kalır; menü üstünde açılır
+  if (c.menu) { setTab('game'); setMenu(true); return; } // kol açık kalır; menü üstünde açılır
   try { el.setPointerCapture(e.pointerId); } catch {}
   el.classList.add('on');
   if (c.stick) {
@@ -453,6 +466,7 @@ function padDown(e) {
 }
 
 function padMove(e) {
+  if (padEditing()) { editMove(e); return; }
   const ptr = gp.ptrs.get(e.pointerId);
   if (!ptr) return;
   e.preventDefault();
@@ -463,6 +477,7 @@ function padMove(e) {
 }
 
 function padUp(e) {
+  if (padEditing()) { editUp(e); return; }
   const ptr = gp.ptrs.get(e.pointerId);
   if (!ptr) return;
   e.preventDefault();
@@ -488,6 +503,7 @@ gpadEl.addEventListener('pointercancel', padUp, { passive: false });
 gpadEl.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function setPad(open) {
+  if (!open) endPadEdit(false);
   gp.open = open;
   document.body.classList.remove('pad-phys'); // elle açılınca ekran kolu görünür, gerçek kol kullanılınca gizlenir
   gpadEl.classList.toggle('hidden', !open);
@@ -511,6 +527,7 @@ function setGameAllowed(on) {
   gp.gameWarn = false;
   gp.last = ''; // karşı taraf kolu sıfırladı: açılınca durum yeniden gönderilsin
   document.body.classList.toggle('no-game', !on);
+  $('gameOff').classList.toggle('hidden', on);
   if (!on && gp.open) {
     setPad(false);
     toast('Karşı taraf oyun modunu kapattı: oyun kolu kullanılamaz.');
