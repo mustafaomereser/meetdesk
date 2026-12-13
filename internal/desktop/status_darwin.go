@@ -45,6 +45,9 @@ func loadStatus() bool {
 		}
 		purego.RegisterFunc(&msgID2, msgSendAddr)
 		purego.RegisterFunc(&msgSetSz, msgSendAddr)
+		if msgID3 == nil { // web penceresi henüz açılmadıysa
+			purego.RegisterFunc(&msgID3, msgSendAddr)
+		}
 		cls, err := objc.RegisterClass("RDStatusDelegate", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{
 			{Cmd: objc.RegisterName("menuNeedsUpdate:"), Fn: stMenuNeedsUpdate},
 			{Cmd: objc.RegisterName("rdStatusClick:"), Fn: stClick},

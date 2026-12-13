@@ -167,3 +167,67 @@ func TestPanelWindow(t *testing.T) {
 	}
 	CloseWebWindow(win)
 }
+
+// colorAt: yakalanan karede (nokta koordinatı) pikselin rengi.
+func colorAt(t *testing.T, c *capture.Capturer, d capture.Display, x, y float64) (r, g, b int) {
+	f, err := c.Capture(d)
+	if err != nil || f == nil {
+		t.Fatalf("yakalanamadı: %v", err)
+	}
+	sx, sy := float64(f.W)/float64(d.W), float64(f.H)/float64(d.H)
+	i := int(y*sy)*f.Stride + int(x*sx)*4
+	return int(f.Pix[i+2]), int(f.Pix[i+1]), int(f.Pix[i])
+}
+
+func onMainWait(f func()) {
+	done := make(chan struct{})
+	onMain(func() { f(); close(done) })
+	<-done
+}
+
+func TestInkOverlay(t *testing.T) {
+	ds, _ := capture.Displays()
+	if len(ds) == 0 {
+		t.Skip("monitör yok")
+	}
+	d := ds[0]
+	c, err := capture.New()
+	if err != nil {
+		t.Skip(err)
+	}
+	defer c.Close()
+	// Ortadan geçen kalın kırmızı yatay çizgi (noktalar 0..10000).
+	inkAdd("kalem", false, "#ff0000", 60, d.X, d.Y, d.W, d.H, []int{2000, 5000, 8000, 5000}, true)
+	time.Sleep(800 * time.Millisecond)
+	r, g, b := colorAt(t, c, d, float64(d.W)/2, float64(d.H)/2)
+	t.Logf("çizgi ortası: R=%d G=%d B=%d", r, g, b)
+	if r < 200 || g > 80 || b > 80 {
+		t.Fatal("çizgi ekranda görünmüyor")
+	}
+	inkRemove("kalem")
+	time.Sleep(500 * time.Millisecond)
+	if r, g, b = colorAt(t, c, d, float64(d.W)/2, float64(d.H)/2); r > 200 && g < 80 && b < 80 {
+		t.Fatal("silinen çizgi duruyor")
+	}
+	// Lazer: biter bitmez söner, 1,5 sn sonra kaybolur.
+	inkAdd("lazer", true, "#00ff00", 10, d.X, d.Y, d.W, d.H, []int{1000, 1000, 3000, 1000}, true)
+	time.Sleep(2200 * time.Millisecond)
+	var n int
+	onMainWait(func() { n = len(inkLines) })
+	if n != 0 {
+		t.Fatalf("lazer sönmedi: %d çizgi", n)
+	}
+	// İşaret dairesi: 1,2 sn'de sabit yanar; halka merkezden ~29 nokta uzakta.
+	ping(500, 400, "#0000ff")
+	time.Sleep(1200 * time.Millisecond)
+	r, g, b = colorAt(t, c, d, 500+29, 400)
+	t.Logf("işaret halkası: R=%d G=%d B=%d", r, g, b)
+	if b < 180 || r > 90 {
+		t.Fatal("işaret dairesi görünmüyor")
+	}
+	clickRipple(300, 300)
+	time.Sleep(900 * time.Millisecond)
+	if SetPrivacy(true, nil) {
+		t.Fatal("gizlilik perdesi macOS'ta açılmamalı")
+	}
+}
