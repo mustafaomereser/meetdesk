@@ -205,6 +205,11 @@ func ownerAt(x, y float64) (pid int64, ok bool) {
 		if w.layer >= overlayLevel {
 			continue
 		}
+		// Normalin üstündeki büyük pencereler de saydam katmandır: Dock'un penceresi (seviye 20)
+		// bütün ekranı kaplar ama yalnızca Dock'un kendisi tıklama alır.
+		if w.layer > 0 && w.r.Size.W >= 640 && w.r.Size.H >= 480 {
+			continue
+		}
 		if x >= w.r.Origin.X && y >= w.r.Origin.Y && x < w.r.Origin.X+w.r.Size.W && y < w.r.Origin.Y+w.r.Size.H {
 			return w.pid, true
 		}
