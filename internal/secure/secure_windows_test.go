@@ -8,6 +8,7 @@ import (
 	"os"
 	"testing"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -27,6 +28,59 @@ func (f *fake) grab(_, _, w, h int) ([]byte, error) {
 	return f.pix, nil
 }
 func (f *fake) input(b []byte) bool { f.inputs = append(f.inputs, bytes.Clone(b)); return true }
+
+// TestMain: TestAttach, bu programı görünmeyen bir masaüstünde yeniden başlatır.
+func TestMain(m *testing.M) {
+	if name := os.Getenv("MEETDESK_TEST_DESK"); name != "" {
+		n, _ := windows.UTF16PtrFromString(name)
+		h, _, err := user32.NewProc("OpenDesktopW").Call(uintptr(unsafe.Pointer(n)), 0, 0, 0x10000000)
+		if h != 0 {
+			onFreshThread(func() {
+				r, _, e := procSetThreadDesktop.Call(h)
+				if err = nil; r == 0 {
+					err = e
+				} else if e := attach(h); e != nil {
+					err = e
+				}
+			})
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(3)
+		}
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+// Yardımcı, başlatıldığı masaüstüne geçebilmeli (ana iş parçacığında "kaynak kullanımda" hatası).
+func TestAttach(t *testing.T) {
+	name := fmt.Sprintf("meetdesk-test-%d", os.Getpid())
+	n, _ := windows.UTF16PtrFromString(name)
+	h, _, err := user32.NewProc("CreateDesktopW").Call(uintptr(unsafe.Pointer(n)), 0, 0, 0, 0x10000000, 0)
+	if h == 0 {
+		t.Skip("masaüstü açılamadı:", err)
+	}
+	defer procCloseDesktop.Call(h)
+	t.Setenv("MEETDESK_TEST_DESK", name)
+	exe, _ := os.Executable()
+	cmd, _ := windows.UTF16PtrFromString(windows.ComposeCommandLine([]string{exe}))
+	desk, _ := windows.UTF16PtrFromString(`winsta0\` + name)
+	si := windows.StartupInfo{Desktop: desk}
+	si.Cb = uint32(unsafe.Sizeof(si))
+	var pi windows.ProcessInformation
+	if err := windows.CreateProcess(nil, cmd, nil, nil, false, windows.CREATE_NO_WINDOW, nil, nil, &si, &pi); err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(pi.Process)
+	defer windows.CloseHandle(pi.Thread)
+	code := uint32(99)
+	windows.WaitForSingleObject(pi.Process, 10000)
+	windows.GetExitCodeProcess(pi.Process, &code)
+	if code != 0 {
+		t.Fatalf("masaüstüne geçilemedi (çıkış kodu %d)", code)
+	}
+}
 
 func mySID(t *testing.T) string {
 	t.Helper()

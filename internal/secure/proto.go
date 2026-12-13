@@ -34,6 +34,10 @@ const (
 	maxSide   = 16384
 )
 
+// serviceVersion, servis ya da yardımcı değişince artırılır; kurulu olan eskiyse Ayarlar'da
+// "Güncelle" çıkar (servis, kurulurken kopyalanan exe'den çalışır).
+const serviceVersion = 2
+
 var errProto = errors.New("geçersiz yanıt")
 
 // Status, servisin durumudur.
@@ -41,6 +45,7 @@ type Status struct {
 	Supported bool `json:"supported"`
 	Installed bool `json:"installed"`
 	Running   bool `json:"running"`
+	Outdated  bool `json:"outdated"` // servis eski: uygulama güncellenince kendisi güncellenmez
 }
 
 func writeReq(w io.Writer, op byte, payload []byte) error {

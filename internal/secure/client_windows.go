@@ -89,7 +89,8 @@ func queryService() (st *windows.SERVICE_STATUS_PROCESS, installed bool) {
 // GetStatus, servisin kurulu ve çalışır olup olmadığıdır.
 func GetStatus() Status {
 	st, installed := queryService()
-	return Status{Supported: true, Installed: installed, Running: st != nil && st.CurrentState == windows.SERVICE_RUNNING}
+	return Status{Supported: true, Installed: installed, Running: st != nil && st.CurrentState == windows.SERVICE_RUNNING,
+		Outdated: installed && installedVersion() < serviceVersion}
 }
 
 // connectLocked, servisten yardımcıyı başlatmasını ister ve ona bağlanır.

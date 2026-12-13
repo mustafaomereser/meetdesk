@@ -37,9 +37,44 @@ func helper(pipe, sid string, client uint32) error {
 	if got := pipeNumber(procGetNamedPipeClientProcessId, h); got != client {
 		return errors.New("beklenmeyen istemci")
 	}
-	runtime.LockOSThread() // masaüstü, iş parçacığına bağlıdır
-	serveHelper(&pipeEnd{h, 0}, &winScreen{})
+	onFreshThread(func() { serveHelper(&pipeEnd{h, 0}, &winScreen{}) })
 	return nil
+}
+
+// onFreshThread, f'yi daha önce hiç kullanılmamış bir iş parçacığında çalıştırır ve bekler.
+// Masaüstü iş parçacığına bağlıdır; programın ana iş parçacığında SetThreadDesktop "kaynak
+// kullanımda" diyerek başarısız olur.
+func onFreshThread(f func()) {
+	runtime.LockOSThread() // bu iş parçacığı meşgul kalsın: f başka birinde çalışmak zorunda
+	defer runtime.UnlockOSThread()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runtime.LockOSThread() // bırakılmaz: iş bitince iş parçacığı da kapanır
+		f()
+	}()
+	<-done
+}
+
+func desktopName(h uintptr) string {
+	var buf [64]uint16
+	const uoiName = 2
+	procGetUserObjInfo.Call(h, uoiName, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)*2), 0)
+	return windows.UTF16ToString(buf[:])
+}
+
+// attach, iş parçacığını verilen masaüstüne geçirir.
+func attach(h uintptr) error {
+	r, _, err := procSetThreadDesktop.Call(h)
+	if r != 0 {
+		return nil
+	}
+	// Zaten oradaysa (yardımcı o masaüstünde başlatılır) geçişe gerek yok.
+	cur, _, _ := procGetThreadDesktop.Call(uintptr(windows.GetCurrentThreadId()))
+	if cur != 0 && strings.EqualFold(desktopName(cur), desktopName(h)) {
+		return nil
+	}
+	return err
 }
 
 // screen, yardımcının ekran ve girdi işlemleridir (testte sahtesi kullanılır).
@@ -94,14 +129,16 @@ var (
 	user32               = windows.NewLazySystemDLL("user32.dll")
 	procOpenInputDesktop = user32.NewProc("OpenInputDesktop")
 	procSetThreadDesktop = user32.NewProc("SetThreadDesktop")
+	procGetThreadDesktop = user32.NewProc("GetThreadDesktop")
 	procCloseDesktop     = user32.NewProc("CloseDesktop")
 	procGetUserObjInfo   = user32.NewProc("GetUserObjectInformationW")
 	procSendInput        = user32.NewProc("SendInput")
 )
 
 type winScreen struct {
-	desk uintptr
-	cp   *capture.Capturer
+	desk   uintptr
+	failed bool // geçiş hatası bir kez yazılır
+	cp     *capture.Capturer
 }
 
 func (s *winScreen) enter() bool {
@@ -110,11 +147,8 @@ func (s *winScreen) enter() bool {
 	if h == 0 {
 		return false
 	}
-	var buf [64]uint16
-	const uoiName = 2
-	procGetUserObjInfo.Call(h, uoiName, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)*2), 0)
 	// Yalnızca Windows'un korumalı masaüstü: kullanıcının masaüstünde hiçbir şey yapılmaz.
-	if !strings.EqualFold(windows.UTF16ToString(buf[:]), "Winlogon") {
+	if !strings.EqualFold(desktopName(h), "Winlogon") {
 		procCloseDesktop.Call(h)
 		return false
 	}
@@ -122,12 +156,16 @@ func (s *winScreen) enter() bool {
 		procCloseDesktop.Call(h) // zaten o masaüstündeyiz
 		return true
 	}
-	if r, _, err := procSetThreadDesktop.Call(h); r == 0 {
-		log.Printf("masaüstüne geçilemedi: %v", err)
+	if err := attach(h); err != nil {
+		if !s.failed {
+			s.failed = true
+			log.Printf("masaüstüne geçilemedi: %v", err)
+		}
 		procCloseDesktop.Call(h)
 		return false
 	}
 	s.desk = h
+	log.Printf("korumalı masaüstüne geçildi")
 	return true
 }
 

@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unsafe"
@@ -189,7 +190,23 @@ func installDir() (string, error) {
 	return filepath.Join(p, "Meetdesk"), err
 }
 
-const serviceExe = "meetdesk-servis.exe"
+const (
+	serviceExe  = "meetdesk-servis.exe"
+	versionFile = "surum.txt"
+)
+
+// installedVersion, kurulu servisin sürümüdür (dosya yoksa ilk sürüm: 1).
+func installedVersion() int {
+	dir, err := installDir()
+	if err != nil {
+		return 1
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, versionFile))
+	if n, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil {
+		return n
+	}
+	return 1
+}
 
 // userSID: boru yalnızca tek bir gerçek kullanıcıya açılabilir ("Herkes" gibi gruplara değil).
 func userSID(s string) bool {
@@ -221,6 +238,9 @@ func install(sid string) error {
 	}
 	dst := filepath.Join(dir, serviceExe)
 	if err := copyFile(self, dst); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, versionFile), []byte(strconv.Itoa(serviceVersion)), 0o644); err != nil {
 		return err
 	}
 	m, err := mgr.Connect()
@@ -265,7 +285,7 @@ func remove() error {
 	if err != nil {
 		return err
 	}
-	for _, f := range []string{serviceExe, "servis.log", "yardimci.log"} {
+	for _, f := range []string{serviceExe, versionFile, "servis.log", "yardimci.log"} {
 		for range 20 {
 			if err := os.Remove(filepath.Join(dir, f)); err == nil || os.IsNotExist(err) {
 				break
@@ -308,7 +328,7 @@ func Setup(on bool) error {
 		return errors.New("Yönetici izni verilmedi.")
 	}
 	for range 50 {
-		if st := GetStatus(); st.Installed == on && st.Running == on {
+		if st := GetStatus(); st.Installed == on && st.Running == on && !st.Outdated {
 			ready.Lock()
 			ready.at = time.Time{}
 			ready.Unlock()

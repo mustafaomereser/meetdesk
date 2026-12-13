@@ -355,11 +355,12 @@ async function loadSecure() {
   let s;
   try { s = await (await fetch('/api/secure')).json(); } catch { return; }
   $('secureCard').classList.toggle('hidden', !s.supported);
-  $('secureState').textContent = !s.installed ? 'Kapalı' : s.running ? 'Açık' : 'Kurulu ama çalışmıyor';
+  $('secureState').textContent = !s.installed ? 'Kapalı' : s.outdated ? 'Güncellenmesi gerekiyor' : s.running ? 'Açık' : 'Kurulu ama çalışmıyor';
   const b = $('secureBtn');
-  b.textContent = s.installed ? 'Kaldır' : 'Kur';
-  b.classList.toggle('danger', s.installed);
-  b.dataset.on = s.installed ? '' : '1';
+  const remove = s.installed && !s.outdated;
+  b.textContent = remove ? 'Kaldır' : s.installed ? 'Güncelle' : 'Kur';
+  b.classList.toggle('danger', remove);
+  b.dataset.on = remove ? '' : '1';
 }
 $('secureBtn').onclick = async () => {
   const b = $('secureBtn'), on = !!b.dataset.on;
