@@ -3,8 +3,10 @@
 package sysutil
 
 import (
+	"fmt"
 	"log"
 	"os"
+	"strings"
 	"sync"
 	"unsafe"
 
@@ -261,4 +263,16 @@ func TextFocus() bool {
 	}
 	defer cfRel(role)
 	return textRoles[goStr(role)]
+}
+
+// DebugWindows: teşhis için ekrandaki pencereler (önden arkaya), testlerde kullanılır.
+func DebugWindows() string {
+	var b strings.Builder
+	for i, w := range windows() {
+		if i >= 12 {
+			break
+		}
+		fmt.Fprintf(&b, "\n  pid=%d katman=%d x=%.0f y=%.0f w=%.0f h=%.0f", w.pid, w.layer, w.r.Origin.X, w.r.Origin.Y, w.r.Size.W, w.r.Size.H)
+	}
+	return b.String()
 }

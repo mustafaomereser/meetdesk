@@ -311,7 +311,7 @@ func TestOwnWindowAndTextFocus(t *testing.T) {
 	x, y := 500, int(mainH-300)
 	t.Logf("kendi penceresi (%d,%d): %v, öndeki biz miyiz: %v, yazı odağı: %v", x, y, sysutil.OwnWindowAt(x, y), sysutil.OwnForeground(), sysutil.TextFocus())
 	if !sysutil.OwnWindowAt(x, y) {
-		t.Error("kendi penceremiz tanınmadı")
+		t.Errorf("kendi penceremiz tanınmadı (biz pid=%d):%s", os.Getpid(), sysutil.DebugWindows())
 	}
 	if sysutil.OwnWindowAt(5, int(mainH)-5) {
 		t.Error("Dock bizim sayıldı")
