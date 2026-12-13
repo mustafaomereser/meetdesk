@@ -63,7 +63,7 @@ type fileRig struct {
 func newRig(t *testing.T) *fileRig {
 	r := &fileRig{t: t, dir: t.TempDir(), perm: Perms{Files: true}}
 	r.s = &Server{FileDir: func() string { return r.dir },
-		Perms: func(string) Perms { p := r.perm; p.AutoFiles = r.auto; return p }, sessions: map[int]*member{},
+		Perms: func(string, string) Perms { p := r.perm; p.AutoFiles = r.auto; return p }, sessions: map[int]*member{},
 		OnFiles: func(in []FileOffer, out []SharedFile, _ *FileOffer) {
 			r.mu.Lock()
 			r.in, r.out = in, out
@@ -77,7 +77,7 @@ func (r *fileRig) join(sid int) (*fakeConn, *session) {
 	c := &fakeConn{}
 	sess := newSession(c, nil, false)
 	sess.sid, sess.srv, sess.name = sid, r.s, "Ali"
-	sess.perms = func() Perms { return r.s.Perms("password") }
+	sess.perms = func() Perms { return r.s.Perms("password", "") }
 	r.s.mu.Lock()
 	r.s.sessions[sid] = &member{sess: sess}
 	r.s.mu.Unlock()

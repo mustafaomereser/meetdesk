@@ -72,6 +72,7 @@ type Session struct {
 	Draw    bool   `json:"draw"`    // ekrana çizim ve işaret izni
 	Color   string `json:"color"`   // kişiye atanan renk
 	How     string `json:"how"`     // nasıl girdi: fixed | password | request | meeting
+	Pass    string `json:"pass"`    // sabit şifreyle girdiyse hangisi (numarası)
 }
 
 type Pending struct {
@@ -126,12 +127,13 @@ type State struct {
 	HubMsg   string `json:"hubMsg"`
 
 	// Online: gelen bağlantılara açık mı (sunucuya bağlı / tünel açık).
-	Online        bool   `json:"online"`
-	OnlineAtStart bool   `json:"onlineAtStart"`
-	Access        Access `json:"access"`        // giriş türüne göre yetkiler (access.go)
-	FixedPassword bool   `json:"fixedPassword"` // sabit şifre ayarlı mı (şifrenin kendisi gönderilmez)
-	AllowBrowser  bool   `json:"allowBrowser"`
-	Server        string `json:"server"` // buluşma sunucusu (tarayıcı adresi için)
+	Online        bool       `json:"online"`
+	OnlineAtStart bool       `json:"onlineAtStart"`
+	Access        Access     `json:"access"`        // giriş türüne göre yetkiler (access.go)
+	FixedPassword bool       `json:"fixedPassword"` // sabit şifre var mı (şifrelerin kendisi gönderilmez)
+	Passwords     []PassInfo `json:"passwords"`     // sabit şifrelerin adları ve yetkileri
+	AllowBrowser  bool       `json:"allowBrowser"`
+	Server        string     `json:"server"` // buluşma sunucusu (tarayıcı adresi için)
 
 	Elevated   bool        `json:"elevated"`   // Windows: yönetici olarak çalışıyor
 	CanElevate bool        `json:"canElevate"` // "Yönetici olarak yeniden başlat" sunulabilir
@@ -250,7 +252,7 @@ func New(o Options) *App {
 		Browser: a.browserAllowed, WebFS: web.FS, OnRTC: a.pushRTC, MaxViewers: a.maxViewers,
 		OnChat: a.onChat, OnAsk: a.onAsk, OnFile: a.onFile, OnFileProgress: a.onFileProgress, OnFiles: a.onFiles, OnPrivacy: a.onPrivacy, FileDir: fileDir,
 		Guest: a.isMeetingKey, PasswordOnly: a.passwordOnly, OnStage: a.onStage, GameMode: a.gameMode, OnPad: a.onPad, Displays: a.filterDisplays, OnIdle: a.onIdle,
-		OnEnter: a.hist.enter, OnFail: a.hist.fail, Wake: a.wakeInfo,
+		OnEnter: a.onEnter, OnFail: a.hist.fail, Wake: a.wakeInfo,
 	}
 	a.hist.load(o.DataDir)
 	if secure.GetStatus().Supported {
@@ -413,7 +415,7 @@ func (a *App) onSession(sid int, remote, name string, active bool) {
 		a.pushRTC(sid, json.RawMessage(`{"type":"bye"}`)) // oturum bitti: açık görüşme kapansın
 	}
 	var before, after int
-	how := a.host.SessionHow(sid)
+	how, pass := a.host.SessionHow(sid)
 	a.update(func(s *State) {
 		before = len(s.Sessions)
 		out := s.Sessions[:0:0]
@@ -423,7 +425,7 @@ func (a *App) onSession(sid int, remote, name string, active bool) {
 			}
 		}
 		if active {
-			out = append(out, Session{ID: sid, Name: name, Remote: remote, Since: time.Now().UnixMilli(), Control: true, Draw: a.set.perms(how).Draw, How: how, Color: a.host.SessionColor(sid)})
+			out = append(out, Session{ID: sid, Name: name, Remote: remote, Since: time.Now().UnixMilli(), Control: true, Draw: a.set.perms(how, pass).Draw, How: how, Pass: pass, Color: a.host.SessionColor(sid)})
 		} else {
 			s.Asks = slices.DeleteFunc(s.Asks, func(x Ask) bool { return x.ID == sid })
 		}
@@ -431,6 +433,14 @@ func (a *App) onSession(sid int, remote, name string, active bool) {
 		after = len(out)
 	})
 	a.sessionsChanged(before, after)
+}
+
+// onEnter: geçmişe sabit şifrenin numarası yerine o anki adı yazılır.
+func (a *App) onEnter(e host.Enter) {
+	if e.Pass != "" {
+		e.Pass = a.passName(e.Pass)
+	}
+	a.hist.enter(e)
 }
 
 // onIdle: kimse bağlı değil, kopup dönmesi beklenen de yok. Toplantı bitti.
@@ -725,7 +735,7 @@ func (a *App) uiHandler() http.Handler {
 	mux.HandleFunc("GET /api/viewer/take", a.handleViewerTake)
 	mux.HandleFunc("GET /api/rtc/events", a.handleRTCEvents)
 	mux.HandleFunc("POST /api/rtc", a.handleRTCSend)
-	mux.HandleFunc("POST /api/settings/fixedpw", a.handleFixedPassword)
+	mux.HandleFunc("POST /api/passwords", a.handlePasswords)
 	mux.HandleFunc("POST /api/settings/rename", a.handleRename)
 	mux.HandleFunc("POST /api/elevate", a.handleElevate)
 	mux.HandleFunc("POST /api/update/check", a.handleUpdateCheck)

@@ -222,7 +222,7 @@ function renderSessions(list) {
     // Uzak adres (IPv6 çok uzun olabilir) tek satırda kısaltılır; tamamı üzerine gelince görünür.
     const addr = el('span', 'who-addr', p.remote);
     addr.title = p.remote;
-    const how = { fixed: 'sabit şifre', password: 'değişken şifre', request: 'şifresiz', meeting: 'toplantı' }[p.how];
+    const how = howLabel(p);
     meta.append(addr, document.createTextNode(how ? ` · ${how} · ` : ' · '));
     const t = el('span', 'who-time');
     t.dataset.since = p.since;
@@ -336,7 +336,7 @@ async function loadHistory() {
       el('span', 'row-title', h.name),
       el('span', 'row-hint', bad
         ? (h.how === 'wrong' ? 'Hatalı şifre' : 'İsteği kabul edilmedi') + (h.n > 1 ? ` · ${h.n} kez` : '')
-        : [HOW[h.how] || '', h.kind === 'direct' ? 'doğrudan bağlantı' : 'tünel üzerinden'].filter(Boolean).join(' · ')),
+        : [h.how === 'fixed' && h.pass ? `“${h.pass}” şifresiyle` : HOW[h.how] || '', h.kind === 'direct' ? 'doğrudan bağlantı' : 'tünel üzerinden'].filter(Boolean).join(' · ')),
     );
     const when = el('span', 'hist-when');
     const hm = (t) => new Date(t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
@@ -385,7 +385,7 @@ async function loadWakeInfo() {
 }
 function renderWake(s) {
   $('allowWake').disabled = !s.fixedPassword;
-  $('wakeHint').textContent = !s.fixedPassword ? 'Önce sabit şifre ayarla: yalnızca onunla bağlanmış cihazlar uyandırabilir.'
+  $('wakeHint').textContent = !s.fixedPassword ? 'Önce sabit şifre ekle: yalnızca sabit şifreyle bağlanmış cihazlar uyandırabilir.'
     : wakeState === 'off' && s.allowWake ? 'Windows\'ta ağ kartının uyandırma izni kapalı görünüyor; aşağıdaki ayarı açman gerekir.'
       : 'Sabit şifreyle bir kez bağlanan cihaz, bu bilgisayar uyurken onu uyandırabilir.';
 }
@@ -878,25 +878,139 @@ for (const k of SWITCHES) {
   $(k).onchange = (e) => api('settings', { [k]: e.target.checked }).catch((err) => { toast(err.message); if (state) render(state); });
 }
 
-// Giriş türüne göre izinler
-const accBoxes = [...document.querySelectorAll('.acc input')];
-for (const b of accBoxes) {
-  b.onchange = () => api('access', { how: b.dataset.how, key: b.dataset.key, on: b.checked }).catch((err) => { toast(err.message); if (state) renderAccess(state); });
+// Giriş türüne göre izinler: her sabit şifre, değişken şifre ve şifresiz ayrı sütun.
+const ACC_ROWS = [
+  ['control', 'Fare ve klavye', 'Kapalıyken yalnızca izler.'],
+  ['clipboard', 'Pano paylaşımı', 'Kopyalanan metin ve resim iki tarafa da geçer.'],
+  ['files', 'Dosya gönderme', "Sen İndir'e basınca İndirilenler/Meetdesk klasörüne iner."],
+  ['autoFiles', 'Dosyaları sormadan indir', 'Bilgisayarın başında kimse yokken dosya atabilmek için.'],
+  ['draw', 'Ekrana çizim ve işaret etme', 'Kapalıyken çizmek için izin ister.'],
+  ['lock', 'Kilit ekranı ve yönetici onayı', 'PIN ekranını ve UAC onayını görür, fare ve klavye izni de varsa kullanır. Güvenlik sekmesindeki servis kurulu olmalı.', true],
+  ['hidden', 'Gizlenen programlar', 'Gizlilik sekmesinde görünmez ya da tıklanamaz yaptıklarını görür ve kullanır. Meetdesk yine kapalıdır.', true],
+];
+let accKey = '';
+function accCols(s) {
+  return [...(s.passwords || []).map((p) => ({ how: 'fixed', pass: p.id, name: p.name, perms: p.perms })),
+    { how: 'password', pass: '', name: 'Değişken şifre', perms: (s.access || {}).password },
+    { how: 'request', pass: '', name: 'Şifresiz', perms: (s.access || {}).request }];
 }
 function renderAccess(s) {
-  const ac = s.access || {};
-  for (const b of accBoxes) b.checked = !!(ac[b.dataset.how] || {})[b.dataset.key];
-  const who = [ac.fixed && ac.fixed.hidden && 'sabit şifreyle', ac.password && ac.password.hidden && 'değişken şifreyle'].filter(Boolean);
+  const cols = accCols(s);
+  const box = $('accTable');
+  const key = JSON.stringify(cols);
+  if (key !== accKey) {
+    accKey = key;
+    box.textContent = '';
+    box.style.setProperty('--cols', cols.length);
+    const head = el('div', 'acc-row acc-head');
+    head.setAttribute('aria-hidden', 'true');
+    head.append(el('span', ''), ...cols.map((c) => el('span', '', c.name)));
+    box.append(head);
+    for (const [k, title, hint, winOnly] of ACC_ROWS) {
+      const row = el('div', 'acc-row' + (winOnly ? ' hide-only' : ''));
+      const tx = el('span', 'row-text');
+      tx.append(el('span', 'row-title', title), el('span', 'row-hint', hint));
+      row.append(tx);
+      for (const c of cols) {
+        const no = c.how === 'request' && winOnly;
+        const l = el('label', 'acc-cell');
+        if (no) l.title = 'Şifresiz gelene verilemez';
+        const b = document.createElement('input');
+        b.type = 'checkbox';
+        b.disabled = no;
+        b.checked = !no && !!(c.perms || {})[k];
+        b.dataset.how = c.how; b.dataset.pass = c.pass; b.dataset.key = k;
+        b.setAttribute('aria-label', `${title}: ${c.name}`);
+        b.onchange = () => api('access', { how: c.how, pass: c.pass, key: k, on: b.checked }).catch((err) => { toast(err.message); accKey = ''; if (state) renderAccess(state); });
+        l.append(b);
+        row.append(l);
+      }
+      box.append(row);
+    }
+  }
+  const who = cols.filter((c) => c.how !== 'request' && (c.perms || {}).hidden).map((c) => c.how === 'fixed' ? `“${c.name}”` : 'değişken şifre');
   $('hideWho').textContent = who.length
-    ? `Bunlar ${who.join(' ve ')} girenlere uygulanmaz (İzinler sekmesi).`
-    : "Güvendiğin girişlere istisna tanımak için: İzinler > Gizlenen programlar.";
+    ? `Bunlar şu şifrelerle girenlere uygulanmaz: ${who.join(', ')} (İzinler sekmesi).`
+    : 'Güvendiğin şifrelere istisna tanımak için: İzinler > Gizlenen programlar.';
+  renderPasswords(s);
 }
-// accessOf: bağlı kişinin giriş türünün izinleri (bkz. app/access.go).
+// accessOf: bağlı kişinin girdiği yolun izinleri (bkz. app/access.go).
 function accessOf(p) {
-  const ac = (state && state.access) || {};
-  const how = p.how === 'fixed' && state.fixedPassword ? 'fixed' : p.how === 'fixed' || p.how === 'password' ? 'password' : 'request';
-  return ac[how] || {};
+  const s = state || {};
+  if (p.how === 'fixed') {
+    const fp = (s.passwords || []).find((x) => x.id === p.pass);
+    if (fp) return fp.perms || {};
+  }
+  return (p.how === 'fixed' || p.how === 'password' ? (s.access || {}).password : (s.access || {}).request) || {};
 }
+function howLabel(p) {
+  if (p.how === 'fixed') {
+    const fp = ((state || {}).passwords || []).find((x) => x.id === p.pass);
+    return fp ? `“${fp.name}” şifresi` : 'silinen şifre';
+  }
+  return { password: 'değişken şifre', request: 'şifresiz', meeting: 'toplantı' }[p.how] || '';
+}
+
+// ---- sabit şifreler ----
+let passKey = '';
+function renderPasswords(s) {
+  const list = s.passwords || [];
+  $('passAddTitle').textContent = list.length ? 'Başka bir sabit şifre ekle' : 'Sabit şifre ekle';
+  const key = JSON.stringify(list.map((p) => [p.id, p.name]));
+  if (key === passKey) return;
+  passKey = key;
+  const box = $('passList');
+  box.textContent = '';
+  for (const p of list) {
+    const row = el('div', 'row static pass-row');
+    const tx = el('span', 'row-text');
+    tx.append(el('span', 'row-title', p.name), el('span', 'row-hint', 'Yetkileri: İzinler sekmesinde kendi sütunu.'));
+    const acts = el('span', 'row-acts');
+    acts.append(
+      smallBtn('Düzenle', 'Adını ya da şifresini değiştir', () => passEdit(row, p), 'ghost'),
+      smallBtn('Sil', 'Bu şifreyle artık girilemez', () => confirmInline(row, `“${p.name}” silinsin mi? Bu şifreyle bağlı olanların fazladan yetkileri hemen düşer.`,
+        () => api('passwords', { op: 'remove', id: p.id }).then(() => toast('Şifre silindi'), (e) => toast(e.message))), 'danger'),
+    );
+    row.append(tx, acts);
+    box.append(row);
+  }
+}
+function passEdit(row, p) {
+  const old = document.querySelector('.pass-edit');
+  if (old) old.remove();
+  const f = document.createElement('form');
+  f.className = 'row static col pass-edit';
+  const n = document.createElement('input');
+  n.type = 'text'; n.maxLength = 32; n.value = p.name; n.setAttribute('aria-label', 'Şifrenin adı');
+  const pw = document.createElement('input');
+  pw.type = 'password'; pw.placeholder = 'Yeni şifre (boş: değişmez)'; pw.autocomplete = 'new-password'; pw.setAttribute('aria-label', 'Yeni şifre');
+  const save = el('button', 'small', 'Kaydet'); save.type = 'submit';
+  const cancel = smallBtn('Vazgeç', '', () => f.remove(), 'ghost');
+  const line = el('div', 'inline pass-form');
+  line.append(n, pw, save, cancel);
+  f.append(line);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (pw.value && pw.value.length < 8) { toast('Sabit şifre en az 8 karakter olmalı'); return; }
+    try {
+      await api('passwords', { op: 'edit', id: p.id, name: n.value, password: pw.value });
+      toast(pw.value ? 'Şifre değiştirildi' : 'Kaydedildi');
+      f.remove();
+    } catch (err) { toast(err.message); }
+  };
+  row.after(f);
+  n.focus();
+}
+$('passAdd').onsubmit = async (e) => {
+  e.preventDefault();
+  const v = $('passInput').value;
+  if (v.length < 8) { toast('Sabit şifre en az 8 karakter olmalı'); return; }
+  try {
+    await api('passwords', { op: 'add', name: $('passName').value, password: v });
+    $('passInput').value = ''; $('passName').value = '';
+    toast('Sabit şifre eklendi. Yetkilerini İzinler sekmesinden seç.');
+  } catch (err) { toast(err.message); }
+};
 
 $('padDriver').onclick = () => api('pad/driver', {}).catch((err) => toast(err.message));
 $('padFolder').onclick = () => api('pad/folder', {}).catch((err) => toast(err.message));
@@ -975,10 +1089,7 @@ function renderSettings(s) {
     ? (link ? 'Aşağıdaki adresi açan kişi şifreyle bağlanabilir.' : 'Tünel adresini tarayıcıda açan kişi şifreyle bağlanabilir.')
     : 'Uygulaması olmayan biri tarayıcıdan şifreyle bağlanabilir.';
 
-  $('fixedState').textContent = s.fixedPassword ? 'Sabit şifre ayarlı' : 'Ayarlı değil';
-  $('fixedRemove').classList.toggle('hidden', !s.fixedPassword);
   renderWake(s);
-  $('fixedSave').textContent = s.fixedPassword ? 'Değiştir' : 'Kaydet';
 
   $('adminSection').classList.toggle('hidden', !s.elevated && !s.canElevate);
   $('adminState').textContent = s.elevated ? 'Yönetici olarak çalışıyor' : 'Normal kullanıcı olarak çalışıyor';
@@ -1094,23 +1205,6 @@ for (const b of document.querySelectorAll('#shareMenu [data-to]')) {
 }
 document.addEventListener('click', (e) => { if (!e.target.closest('.share-wrap')) setShareMenu(false); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setShareMenu(false); });
-
-$('fixedForm').onsubmit = async (e) => {
-  e.preventDefault();
-  const v = $('fixedInput').value;
-  if (v.length < 8) { toast('Sabit şifre en az 8 karakter olmalı'); return; }
-  try {
-    await api('settings/fixedpw', { password: v });
-    $('fixedInput').value = '';
-    toast('Sabit şifre kaydedildi');
-  } catch (err) { toast(err.message); }
-};
-$('fixedRemove').onclick = async () => {
-  try {
-    await api('settings/fixedpw', { password: '' });
-    toast('Sabit şifre kaldırıldı');
-  } catch (err) { toast(err.message); }
-};
 
 $('elevate').onclick = async () => {
   try {

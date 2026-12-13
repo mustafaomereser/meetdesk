@@ -1,49 +1,101 @@
 package app
 
 import (
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"remotedesk/internal/host"
 )
 
 func TestAccess(t *testing.T) {
-	// Eski ayar dosyası: tek izin kümesi üç giriş türüne de taşınır.
+	// Eski ayar dosyası: tek izin kümesi giriş türlerine, tek sabit şifre ilk şifreye taşınır.
+	salt := hex.EncodeToString([]byte("0123456789abcdef"))
 	s := defaultSettings()
-	if err := json.Unmarshal([]byte(`{"allowControl":false,"allowClipboard":true,"allowFiles":true,"autoFiles":true,"fixedHash":"x"}`), &s); err != nil {
+	old := fmt.Sprintf(`{"allowControl":false,"allowClipboard":true,"allowFiles":true,"autoFiles":true,"fixedHash":%q,"fixedSalt":%q}`, fixedHash("eskisifre123", salt), salt)
+	if err := json.Unmarshal([]byte(old), &s); err != nil {
 		t.Fatal(err)
 	}
 	s.upgradeAccess()
-	old := host.Perms{Clipboard: true, Files: true, AutoFiles: true}
-	withLock := old
+	want := host.Perms{Clipboard: true, Files: true, AutoFiles: true}
+	withLock := want
 	withLock.Lock = true
-	if s.perms("fixed") != withLock || s.perms("password") != old || s.perms("request") != old || s.perms("meeting") != old {
+	if len(s.Passwords) != 1 || s.FixedHash != "" || s.Passwords[0].Name != "Sabit şifre" {
+		t.Fatalf("sabit şifre taşınmadı: %+v", s.Passwords)
+	}
+	p1 := s.Passwords[0].ID
+	if s.perms("fixed", p1) != withLock || s.perms("password", "") != want || s.perms("request", "") != want || s.perms("meeting", "") != want {
 		t.Fatalf("taşınamadı: %+v", s.Access)
 	}
-	// Kaydedilip okununca korunur, yeniden taşınmaz.
-	if !s.setAccess("password", "control", true) || !s.setAccess("fixed", "hidden", true) {
-		t.Fatal("değiştirilemedi")
+	a := &App{set: s}
+	a.st.Password = "degisken1"
+	if ok, pass := a.checkPassword("eskisifre123"); !ok || pass != p1 {
+		t.Fatal("taşınan şifreyle girilemedi")
 	}
-	b, _ := json.Marshal(s)
+
+	// Birden fazla şifre: her biri kendi yetkisiyle.
+	if err := a.passOpLocked("add", "", " Arkadaş  ", "arkadas1234"); err != nil {
+		t.Fatal(err)
+	}
+	p2 := a.set.Passwords[1].ID
+	if a.set.Passwords[1].Name != "Arkadaş" || a.set.perms("fixed", p2).Lock {
+		t.Fatalf("yeni şifre: %+v", a.set.Passwords[1])
+	}
+	for _, c := range []struct{ name, pw string }{{"kısa", "kisa"}, {"aynı", "arkadas1234"}, {"eski", "eskisifre123"}, {"değişken", "degisken1"}} {
+		if a.passOpLocked("add", "", c.name, c.pw) == nil {
+			t.Fatalf("kabul edildi: %s", c.name)
+		}
+	}
+	if ok, pass := a.checkPassword("arkadas1234"); !ok || pass != p2 {
+		t.Fatal("ikinci şifre tanınmadı")
+	}
+	if ok, pass := a.checkPassword("degisken1"); !ok || pass != "" {
+		t.Fatal("değişken şifre sabit sayıldı")
+	}
+	if !a.set.setAccess("fixed", p2, "control", true) || a.set.perms("fixed", p1).Control || !a.set.perms("fixed", p2).Control {
+		t.Fatal("şifrelerin yetkileri karıştı")
+	}
+	if a.set.setAccess("fixed", "yok", "control", true) {
+		t.Fatal("olmayan şifreye yetki verildi")
+	}
+
+	// Kaydedilip okununca korunur, yeniden taşınmaz.
+	b, _ := json.Marshal(a.set)
 	var r Settings
 	if err := json.Unmarshal(b, &r); err != nil {
 		t.Fatal(err)
 	}
 	r.upgradeAccess()
-	if !r.perms("password").Control || r.perms("fixed").Control || !r.perms("fixed").Hidden || r.perms("password").Hidden {
-		t.Fatalf("türler karıştı: %+v", r.Access)
+	if len(r.Passwords) != 2 || r.perms("fixed", p1) != withLock || !r.perms("fixed", p2).Control {
+		t.Fatalf("kayıt: %+v", r.Passwords)
 	}
+
 	// Şifresiz gelene kilit ekranı ve gizlenenler verilemez; dosya elle değiştirilse bile.
-	if r.setAccess("request", "lock", true) || r.setAccess("request", "hidden", true) || r.setAccess("x", "control", true) || r.setAccess("fixed", "x", true) {
+	if r.setAccess("request", "", "lock", true) || r.setAccess("request", "", "hidden", true) || r.setAccess("x", "", "control", true) || r.setAccess("password", "", "x", true) {
 		t.Fatal("geçersiz yetki kabul edildi")
 	}
 	r.Access.Request.Lock, r.Access.Request.Hidden = true, true
-	if p := r.perms("request"); p.Lock || p.Hidden {
+	if p := r.perms("request", ""); p.Lock || p.Hidden {
 		t.Fatal("şifresiz gelene verildi")
 	}
-	// Sabit şifre kaldırılınca onunla girmiş olanın ayrıcalığı düşer.
-	r.FixedHash = ""
-	if p := r.perms("fixed"); p.Lock || p.Hidden {
-		t.Fatal("ayrıcalık kaldı")
+
+	// Ad değiştirmek uyandırma anahtarını değiştirmez; şifre değiştirmek ve silmek değiştirir.
+	a.set.WakeKey = "k"
+	if a.passOpLocked("edit", p2, "Ali", "") != nil || a.set.WakeKey != "k" || a.set.Passwords[1].Name != "Ali" {
+		t.Fatal("ad değişmedi ya da anahtar değişti")
+	}
+	if a.passOpLocked("edit", p2, "", "yenisifre99") != nil || a.set.WakeKey == "k" {
+		t.Fatal("şifre değişince anahtar yenilenmedi")
+	}
+	if ok, _ := a.checkPassword("arkadas1234"); ok {
+		t.Fatal("eski şifre hâlâ geçiyor")
+	}
+	// Silinen şifreyle bağlı olanın ayrıcalığı düşer.
+	if a.passOpLocked("remove", p1, "", "") != nil {
+		t.Fatal("silinemedi")
+	}
+	if ok, _ := a.checkPassword("eskisifre123"); ok || a.set.perms("fixed", p1).Lock {
+		t.Fatal("silinen şifre çalışıyor")
 	}
 }

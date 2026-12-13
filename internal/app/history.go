@@ -24,11 +24,12 @@ const (
 type HistEntry struct {
 	Name   string `json:"name"`
 	Remote string `json:"remote"`
-	Start  int64  `json:"start"`       // unix ms
-	End    int64  `json:"end"`         // 0: sürüyor ya da süresi bilinmiyor (uygulama aniden kapandı)
-	Kind   string `json:"kind"`        // tunnel | direct
-	How    string `json:"how"`         // fixed | password | request | meeting | (başarısız:) wrong | denied
-	N      int    `json:"n,omitempty"` // art arda başarısız deneme sayısı
+	Start  int64  `json:"start"`          // unix ms
+	End    int64  `json:"end"`            // 0: sürüyor ya da süresi bilinmiyor (uygulama aniden kapandı)
+	Kind   string `json:"kind"`           // tunnel | direct
+	How    string `json:"how"`            // fixed | password | request | meeting | (başarısız:) wrong | denied
+	Pass   string `json:"pass,omitempty"` // sabit şifreyle girdiyse şifrenin o anki adı
+	N      int    `json:"n,omitempty"`    // art arda başarısız deneme sayısı
 	Live   bool   `json:"live,omitempty"`
 
 	sid int // ilk oturum numarası (kopup dönünce aynı satır sürer)
@@ -92,7 +93,7 @@ func (h *history) enter(e host.Enter) {
 			}
 		}
 	}
-	x := &HistEntry{Name: e.Name, Remote: e.Remote, Start: time.Now().UnixMilli(), Kind: e.Kind, How: e.How, Live: true, sid: e.SID}
+	x := &HistEntry{Name: e.Name, Remote: e.Remote, Start: time.Now().UnixMilli(), Kind: e.Kind, How: e.How, Pass: e.Pass, Live: true, sid: e.SID}
 	if e.First != 0 {
 		x.sid = e.First
 	}

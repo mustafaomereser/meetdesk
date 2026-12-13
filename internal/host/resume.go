@@ -29,6 +29,7 @@ type resumeEntry struct {
 	color     string
 	first     int    // ilk oturum numarası
 	how       string // nasıl girmişti
+	pass      string
 	noControl bool
 	drawSet   int32
 	pad       *input.Pad
@@ -41,7 +42,7 @@ type resumeEntry struct {
 func (s *Server) issueResume(ctx context.Context, sess *session, mb *member, guestKey string) {
 	b := make([]byte, 32)
 	rand.Read(b)
-	e := &resumeEntry{key: hex.EncodeToString(b), name: sess.name, guestKey: guestKey, color: mb.color, first: mb.first, how: mb.how, live: mb}
+	e := &resumeEntry{key: hex.EncodeToString(b), name: sess.name, guestKey: guestKey, color: mb.color, first: mb.first, how: mb.how, pass: mb.pass, live: mb}
 	s.mu.Lock()
 	if mb.ended { // bu arada bağlantısı kesildi
 		s.mu.Unlock()

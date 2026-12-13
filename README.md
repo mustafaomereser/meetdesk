@@ -92,8 +92,8 @@ Both sides learn their public address from public STUN servers (Cloudflare, Goog
 Open `Meetdesk.exe` (`Meetdesk.app` on macOS). The main window shows this computer's **ID** and a one-time **password**.
 
 - **Connecting:** Enter the other side's ID. If you know the password, you connect right away. If you leave the password empty, the other side gets a **connection request** and you connect once they approve it.
-- **Unattended access:** Settings > Fixed password (*Ayarlar > Sabit şifre*). Anyone with this password connects without waiting for approval. The password itself is not stored, only its PBKDF2 hash.
-- **Permissions by sign-in type:** Settings > Permissions (*Ayarlar > İzinler*) sets them separately for the fixed password, the changing password, and people without a password (approved requests and meetings): mouse and keyboard, clipboard, sending files, downloading files without asking, drawing, lock screen and administrator prompts, hidden programs. Removing the fixed password also removes the extra rights of anyone connected with it.
+- **Unattended access:** Settings > Security > Fixed passwords (*Ayarlar > Güvenlik > Sabit şifreler*). Up to 10 named passwords (e.g. "Me", "Friend"), each with its own permissions; deleting one leaves the others working. Anyone with one of them connects without waiting for approval, and the connection history shows which password was used. The password itself is not stored, only its PBKDF2 hash.
+- **Permissions by sign-in type:** Settings > Permissions (*Ayarlar > İzinler*) sets them separately for each fixed password, the changing password, and people without a password (approved requests and meetings): mouse and keyboard, clipboard, sending files, downloading files without asking, drawing, lock screen and administrator prompts, hidden programs. Deleting a fixed password also removes the extra rights of anyone connected with it.
 - **Browser access** (optional, Settings > Access, *Ayarlar > Erişim*): The connection address can be opened in a browser on a phone or another computer. It asks for the password; on phones, touch control and the phone keyboard work. The browser also connects directly (WebRTC) like the app, usually within a second, and falls back to the tunnel on the same page if that fails. If the device is offline or browser access is off, you are told immediately.
 
 ## Features
@@ -166,7 +166,7 @@ Open `Meetdesk.exe` (`Meetdesk.app` on macOS). The main window shows this comput
 - **Clipboard:** Copied text and images go both ways. In the app this happens on its own. In a browser Ctrl+V works; on a phone there are two buttons under Menu > Meeting (*Menü > Toplantı*): "put my clipboard there" and "get their clipboard" (browsers only allow clipboard access on a tap).
 - **Connection history:** Settings > History (*Ayarlar > Geçmiş*) shows who connected to this computer, when, for how long and how, plus wrong password attempts. It is kept only on this computer (`history.json`) and can be cleared at any time.
 - **Remote wake:** A sleeping computer can be woken with the "Wake" button (*Uyandır*) in the device list or on the browser page.
-  - You must have connected once with the fixed password while it was on; permission to wake is only given then, and is lost when the fixed password changes.
+  - You must have connected once with the fixed password while it was on; permission to wake is only given then, and is lost when a fixed password is added, changed or deleted.
   - Another computer running Meetdesk must be on the same network as the sleeping one: it sends the signal (Wake-on-LAN). If you are on the same network, the app sends it itself.
   - Wake on LAN must be enabled in the computer's BIOS and network card settings. It can be turned off under Settings > Security (*Ayarlar > Güvenlik*).
 - **Multiple monitors, full screen** (in full screen Win/Alt+Tab also go to the other side).

@@ -23,7 +23,7 @@ import (
 // Sabit şifre değişince ya da kaldırılınca anahtar da değişir: eski anahtarlar geçersiz olur.
 
 // wakeOn: uyandırma kullanılabilir mi (a.mu tutulurken).
-func (a *App) wakeOnLocked() bool { return a.set.FixedHash != "" && !a.set.NoWake }
+func (a *App) wakeOnLocked() bool { return len(a.set.Passwords) > 0 && !a.set.NoWake }
 
 // newWakeKeyLocked, sabit şifre değişince çağrılır.
 func (a *App) newWakeKeyLocked() {

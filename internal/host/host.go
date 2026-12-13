@@ -30,12 +30,12 @@ type Server struct {
 	amu  sync.Mutex
 	ahub *audioHub
 
-	// Auth şifreyi doğrular. unattended=true ise sabit (gözetimsiz erişim) şifresiyle
-	// gelinmiştir: bağlantı onay sorulmadan kabul edilir.
-	Auth func(pw string) (ok, unattended bool)
-	// Perms, bağlanan kişinin o anki izinlerini, nasıl girdiğine (Enter.How) göre döner
-	// (oturum boyunca canlı okunur).
-	Perms func(how string) Perms
+	// Auth şifreyi doğrular. pass boş değilse sabit şifrelerden biriyle (gözetimsiz erişim)
+	// gelinmiştir; pass o şifrenin numarasıdır.
+	Auth func(pw string) (ok bool, pass string)
+	// Perms, bağlanan kişinin o anki izinlerini, nasıl girdiğine (Enter.How, Enter.Pass) göre
+	// döner (oturum boyunca canlı okunur).
+	Perms func(how, pass string) Perms
 	// Browser, tünel adresinin tarayıcıda açılıp açılamayacağını söyler (nil: kapalı).
 	// Açıksa "/" adresinde şifre soran izleme sayfası (WebFS'teki view.html) sunulur.
 	Browser func() bool
@@ -147,22 +147,22 @@ func (s *Server) leaveAuth() {
 
 // tryAuth, kilit kontrolü + şifre doğrulama + hata sayımını tek kilit altında yapar:
 // paralel bağlantılar 5 deneme sınırını aşamaz.
-func (s *Server) tryAuth(pw string) (ok, unattended, locked bool) {
+func (s *Server) tryAuth(pw string) (ok bool, pass string, locked bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if time.Now().Before(s.lockUntil) {
-		return false, false, true
+		return false, "", true
 	}
-	if ok, un := s.Auth(pw); ok {
+	if ok, pass := s.Auth(pw); ok {
 		s.fails = 0
-		return true, un, false
+		return true, pass, false
 	}
 	s.fails++
 	if s.fails >= 5 {
 		s.fails = 0
 		s.lockUntil = time.Now().Add(time.Minute)
 	}
-	return false, false, false
+	return false, "", false
 }
 
 // Enter, başlayan bir oturumun bilgisidir.
@@ -172,6 +172,7 @@ type Enter struct {
 	Name, Remote string
 	Kind         string // tunnel | direct
 	How          string // fixed | password | request | meeting
+	Pass         string // How == fixed: hangi sabit şifre (numarası)
 }
 
 // WakeInfo: bilgisayar uyurken onu uyandırmak için gerekenler (bkz. app/wake.go).
@@ -343,6 +344,7 @@ func fromBrowser(r *http.Request) bool {
 type member struct {
 	first  int    // ilk oturum numarası (kopup dönünce değişmez)
 	how    string // nasıl girdi (Enter.How)
+	pass   string // Enter.Pass
 	cancel context.CancelFunc
 	sess   *session
 	name   string
@@ -380,14 +382,14 @@ func (s *Server) SessionColor(sid int) string {
 	return ""
 }
 
-// SessionHow, kişinin nasıl girdiğini döner (Enter.How).
-func (s *Server) SessionHow(sid int) string {
+// SessionHow, kişinin nasıl girdiğini döner (Enter.How, Enter.Pass).
+func (s *Server) SessionHow(sid int) (how, pass string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if m := s.sessions[sid]; m != nil {
-		return m.how
+		return m.how, m.pass
 	}
-	return ""
+	return "", ""
 }
 
 // SendRTC, yerel arayüzden gelen sesli görüşme sinyalini sid numaralı kişiye iletir.
@@ -609,7 +611,8 @@ func (s *Server) serve(c Conn, remote string) {
 	// Şifresiz bağlantı = istek: karşı tarafta "Kabul et / Reddet" çıkar.
 	// Şifreyle (tek kullanımlık ya da sabit) gelen doğrudan bağlanır.
 	request := m.Pw == "" && back == nil
-	var ok, fixed, locked bool
+	var ok, locked bool
+	var pass string // sabit şifreyle geldiyse hangisi
 	// Toplantı anahtarıyla gelen (bu bilgisayar ekranını toplantıda paylaşıyor): onaysız,
 	// yalnızca izleme.
 	guestKey := ""
@@ -622,7 +625,7 @@ func (s *Server) serve(c Conn, remote string) {
 	if guest || back != nil {
 		ok = true
 	} else if !request {
-		ok, fixed, locked = s.tryAuth(m.Pw)
+		ok, pass, locked = s.tryAuth(m.Pw)
 	}
 	if !request && !ok && !locked {
 		log.Printf("hatalı şifre denemesi: %s", remote)
@@ -719,18 +722,18 @@ func (s *Server) serve(c Conn, remote string) {
 	enter := Enter{SID: sid, Name: name, Remote: remote, Kind: c.Kind(), How: "password"}
 	switch {
 	case back != nil:
-		enter.First, enter.How = back.first, back.how
+		enter.First, enter.How, enter.Pass = back.first, back.how, back.pass
 	case guest:
 		enter.How = "meeting"
 	case request:
 		enter.How = "request"
-	case fixed:
-		enter.How = "fixed"
+	case pass != "":
+		enter.How, enter.Pass = "fixed", pass
 	}
-	mb.first, mb.how = enter.First, enter.How
+	mb.first, mb.how, mb.pass = enter.First, enter.How, enter.Pass
 	if s.Perms != nil {
-		how := enter.How
-		sess.perms = func() Perms { return s.Perms(how) }
+		how, pass := enter.How, enter.Pass
+		sess.perms = func() Perms { return s.Perms(how, pass) }
 	}
 	if mb.first == 0 {
 		mb.first = sid

@@ -2,9 +2,7 @@ package app
 
 import (
 	"crypto/pbkdf2"
-	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -46,10 +44,12 @@ type Settings struct {
 	// HiddenDisplays: bağlananlara kapalı monitörler ("x,y,g,y" konum ve boyut).
 	HiddenDisplays []string `json:"hiddenDisplays,omitempty"`
 
-	// Sabit şifre (gözetimsiz erişim): yalnızca PBKDF2 özeti saklanır.
-	FixedHash string `json:"fixedHash,omitempty"`
-	FixedSalt string `json:"fixedSalt,omitempty"`
-	WakeKey   string `json:"wakeKey,omitempty"` // uyandırma anahtarı (wake.go); sabit şifreyle birlikte değişir
+	// Passwords: sabit şifreler (gözetimsiz erişim, access.go); yalnızca PBKDF2 özetleri saklanır.
+	// FixedHash / FixedSalt: eski tek sabit şifre (ilk açılışta Passwords'e taşınır).
+	Passwords []FixedPass `json:"passwords,omitempty"`
+	FixedHash string      `json:"fixedHash,omitempty"`
+	FixedSalt string      `json:"fixedSalt,omitempty"`
+	WakeKey   string      `json:"wakeKey,omitempty"` // uyandırma anahtarı (wake.go); sabit şifreyle birlikte değişir
 }
 
 func defaultSettings() Settings {
@@ -86,7 +86,11 @@ func (a *App) syncStateLocked() {
 	if a.set.Access != nil {
 		a.st.Access = *a.set.Access
 	}
-	a.st.FixedPassword = a.set.FixedHash != ""
+	a.st.FixedPassword = len(a.set.Passwords) > 0
+	a.st.Passwords = make([]PassInfo, len(a.set.Passwords))
+	for i, p := range a.set.Passwords {
+		a.st.Passwords[i] = PassInfo{ID: p.ID, Name: p.Name, Perms: p.Perms}
+	}
 	a.st.AllowBrowser = a.set.AllowBrowser
 	a.st.QuitOnClose = a.set.QuitOnClose
 	a.st.PasswordOnly = a.set.PasswordOnly
@@ -117,21 +121,6 @@ func fixedHash(pw, saltHex string) string {
 	salt, _ := hex.DecodeString(saltHex)
 	k, _ := pbkdf2.Key(sha256.New, pw, salt, 120_000, 32)
 	return hex.EncodeToString(k)
-}
-
-// checkPassword: önce tek kullanımlık şifre, sonra sabit şifre (gözetimsiz erişim).
-func (a *App) checkPassword(pw string) (ok, unattended bool) {
-	a.mu.Lock()
-	want := a.st.Password
-	h, salt := a.set.FixedHash, a.set.FixedSalt
-	a.mu.Unlock()
-	if subtle.ConstantTimeCompare([]byte(pw), []byte(want)) == 1 {
-		return true, false
-	}
-	if h != "" && pw != "" && subtle.ConstantTimeCompare([]byte(fixedHash(pw, salt)), []byte(h)) == 1 {
-		return true, true
-	}
-	return false, false
 }
 
 func (a *App) browserAllowed() bool {
@@ -233,36 +222,6 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	if body.AllowWake != nil {
 		go a.hubHello()
 	}
-	writeOK(w)
-}
-
-func (a *App) handleFixedPassword(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Password string `json:"password"` // boş: sabit şifreyi kaldır
-	}
-	if err := readJSON(r, &body); err != nil {
-		http.Error(w, err.Error(), 400)
-		return
-	}
-	if body.Password != "" && len([]rune(body.Password)) < 8 {
-		http.Error(w, "Sabit şifre en az 8 karakter olmalı.", 400)
-		return
-	}
-	var h, saltHex string
-	if body.Password != "" {
-		salt := make([]byte, 16)
-		rand.Read(salt)
-		saltHex = hex.EncodeToString(salt)
-		h = fixedHash(body.Password, saltHex)
-	}
-	a.mu.Lock()
-	a.set.FixedHash, a.set.FixedSalt = h, saltHex
-	a.newWakeKeyLocked()
-	a.saveSettingsLocked()
-	a.syncStateLocked()
-	a.broadcastLocked()
-	a.mu.Unlock()
-	go a.hubHello()
 	writeOK(w)
 }
 

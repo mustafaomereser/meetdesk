@@ -90,8 +90,8 @@ sequenceDiagram
 `Meetdesk.exe`yi (macOS'ta `Meetdesk.app`) aç. Ana pencerede bu bilgisayarın **ID**'si ve tek kullanımlık **şifresi** görünür.
 
 - **Bağlanmak:** Karşı tarafın ID'sini gir. Şifreyi biliyorsan doğrudan bağlanırsın. Şifre alanını boş bırakırsan karşı tarafa bir **bağlantı isteği** gider; onaylarsa bağlanırsın.
-- **Gözetimsiz erişim:** Ayarlar > Sabit şifre. Bu şifreyle gelen kişi onay beklemeden bağlanır. Şifrenin kendisi saklanmaz, yalnızca PBKDF2 özeti tutulur.
-- **Giriş türüne göre izinler:** Ayarlar > İzinler'de sabit şifre, değişken şifre ve şifresiz (onayla ya da toplantıyla) gelenler için ayrı ayrı: fare ve klavye, pano, dosya gönderme, dosyaları sormadan indirme, çizim, kilit ekranı ve yönetici onayı, gizlenen programlar. Sabit şifre kaldırılınca onunla bağlı olanın ayrıcalığı da düşer.
+- **Gözetimsiz erişim:** Ayarlar > Güvenlik > Sabit şifreler. En çok 10 adlandırılmış şifre (ör. "Ben", "Arkadaş"); her birinin yetkileri ayrıdır, biri silinince diğerleri çalışmaya devam eder. Bu şifrelerle gelen kişi onay beklemeden bağlanır; bağlantı geçmişinde hangi şifreyle girdiği yazar. Şifrelerin kendisi saklanmaz, yalnızca PBKDF2 özetleri tutulur.
+- **Giriş türüne göre izinler:** Ayarlar > İzinler'de her sabit şifre, değişken şifre ve şifresiz (onayla ya da toplantıyla) gelenler için ayrı ayrı: fare ve klavye, pano, dosya gönderme, dosyaları sormadan indirme, çizim, kilit ekranı ve yönetici onayı, gizlenen programlar. Bir sabit şifre silinince onunla bağlı olanın ayrıcalığı da düşer.
 - **Tarayıcıdan erişim** (isteğe bağlı, Ayarlar > Erişim): Bağlantı adresi telefon ya da başka bir bilgisayarın tarayıcısında açılabilir. Şifre sorulur; telefonda dokunmatik kontrol ve telefon klavyesi çalışır. Tarayıcı da uygulama gibi doğrudan (WebRTC) bağlanır, genelde bir saniye içinde; olmazsa aynı sayfada tünele geçer. Cihaz kapalıysa ya da tarayıcıdan erişim kapalıysa bu hemen söylenir.
 
 ## Özellikler
@@ -164,7 +164,7 @@ sequenceDiagram
 - **Pano:** Kopyalanan metin ve resim iki tarafa da geçer. Uygulamada kendiliğinden olur. Tarayıcıda Ctrl+V çalışır; telefonda Menü > Toplantı altında "Panomu karşıya koy" ve "Karşının panosunu al" düğmeleri vardır (tarayıcı panoya yalnızca dokununca izin verir).
 - **Bağlantı geçmişi:** Ayarlar > Geçmiş'te bu bilgisayara kimin, ne zaman, ne kadar süre ve nasıl bağlandığı, hatalı şifre denemeleri görünür. Yalnızca bu bilgisayarda (`history.json`) durur, istediğinde temizlenir.
 - **Uzaktan uyandırma:** Uyuyan bilgisayar, cihaz listesindeki ya da tarayıcı sayfasındaki "Uyandır" düğmesiyle açılabilir.
-  - Önce bilgisayar açıkken bir kez sabit şifreyle bağlanmış olman gerekir; uyandırma yetkisi yalnızca o zaman verilir ve sabit şifre değişince düşer.
+  - Önce bilgisayar açıkken bir kez sabit şifreyle bağlanmış olman gerekir; uyandırma yetkisi yalnızca o zaman verilir; bir sabit şifre eklenince, değişince ya da silinince düşer.
   - Uyuyan bilgisayarla aynı ağda Meetdesk'i açık duran başka bir bilgisayar olmalı: sinyali (Wake-on-LAN) o gönderir. Sen de aynı ağdaysan uygulama sinyali kendisi yollar.
   - Bilgisayarın BIOS'unda ve ağ kartı ayarında Wake on LAN açık olmalı. Ayarlar > Güvenlik altından kapatılabilir.
 - **Çoklu monitör, tam ekran** (tam ekranda Win/Alt+Tab da karşıya gider).

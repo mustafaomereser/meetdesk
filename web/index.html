@@ -491,17 +491,18 @@
           </section>
 
           <section data-set="security" class="card" id="setFixed">
-            <div class="card-head"><div><h2>Sabit şifre</h2><p>Gözetimsiz erişim: bilgisayarın başında olmasan da bağlanılabilir.</p></div></div>
+            <div class="card-head"><div><h2>Sabit şifreler</h2><p>Gözetimsiz erişim: bilgisayarın başında olmasan da bağlanılabilir. Değişken şifre de çalışmaya devam eder.</p></div></div>
             <div class="rows">
-              <form class="row static col" id="fixedForm">
+              <div id="passList"></div>
+              <form class="row static col" id="passAdd">
                 <span class="row-text">
-                  <span class="row-title" id="fixedState">Ayarlı değil</span>
-                  <span class="row-hint">Bilen kişi onay beklemeden bağlanır. En az 8 karakter; diğer şifre de çalışmaya devam eder.</span>
+                  <span class="row-title" id="passAddTitle">Sabit şifre ekle</span>
+                  <span class="row-hint">Bilen kişi onay beklemeden bağlanır. Her şifrenin yetkileri ayrı (İzinler sekmesi); birini silince diğerleri çalışmaya devam eder.</span>
                 </span>
-                <div class="inline">
-                  <input id="fixedInput" aria-label="Yeni sabit şifre" type="password" placeholder="Yeni sabit şifre" autocomplete="new-password" minlength="8">
-                  <button class="small" type="submit" id="fixedSave">Kaydet</button>
-                  <button class="small danger hidden" type="button" id="fixedRemove">Kaldır</button>
+                <div class="inline pass-form">
+                  <input id="passName" aria-label="Şifrenin adı" type="text" placeholder="Ad (ör. Ben, Arkadaş)" maxlength="32" autocomplete="off">
+                  <input id="passInput" aria-label="Yeni sabit şifre" type="password" placeholder="Şifre (en az 8 karakter)" autocomplete="new-password" minlength="8">
+                  <button class="small" type="submit">Ekle</button>
                 </div>
               </form>
               <label class="row" id="wakeRow">
@@ -516,7 +517,7 @@
               <summary>Uyandırma için ne gerekiyor?</summary>
               <p><b>Aynı evde / ofiste açık duran ikinci bir bilgisayar:</b> uyuyan bilgisayara internetten ulaşılamaz. Sinyali, onunla aynı ağda Meetdesk'i açık olan başka bir bilgisayar gönderir. Sen de aynı ağdaysan gerekmez.</p>
               <p><b>Bu bilgisayarın ayarı:</b> BIOS'ta "Wake on LAN" açık olmalı ve Aygıt Yöneticisi'nde ağ kartının Güç Yönetimi sekmesinde "Bu aygıtın bilgisayarı uyandırmasına izin ver" işaretli olmalı. Kablolu bağlantıda daha güvenilir çalışır.</p>
-              <p><b>Kim uyandırabilir:</b> yalnızca sabit şifreyle bağlanmış olanlar. Sabit şifreyi değiştirince onların da yetkisi düşer.</p>
+              <p><b>Kim uyandırabilir:</b> yalnızca sabit şifrelerden biriyle bağlanmış olanlar. Bir sabit şifreyi ekleyince, değiştirince ya da silince hepsinin yetkisi düşer; yeniden bağlanmaları gerekir.</p>
             </details>
           </section>
 
@@ -531,73 +532,8 @@
 
           <section data-set="perms" class="card" id="setPerms">
             <div class="card-head"><div><h2>Bağlananların izinleri</h2><p>Nasıl girdiğine göre ayrı ayrı. Bağlı kişinin kontrol ve çizim iznini Toplantı sayfasından da değiştirebilirsin.</p></div></div>
-            <div class="rows acc">
-              <div class="acc-row acc-head" aria-hidden="true"><span></span><span>Sabit şifre</span><span>Değişken şifre</span><span>Şifresiz</span></div>
-              <div class="acc-row">
-                <span class="row-text">
-                  <span class="row-title">Fare ve klavye</span>
-                  <span class="row-hint">Kapalıyken yalnızca izler.</span>
-                </span>
-                <label class="acc-cell"><input type="checkbox" data-how="fixed" data-key="control" aria-label="Fare ve klavye: Sabit şifre"></label>
-                <label class="acc-cell"><input type="checkbox" data-how="password" data-key="control" aria-label="Fare ve klavye: Değişken şifre"></label>
-                <label class="acc-cell"><input type="checkbox" data-how="request" data-key="control" aria-label="Fare ve klavye: Şifresiz"></label>
-              </div>
-              <div class="acc-row">
-                <span class="row-text">
-                  <span class="row-title">Pano paylaşımı</span>
-                  <span class="row-hint">Kopyalanan metin ve resim iki tarafa da geçer.</span>
-                </span>
-                <label class="acc-cell"><input type="checkbox" data-how="fixed" data-key="clipboard" aria-label="Pano paylaşımı: Sabit şifre"></label>
-                <label class="acc-cell"><input type="checkbox" data-how="password" data-key="clipboard" aria-label="Pano paylaşımı: Değişken şifre"></label>
-                <label class="acc-cell"><input type="checkbox" data-how="request" data-key="clipboard" aria-label="Pano paylaşımı: Şifresiz"></label>
-              </div>
-              <div class="acc-row">
-                <span class="row-text">
-                  <span class="row-title">Dosya gönderme</span>
-                  <span class="row-hint">Sen İndir'e basınca İndirilenler/Meetdesk klasörüne iner.</span>
-                </span>
-                <label class="acc-cell"><input type="checkbox" data-how="fixed" data-key="files" aria-label="Dosya gönderme: Sabit şifre"></label>
-                <label class="acc-cell"><input type="checkbox" data-how="password" data-key="files" aria-label="Dosya gönderme: Değişken şifre"></label>
-                <label class="acc-cell"><input type="checkbox" data-how="request" data-key="files" aria-label="Dosya gönderme: Şifresiz"></label>
-              </div>
-              <div class="acc-row">
-                <span class="row-text">
-                  <span class="row-title">Dosyaları sormadan indir</span>
-                  <span class="row-hint">Bilgisayarın başında kimse yokken dosya atabilmek için.</span>
-                </span>
-                <label class="acc-cell"><input type="checkbox" data-how="fixed" data-key="autoFiles" aria-label="Dosyaları sormadan indir: Sabit şifre"></label>
-                <label class="acc-cell"><input type="checkbox" data-how="password" data-key="autoFiles" aria-label="Dosyaları sormadan indir: Değişken şifre"></label>
-                <label class="acc-cell"><input type="checkbox" data-how="request" data-key="autoFiles" aria-label="Dosyaları sormadan indir: Şifresiz"></label>
-              </div>
-              <div class="acc-row">
-                <span class="row-text">
-                  <span class="row-title">Ekrana çizim ve işaret etme</span>
-                  <span class="row-hint">Kapalıyken çizmek için izin ister.</span>
-                </span>
-                <label class="acc-cell"><input type="checkbox" data-how="fixed" data-key="draw" aria-label="Ekrana çizim ve işaret etme: Sabit şifre"></label>
-                <label class="acc-cell"><input type="checkbox" data-how="password" data-key="draw" aria-label="Ekrana çizim ve işaret etme: Değişken şifre"></label>
-                <label class="acc-cell"><input type="checkbox" data-how="request" data-key="draw" aria-label="Ekrana çizim ve işaret etme: Şifresiz"></label>
-              </div>
-              <div class="acc-row hide-only">
-                <span class="row-text">
-                  <span class="row-title">Kilit ekranı ve yönetici onayı</span>
-                  <span class="row-hint">PIN ekranını ve UAC onayını görür, fare ve klavye izni de varsa kullanır. Güvenlik sekmesindeki servis kurulu olmalı.</span>
-                </span>
-                <label class="acc-cell"><input type="checkbox" data-how="fixed" data-key="lock" aria-label="Kilit ekranı ve yönetici onayı: Sabit şifre"></label>
-                <label class="acc-cell"><input type="checkbox" data-how="password" data-key="lock" aria-label="Kilit ekranı ve yönetici onayı: Değişken şifre"></label>
-                <label class="acc-cell" title="Şifresiz gelene verilemez"><input type="checkbox" data-how="request" data-key="lock" aria-label="Kilit ekranı ve yönetici onayı: Şifresiz" disabled></label>
-              </div>
-              <div class="acc-row hide-only">
-                <span class="row-text">
-                  <span class="row-title">Gizlenen programlar</span>
-                  <span class="row-hint">Gizlilik sekmesinde görünmez ya da tıklanamaz yaptıklarını görür ve kullanır. Meetdesk yine kapalıdır.</span>
-                </span>
-                <label class="acc-cell"><input type="checkbox" data-how="fixed" data-key="hidden" aria-label="Gizlenen programlar: Sabit şifre"></label>
-                <label class="acc-cell"><input type="checkbox" data-how="password" data-key="hidden" aria-label="Gizlenen programlar: Değişken şifre"></label>
-                <label class="acc-cell" title="Şifresiz gelene verilemez"><input type="checkbox" data-how="request" data-key="hidden" aria-label="Gizlenen programlar: Şifresiz" disabled></label>
-              </div>
-            </div>
-            <p class="muted small-note"><b>Sabit şifre:</b> Güvenlik sekmesinde belirlediğin. <b>Değişken şifre:</b> Bağlan sayfasında yazan, değişen şifre. <b>Şifresiz:</b> senin onayınla gelenler ve toplantıya katılanlar.</p>
+            <div class="acc-wrap"><div class="rows acc" id="accTable"></div></div>
+            <p class="muted small-note"><b>Sabit şifreler:</b> Güvenlik sekmesinde eklediklerin, her biri ayrı sütun. <b>Değişken şifre:</b> Bağlan sayfasında yazan, değişen şifre. <b>Şifresiz:</b> senin onayınla gelenler ve toplantıya katılanlar.</p>
             <div class="rows">
               <label class="row">
                 <span class="row-text">
