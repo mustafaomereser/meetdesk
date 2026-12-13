@@ -94,7 +94,8 @@
               <div class="cred-label">Şifre</div>
               <div class="cred-row">
                 <span id="myPw" class="cred-value mono">—</span>
-                <div class="cred-actions">
+                <button class="small hidden" id="pwOn" type="button" title="Değişken şifreyi aç">Aç</button>
+                <div class="cred-actions" id="pwActs">
                   <button class="small ghost" id="pwShow">Göster</button>
                   <button class="small" id="pwCopy">Kopyala</button>
                 </div>
@@ -131,7 +132,7 @@
                   <div class="hint">Uygulaması olmayan biri bu adresten şifreyle bağlanır.</div>
                 </div>
                 <div class="rows">
-                  <div class="row static">
+                  <div class="row static" id="pwChangeRow">
                     <span class="row-text">
                       <span class="row-title">Şifreyi değiştir</span>
                       <span class="row-hint">Rastgele yenile ya da kendin belirle.</span>
@@ -474,7 +475,10 @@
                   <span class="row-title">Değişken şifre</span>
                   <span class="row-hint" id="sumPassword"></span>
                 </span>
-                <button class="small" type="button" id="editPassword">Yetkileri düzenle</button>
+                <span class="row-acts">
+                  <button class="small" type="button" id="editPassword">Yetkileri düzenle</button>
+                  <label class="sw-hit"><input type="checkbox" class="switch" id="tempPass" aria-label="Değişken şifre açık"></label>
+                </span>
               </div>
               <div class="row static">
                 <span class="row-text">

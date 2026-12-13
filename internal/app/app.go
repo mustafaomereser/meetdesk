@@ -144,6 +144,7 @@ type State struct {
 
 	HiddenApps    []HiddenApp `json:"hiddenApps"`    // bağlananlara karartılan programlar
 	PasswordOnly  bool        `json:"passwordOnly"`  // şifresiz bağlantı isteği kabul edilmez
+	TempPass      bool        `json:"tempPass"`      // değişken şifre açık (kapalıyken onunla girilemez)
 	CallIn        *CallIn     `json:"callIn"`        // gelen sesli görüşme isteği (sağ alttaki panelde)
 	Asks          []Ask       `json:"asks"`          // bekleyen izin istekleri (ör. çizim)
 	HideSupported bool        `json:"hideSupported"` // program gizleme bu sistemde var mı
@@ -713,6 +714,9 @@ func (a *App) announce() {
 	}
 	a.mu.Lock()
 	id, pw, dev := a.st.ID, a.st.Password, a.st.DeviceID
+	if !a.st.TempPass {
+		pw = "(değişken şifre kapalı)"
+	}
 	a.mu.Unlock()
 	if dev != "" {
 		fmt.Printf("\n  Cihaz : %s", dev)

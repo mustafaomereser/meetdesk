@@ -32,6 +32,7 @@ type Settings struct {
 	AllowDraw      bool `json:"allowDraw"`      // bağlananlar izin istemeden çizebilir (varsayılan: kapalı)
 	GameMode       bool `json:"gameMode"`       // oyun modu: düşük gecikmeli, yüksek bit hızlı görüntü
 	PasswordOnly   bool `json:"passwordOnly"`   // yalnızca şifreyle bağlanılır (şifresiz istek reddedilir)
+	NoTempPass     bool `json:"noTempPass"`     // değişken şifre kapalı: yalnızca sabit şifreyle ya da onayla girilir
 	ShowSelf       bool `json:"showSelf"`       // Meetdesk'in kendi pencereleri bağlananlara görünür (varsayılan: karartılır)
 
 	NoWake bool `json:"noWake"` // uzaktan uyandırma kapalı (açıksa da yalnızca sabit şifre varken)
@@ -94,6 +95,7 @@ func (a *App) syncStateLocked() {
 	a.st.AllowBrowser = a.set.AllowBrowser
 	a.st.QuitOnClose = a.set.QuitOnClose
 	a.st.PasswordOnly = a.set.PasswordOnly
+	a.st.TempPass = !a.set.NoTempPass
 	a.st.GameMode = a.set.GameMode
 	a.st.ShowSelf = a.set.ShowSelf
 	a.st.AllowWake = !a.set.NoWake
@@ -173,6 +175,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		AllowBrowser  *bool `json:"allowBrowser"`
 		QuitOnClose   *bool `json:"quitOnClose"`
 		PasswordOnly  *bool `json:"passwordOnly"`
+		TempPass      *bool `json:"tempPass"`
 		GameMode      *bool `json:"gameMode"`
 		ShowSelf      *bool `json:"showSelf"`
 		AllowWake     *bool `json:"allowWake"`
@@ -203,6 +206,12 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	set(&a.set.AllowBrowser, body.AllowBrowser)
 	set(&a.set.QuitOnClose, body.QuitOnClose)
 	set(&a.set.PasswordOnly, body.PasswordOnly)
+	if body.TempPass != nil {
+		a.set.NoTempPass = !*body.TempPass
+		if *body.TempPass {
+			a.st.Password = genPassword() // yeniden açınca eski şifre geçmez
+		}
+	}
 	set(&a.set.GameMode, body.GameMode)
 	set(&a.set.ShowSelf, body.ShowSelf)
 	if body.AllowWake != nil {

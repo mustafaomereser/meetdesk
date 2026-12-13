@@ -33,6 +33,17 @@ func TestAccess(t *testing.T) {
 	if ok, pass := a.checkPassword("eskisifre123"); !ok || pass != p1 {
 		t.Fatal("taşınan şifreyle girilemedi")
 	}
+	if ok, _ := a.checkPassword("degisken1"); !ok {
+		t.Fatal("değişken şifreyle girilemedi")
+	}
+	a.set.NoTempPass = true // değişken şifre kapalı: onunla girilmez, sabit şifre çalışır
+	if ok, _ := a.checkPassword("degisken1"); ok {
+		t.Fatal("kapalı değişken şifreyle girildi")
+	}
+	if ok, pass := a.checkPassword("eskisifre123"); !ok || pass != p1 {
+		t.Fatal("değişken şifre kapalıyken sabit şifre çalışmadı")
+	}
+	a.set.NoTempPass = false
 
 	// Birden fazla şifre: her biri kendi yetkisiyle.
 	if err := a.passOpLocked("add", "", " Arkadaş  ", "arkadas1234", &host.Perms{Clipboard: true}); err != nil {

@@ -86,7 +86,13 @@ function render(s) {
     hint = 'Sunucuya ulaşılamıyor. Geçici adresle bağlantı almak için tüneli aç.';
   }
   $('idHint').textContent = hint;
-  $('myPw').textContent = showPw ? s.password : '•'.repeat(s.password.length);
+  const temp = s.tempPass !== false;
+  $('myPw').textContent = !temp ? 'Kapalı' : showPw ? s.password : '•'.repeat(s.password.length);
+  $('myPw').classList.toggle('pw-off', !temp);
+  $('pwOn').classList.toggle('hidden', temp);
+  $('myPw').title = temp ? '' : 'Değişken şifre kapalı. Ayarlar > Güvenlik’ten açılır.';
+  $('pwActs').classList.toggle('hidden', !temp);
+  $('pwChangeRow').classList.toggle('hidden', !temp);
   $('pwShow').textContent = showPw ? 'Gizle' : 'Göster';
 
   const dot = $('tunDot');
@@ -847,6 +853,7 @@ $('fileInput').onchange = (e) => { sendFiles([...e.target.files]); e.target.valu
 
 $('tunBtn').onclick = () => api('host/tunnel', { value: state.tunnel === 'off' }).catch((e) => toast(e.message));
 $('idCopy').onclick = () => copy(state && myShownId(state), 'ID');
+$('pwOn').onclick = () => api('settings', { tempPass: true }).then(() => toast('Değişken şifre açıldı')).catch((e) => toast(e.message));
 $('pwCopy').onclick = () => copy(state && state.password, 'Şifre');
 $('pwShow').onclick = () => { showPw = !showPw; if (state) render(state); };
 $('pwNew').onclick = () => api('host/password', {}).then(() => toast('Yeni şifre üretildi')).catch((e) => toast(e.message));
@@ -874,7 +881,7 @@ $('inkClear').onclick = () => api('host/inkclear').then(() => toast('Çizimler s
 
 // ---- ayarlar ----
 
-const SWITCHES = ['online', 'passwordOnly', 'autoStart', 'onlineAtStart', 'allowBrowser', 'concurrent', 'gameMode', 'allowWake'];
+const SWITCHES = ['online', 'passwordOnly', 'tempPass', 'autoStart', 'onlineAtStart', 'allowBrowser', 'concurrent', 'gameMode', 'allowWake'];
 for (const k of SWITCHES) {
   $(k).onchange = (e) => api('settings', { [k]: e.target.checked }).catch((err) => { toast(err.message); if (state) render(state); });
 }
@@ -903,7 +910,13 @@ function permSummary(p, how) {
 let passKey = '';
 function renderAccess(s) {
   const ac = s.access || {};
-  $('sumPassword').textContent = 'Bağlan sayfasında yazan şifre. ' + permSummary(ac.password, 'password');
+  const temp = s.tempPass !== false;
+  $('sumPassword').textContent = temp
+    ? 'Bağlan sayfasında yazan şifre. ' + permSummary(ac.password, 'password')
+    : (!(s.passwords || []).length && s.passwordOnly
+      ? 'Kapalı. Dikkat: sabit şifre de yok ve şifresiz istek kapalı; şu an kimse bağlanamaz.'
+      : 'Kapalı; bu şifreyle kimse bağlanamaz. Sabit şifreyle ya da onayınla girilir.');
+  $('editPassword').classList.toggle('hidden', !temp);
   $('sumRequest').textContent = 'Senin onayınla gelenler ve toplantıya katılanlar. ' + permSummary(ac.request, 'request');
   const list = s.passwords || [];
   $('passRows').classList.toggle('hidden', !list.length);
@@ -1124,7 +1137,9 @@ function renderSettings(s) {
   $('homeLinkBox').classList.toggle('hidden', !s.allowBrowser || !link);
   $('thisPc').classList.toggle('pc-off', !s.online);
   $('thisPcLead').textContent = s.online
-    ? (s.passwordOnly ? 'Bağlanacak kişiye ID\'ni ve şifreni ver; şifresiz istek kabul edilmez.' : 'Şifreyi de verirsen onay beklemeden bağlanır.')
+    ? (s.tempPass === false
+      ? (s.passwordOnly ? 'Değişken şifre kapalı; yalnızca sabit şifreyle bağlanılır.' : 'Değişken şifre kapalı; ID\'ni verdiğin kişi bağlantı isteği gönderir, sen onaylarsın.')
+      : s.passwordOnly ? 'Bağlanacak kişiye ID\'ni ve şifreni ver; şifresiz istek kabul edilmez.' : 'Şifreyi de verirsen onay beklemeden bağlanır.')
     : 'Gelen bağlantılar kapalı. Açınca ID ve şifre burada görünür.';
   $('browserLinkRow').classList.toggle('hidden', !s.allowBrowser || !link);
   $('browserHint').textContent = s.allowBrowser

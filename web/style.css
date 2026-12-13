@@ -1470,3 +1470,6 @@ body.no-hide .perm-win { display: none !important; }
 .pass-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .pass-empty { padding: 32px 20px; margin-top: 4px; }
 .pass-empty .empty-text { margin-bottom: 6px; }
+.cred-value.pw-off { font-family: var(--font); font-size: 15px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.sw-hit { display: inline-flex; align-items: center; padding: 6px 2px; cursor: pointer; }
+@media (pointer: coarse) { .sw-hit { padding: 12px 6px; margin: -12px -6px; } }

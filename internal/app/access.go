@@ -110,10 +110,10 @@ func (a *App) passName(id string) string {
 // checkPassword: önce değişken şifre, sonra sabit şifreler.
 func (a *App) checkPassword(pw string) (ok bool, pass string) {
 	a.mu.Lock()
-	want := a.st.Password
+	want, temp := a.st.Password, !a.set.NoTempPass
 	list := slices.Clone(a.set.Passwords)
 	a.mu.Unlock()
-	if subtle.ConstantTimeCompare([]byte(pw), []byte(want)) == 1 {
+	if temp && want != "" && subtle.ConstantTimeCompare([]byte(pw), []byte(want)) == 1 {
 		return true, ""
 	}
 	if pw == "" {
