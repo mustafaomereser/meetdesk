@@ -284,7 +284,7 @@ For the connection diagram see [How does the connection work?](#how-does-the-con
 
 - Ctrl+Alt+Del cannot be sent. After a restart you cannot connect before the first Windows sign-in (Meetdesk starts at sign-in).
 - The clipboard carries text, images (up to 16 MB) and files; formatted text (bold, tables) arrives as plain text.
-- On a macOS host, the drawing overlay, pointing, privacy mode, hiding from viewers, the session panel and text field detection are not available yet. Drawings are visible to viewers.
+- On a macOS host there is a menu bar icon (closing the window keeps it running, Cmd+Q quits), the bottom-right session panel, drawing on screen, the pointing circle, the blocked-click ripple, the phone keyboard for text fields and mouse look in games. macOS does not keep the drawing overlay out of screen capture, so viewers also see the strokes in the video on top of their own drawing. For the same reason privacy mode and hiding from viewers are not available on macOS. There is no virtual gamepad either: a virtual HID device on macOS needs a special entitlement from Apple.
 - Hiding from viewers works by window area: Windows' own notifications (e.g. a WhatsApp message notification) are not hidden. In a browser, the "title contains" rule covers the whole window while that tab is open.
 - Direct connections are set up with STUN; on difficult networks such as symmetric NAT the tunnel is used (no TURN).
 

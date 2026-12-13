@@ -282,7 +282,7 @@ Bağlantı şeması için [Bağlantı nasıl kuruluyor?](#bağlantı-nasıl-kuru
 
 - Ctrl+Alt+Del gönderilemez. Yeniden başlatma sonrası ilk Windows girişinden önce bağlanılamaz (Meetdesk oturum açılınca başlar).
 - Pano metin, resim (en çok 16 MB) ve dosya taşır; biçimli metin (kalın, tablo) düz metin olarak geçer.
-- macOS'ta bağlanılan bilgisayarın ekranında çizim katmanı, işaret, gizlilik modu, bağlananlardan gizleme, oturum paneli ve yazı alanı algılama henüz yok. Çizimler izleyicilerde görünür.
+- macOS'ta menü çubuğu simgesi (pencere kapanınca arka planda çalışır, Cmd+Q tamamen çıkar), sağ alt oturum paneli, ekrana çizim, işaret dairesi, engellenen tıklama halkası, yazı alanında telefon klavyesi ve oyunlarda fareyle bakma var. macOS çizim katmanını ekran yakalamadan dışarıda bırakmadığı için izleyiciler çizgiyi kendi çizimlerinin üstünde görüntüde de görür. Aynı nedenle gizlilik modu ve bağlananlardan gizleme macOS'ta yok (yerelde gizlenen şey izleyicide de gizlenirdi). Sanal oyun kolu da yok: macOS'ta sanal HID aygıtı Apple'ın özel izni gerektirir.
 - Bağlananlardan gizleme pencere alanına göre çalışır: Windows'un kendi bildirimleri (ör. WhatsApp mesaj bildirimi) gizlenmez. Tarayıcıda "başlığında şu geçen" kuralı o sekme açıkken bütün pencereyi karartır.
 - Doğrudan bağlantı STUN ile kurulur; simetrik NAT gibi zor ağlarda tünel kullanılır (TURN yok).
 
